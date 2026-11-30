@@ -1,15 +1,15 @@
 ---
 title: What is ageval
-description: Decouple benchmark task logic from execution backends. Swap the environment and the evaluated agent in config.
+description: Swap the environment and the evaluated agent in config. An activity log and checkpoints resume an interrupted Attempt, start a new Attempt under another model, or replay terminal actions.
 icon: BookOpen
 ---
 
-To decouple task logic from execution backends across heterogeneous agent harnesses, models, and environments, **ageval** (agent eval) combines programmable task scripts with declarative plugin composition. Author a dataset once, and swap the execution environment, harness, and model in configuration.
+**ageval** (agent eval) keeps the task and grading fixed, and swaps the environment, harness, and model through plugins. A long-running Attempt stores its progress in an activity log and checkpoints, so an interrupted Attempt resumes from its checkpoint, a later run can start a new Attempt from the same step under another model, and recorded terminal actions can be replayed in a fresh environment.
 
 Equip your local coding agent with the CLI and skills so it can design, convert, and run benchmarks end to end. Publish datasets, plugins, Agent packages, and evaluation results to the Hub so others can inspect and reproduce them.
 
 - **Swap the evaluated agent and environment.** Environments and agent executors connect through declarative plugin slots ([ACP](https://agentclientprotocol.com) by default; `nooa`, `dsh`, `miniswe`, `terminus-2`, and `openhands` use the same plugin mechanism). Update one line in `profiles.yaml`, or pass `--agent` (and optional `--model`) for a single run.
-- **Resume a long-running Attempt from the last completed step.** Each step is appended to an activity log, and the workspace and agent home are checkpointed when that step settles. Files the host process cannot read are absent from that checkpoint. `--resume` continues one Attempt that never wrote `result.json`; it also continues a fatal provider invoke (`agent_invoke_failed`) without treating it as a capability `FAIL`. `--resume-suite` handles an unfinished suite slot or that recoverable ERROR the same way. `--keep-recovery-state` keeps the bundle after ordinary settlement so `ageval run --fork` can start a new Attempt from one cut under another model, and `ageval replay` can execute the recorded terminal actions again in a fresh environment.
+- **Resume an interrupted Attempt from its checkpoint.** An activity log and checkpoints retain each completed step and the corresponding workspace. Resume the same Attempt, start a new Attempt from the same step under another model, or replay the recorded terminal actions in a fresh environment. See [Run a single task](./run/single-task.mdx).
 - **Automate benchmark conversion and execution.** Skills teach your coding agent the CLI, dataset layout, and SDK contracts so it can author or convert a benchmark and execute the evaluation end to end.
 - **Share and compare on the Hub.** Run published datasets directly with `ageval run <org>/<name>@<version>`, inspect trajectories, and compare models and harnesses on the Leaderboard.
 
@@ -25,6 +25,7 @@ The CLI command is `ageval` (PyPI package `ageval-cli`).
 | Coding agents                          | [ACP profiles](./agents/acp-profiles.mdx) · [Switch agent](./run/switch-agent.mdx)      |
 | Environments                           | [Environments](./agents/environments.mdx)                                               |
 | Swap Agent or environment with plugins | [Plugins](./run/plugins.mdx)                                                            |
+| Resume, fork, or replay                | [Run a single task](./run/single-task.mdx)                                              |
 | Commands and fields                    | [CLI](./reference/cli.mdx) · [Config](./reference/config-fields.mdx)                    |
 | Local results / Hub                    | [Viewer](./run/local-viewer.mdx) · [Hub](./share/hub.mdx)                               |
 

@@ -23,6 +23,7 @@ const sections = [
   ["environment", "environment"],
   ["eval", "eval"],
   ["plugin", "plugin"],
+  ["resume", "resume"],
   ["faq", "faq"],
 ] as const;
 

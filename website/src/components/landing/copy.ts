@@ -4,7 +4,7 @@ export const landingCopy = {
   "zh-CN": {
     metaTitle: "ageval · 可配置可插拔的智能体评测统一框架",
     metaDescription:
-      "通过插件切换待评测 Agent 与运行环境；安装 CLI 和 skill 支持 Agent 自动完成评测；在 ageval Hub 上共享与复用 dataset、插件和 Agent 包。",
+      "通过插件切换待评测 Agent 与运行环境。活动日志与检查点支持长程任务中断之后按断点恢复运行，并从同一进度更换模型或重放终端动作。",
     skip: "跳到正文",
     navAria: "页面导航",
     nav: {
@@ -13,6 +13,7 @@ export const landingCopy = {
       environment: "环境",
       eval: "自动评测",
       plugin: "插件",
+      resume: "恢复",
       faq: "FAQ",
       docs: "文档",
       hub: "Hub",
@@ -27,7 +28,7 @@ export const landingCopy = {
       accentA: ["可配置", "可插拔"],
       titleB: "智能体评测统一框架",
       accentB: [],
-      note: "通过插件组合环境与待测 Agent；安装 CLI 和 skill，让 Agent 自动执行评测。",
+      note: "用插件组合环境与待测 Agent。长程 Attempt 以活动日志与检查点保存进度，中断之后按断点恢复运行。",
       primary: "打开仓库",
       hub: "前往 Hub",
       secondary: "阅读文档",
@@ -36,14 +37,18 @@ export const landingCopy = {
       copy: "复制",
       copied: "已复制",
       demo: "查看演示",
-      demoAria: "产品演示视频：可配置可插拔的智能体评测，切换待评测 Agent，自动跑完看结果",
+      demoAria: "产品演示视频：可配置可插拔的智能体评测，切换待评测 Agent，中断之后按断点恢复运行",
       demoClose: "关闭",
     },
-    pactAria: "三个特点",
+    pactAria: "四个特点",
     pact: [
       [
         "一键切换待测 Agent",
         "无需修改框架或任务代码：安装插件并在配置中切换一行，同一份 dataset 即可跨配置运行。",
+      ],
+      [
+        "中断之后按断点恢复",
+        "活动日志与检查点保存已完成步骤及对应工作区。中断之后可按断点恢复同一次 Attempt，也可从同一进度更换模型，或在干净环境中重放终端动作。",
       ],
       [
         "让 Agent 自主执行评测",
@@ -81,7 +86,7 @@ export const landingCopy = {
         ],
       ] as const,
       solLabel: "SOLUTION →",
-      sol: "ageval 通过声明式插件组合环境与待测 Agent，在运行前锁定完整配置（lock），保障对照实验可复现、分数可对比",
+      sol: "ageval 用插件组合环境与待测 Agent，并在运行前锁定完整配置；活动日志与检查点使长程 Attempt 在中断之后按断点恢复运行",
     },
     position: {
       index: "// 02",
@@ -153,7 +158,7 @@ export const landingCopy = {
           ],
           [
             "RECORD",
-            "锁定配置、评分结果、交互轨迹与产物快照归档至 evidence（lock.json · result.json · trajectory.jsonl），并在 finally 中始终执行环境 cleanup。",
+            "锁定配置、评分结果、交互轨迹与产物快照归档至 evidence（lock.json · result.json · trajectory.jsonl），并在 finally 中始终执行环境 cleanup。尚未结算时另保留活动日志与检查点，供中断之后按断点恢复同一次运行。",
           ],
         ] as const,
       },
@@ -243,6 +248,42 @@ uv tool install 'ageval-cli[dsh]'
 ageval run <dataset> --task <task-id> \\
   --profiles profiles.dsh.yaml   # executor: dsh`,
     },
+    resume: {
+      index: "// 06",
+      name: "Resume",
+      title: "长程任务中断之后按断点恢复运行。",
+      lead: "活动日志与检查点保存已完成步骤及对应工作区。中断之后可按断点恢复同一次运行。若需从同一进度更换模型或重放终端动作，运行时指定 --keep-recovery-state。",
+      items: [
+        [
+          "RESUME",
+          "恢复同一次运行",
+          "原环境仍可用则重连；环境丢失时重建并恢复最近的检查点。已完成的步骤不会再次执行。",
+        ],
+        [
+          "FORK",
+          "同一进度更换模型",
+          "从保留的检查点新开一次 Attempt。任务与 harness 不变，求解模型可以更换。",
+        ],
+        [
+          "REPLAY",
+          "重放终端动作",
+          "在干净环境中重放已记录的终端动作，不再调用求解模型。--evaluate 对重放结果评分。",
+        ],
+      ] as const,
+      exampleTag: "COMMANDS",
+      exampleTitle: "恢复、更换模型与重放各对应一条命令。",
+      exampleBody:
+        "中断之后使用 --resume，按断点恢复同一次运行。若需更换求解模型，先保留检查点，再使用 --fork。ageval replay 从任务初始状态重放已记录的终端动作。",
+      exampleCode: `# 中断之后按断点恢复同一次运行
+ageval run <dataset> --task <id> --resume <attempt_id>
+
+# 从保留的检查点更换求解模型，新开一次 Attempt
+ageval run <dataset> --task <id> \\
+  --fork <attempt_id> --checkpoint <seq> --model <model_id>
+
+# 在干净环境中重放已记录的终端动作并评分
+ageval replay <dataset> --run <attempt_id> --evaluate`,
+    },
     cta: {
       title: ["安装 CLI 和 skill，", "开始可复现的 Agent 评测。"],
       primary: "打开仓库",
@@ -250,7 +291,7 @@ ageval run <dataset> --task <task-id> \\
       docs: "阅读文档",
     },
     faq: {
-      index: "// 06",
+      index: "// 07",
       name: "FAQ",
       title: "常见问题",
       items: [
@@ -259,6 +300,13 @@ ageval run <dataset> --task <task-id> \\
           [
             "待测对象是由模型与 harness 构成的完整 Agent（如 pi、Codex、Claude Code、dsh 等）。框架与 dataset 均无需改动：安装对应插件并在 profiles.yaml 中切换绑定，同一份任务即可直接运行。",
             "内置 Agent 包可直接通过 --agent pi（配合可选 --model）调用，无需预先安装；自定义 Agent 包先执行 ageval agent install，再通过 --agent org/name@version 绑定。",
+          ],
+        ],
+        [
+          "长程任务中断之后如何按断点恢复运行？",
+          [
+            "使用 --resume，按最近断点恢复同一次运行。原环境仍可用则重连；环境丢失时重建并恢复检查点。已完成的步骤不会再次执行。",
+            "运行结束后检查点默认删除。指定 --keep-recovery-state 可保留检查点：--fork 从同一进度更换求解模型并新开一次 Attempt，任务与 harness 不变；ageval replay 在干净环境中重放已记录的终端动作，--evaluate 对重放结果评分。",
           ],
         ],
         [
@@ -305,7 +353,7 @@ ageval run <dataset> --task <task-id> \\
   en: {
     metaTitle: "ageval · Configurable and pluggable agent evaluation framework",
     metaDescription:
-      "Swap evaluated agents and environments via declarative plugins. Empower coding agents to author and run benchmarks with the CLI and skills. Share datasets, plugins, and Agent packages on ageval Hub.",
+      "Swap evaluated agents and environments with plugins. An activity log and checkpoints resume an interrupted Attempt from its checkpoint, start a new Attempt from the same step under another model, and replay terminal actions in a fresh environment.",
     skip: "Skip to content",
     navAria: "Page navigation",
     nav: {
@@ -314,6 +362,7 @@ ageval run <dataset> --task <task-id> \\
       environment: "Environment",
       eval: "Auto eval",
       plugin: "Plugin",
+      resume: "Resume",
       faq: "FAQ",
       docs: "Docs",
       hub: "Hub",
@@ -328,7 +377,7 @@ ageval run <dataset> --task <task-id> \\
       accentA: ["Configurable", "pluggable"],
       titleB: "agent evaluation framework",
       accentB: [],
-      note: "Compose environments and evaluated agents with plugins. Equip coding agents with the CLI and skills to run evaluations end to end.",
+      note: "Compose the environment and the evaluated agent with plugins. An activity log and checkpoints resume an interrupted Attempt from its latest checkpoint.",
       primary: "Open repo",
       hub: "Go to Hub",
       secondary: "Read the docs",
@@ -338,14 +387,18 @@ ageval run <dataset> --task <task-id> \\
       copied: "Copied",
       demo: "Watch demo",
       demoAria:
-        "Product demo: a configurable, pluggable agent evaluation framework — swap the agent under test and run it end to end",
+        "Product demo: a configurable, pluggable agent evaluation framework — swap the agent under test, and resume an interrupted Attempt from its checkpoint",
       demoClose: "Close",
     },
-    pactAria: "Three things you can do",
+    pactAria: "Four things you can do",
     pact: [
       [
         "Swap the evaluated agent in one line",
         "Keep task logic unchanged: install a plugin, update one line in config, and run the same dataset across configurations.",
+      ],
+      [
+        "Resume from the latest checkpoint",
+        "An activity log and checkpoints retain each completed step and its workspace. Resume the same Attempt from its checkpoint, start a new Attempt from that step under another model, or replay the recorded terminal actions in a fresh environment.",
       ],
       [
         "Automate evaluation with coding agents",
@@ -386,7 +439,7 @@ ageval run <dataset> --task <task-id> \\
         ],
       ] as const,
       solLabel: "SOLUTION →",
-      sol: "ageval composes environments and agent executors through plugins and locks the full configuration before execution, making scores reproducible and comparable",
+      sol: "ageval composes environments and agent executors through plugins, locks that configuration before execution, and keeps an activity log with checkpoints so an interrupted Attempt resumes from its checkpoint",
     },
     position: {
       index: "// 02",
@@ -458,7 +511,7 @@ ageval run <dataset> --task <task-id> \\
           ],
           [
             "RECORD",
-            "Locked configurations, verdicts, trajectories, and artifact snapshots are archived in evidence (lock.json · result.json · trajectory.jsonl), while cleanup runs unconditionally in finally.",
+            "Locked configurations, verdicts, trajectories, and artifact snapshots are archived in evidence (lock.json · result.json · trajectory.jsonl), while cleanup runs unconditionally in finally. An Attempt that has not settled also keeps an activity log and checkpoints so it can resume from its checkpoint.",
           ],
         ] as const,
       },
@@ -555,6 +608,42 @@ uv tool install 'ageval-cli[dsh]'
 ageval run <dataset> --task <task-id> \\
   --profiles profiles.dsh.yaml   # executor: dsh`,
     },
+    resume: {
+      index: "// 06",
+      name: "Resume",
+      title: "Resume an interrupted Attempt from its checkpoint.",
+      lead: "An activity log and checkpoints retain each completed step and the corresponding workspace. An interrupted Attempt resumes from the latest checkpoint. Pass --keep-recovery-state to retain those checkpoints for a later fork or terminal-action replay.",
+      items: [
+        [
+          "RESUME",
+          "Resume the same Attempt",
+          "ageval reconnects when the original environment is still available, and otherwise recreates the environment and restores the latest checkpoint. Completed steps are not executed again.",
+        ],
+        [
+          "FORK",
+          "Another model, same step",
+          "Start a new Attempt from a retained checkpoint. The task and harness stay unchanged. The solver model can change.",
+        ],
+        [
+          "REPLAY",
+          "Replay terminal actions",
+          "Re-execute the recorded terminal actions in a fresh environment, without calling the solver model. --evaluate grades that result.",
+        ],
+      ] as const,
+      exampleTag: "COMMANDS",
+      exampleTitle: "Resume, fork, and replay each have one command.",
+      exampleBody:
+        "After an interruption, --resume restores the same Attempt from its checkpoint. To change the solver model, retain the checkpoints, then use --fork. ageval replay re-executes the recorded terminal actions from the task's initial state.",
+      exampleCode: `# Resume the same Attempt from its checkpoint
+ageval run <dataset> --task <id> --resume <attempt_id>
+
+# Start a new Attempt from a retained checkpoint under another solver model
+ageval run <dataset> --task <id> \\
+  --fork <attempt_id> --checkpoint <seq> --model <model_id>
+
+# Replay recorded terminal actions in a fresh environment and grade them
+ageval replay <dataset> --run <attempt_id> --evaluate`,
+    },
     cta: {
       title: ["Install the CLI and skills.", "Start running reproducible evals."],
       primary: "Open repo",
@@ -562,7 +651,7 @@ ageval run <dataset> --task <task-id> \\
       docs: "Read the docs",
     },
     faq: {
-      index: "// 06",
+      index: "// 07",
       name: "FAQ",
       title: "FAQ",
       items: [
@@ -571,6 +660,13 @@ ageval run <dataset> --task <task-id> \\
           [
             "ageval evaluates the combined agent system (Model + Harness, such as pi, Codex, Claude Code, or dsh) rather than a bare model ID. Install the corresponding plugin and update profiles.yaml to run the same dataset without modifying task code.",
             "Built-in Agent packages bind directly with --agent pi (and optional --model). Custom Agent packages install via ageval agent install and bind with --agent org/name@version.",
+          ],
+        ],
+        [
+          "How does an interrupted Attempt resume?",
+          [
+            "--resume restores the same Attempt from the latest checkpoint. ageval reconnects when the original environment is still available, and otherwise recreates the environment and restores the checkpoint. Completed steps are not executed again.",
+            "Checkpoints are removed after the Attempt settles. --keep-recovery-state retains them: --fork starts a new Attempt from the same step under another solver model, with the same task and harness; ageval replay re-executes the recorded terminal actions in a fresh environment, and --evaluate grades that result.",
           ],
         ],
         [

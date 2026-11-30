@@ -332,6 +332,36 @@ export default async function HomePage({ params }: { params: Promise<HomeParams>
           </div>
         </section>
 
+        <section className="block" id="resume">
+          <div className="wrap">
+            <div className="sec-head">
+              <span className="sec-index">{text.resume.index}</span>
+              <span className="sec-name">{text.resume.name}</span>
+            </div>
+            <h2>{text.resume.title}</h2>
+            <p className="lead">{text.resume.lead}</p>
+            <div className="slots">
+              {text.resume.items.map(([lv, title, body]) => (
+                <article key={title}>
+                  <div className="lv">{lv}</div>
+                  <h3>{title}</h3>
+                  <p>{body}</p>
+                </article>
+              ))}
+            </div>
+            <div className="plugin-example">
+              <div>
+                <p className="duo-tag">{text.resume.exampleTag}</p>
+                <h3>{text.resume.exampleTitle}</h3>
+                <p>{text.resume.exampleBody}</p>
+              </div>
+              <pre className="code-panel" tabIndex={0}>
+                {text.resume.exampleCode}
+              </pre>
+            </div>
+          </div>
+        </section>
+
         <section className="block" id="faq">
           <div className="wrap">
             <div className="sec-head">

@@ -42,7 +42,7 @@
 
 </details>
 
-**ageval** 将可编程任务脚本与声明式插件组合相结合，并用活动日志和检查点记下长程 Attempt 的每一步，中断后从断点恢复同一次运行。安装 CLI 和 skill 后，coding agent 可自行编写或转换 benchmark 并执行评测；评测结果、dataset、插件与 Agent 包均可发布至 Hub 共享与复用。
+**ageval** 将任务与评分写定，并通过插件切换环境、harness 与模型。长程任务以活动日志和检查点保存执行进度，支持中断之后按断点恢复运行、从同一进度更换模型，以及在干净环境中重放终端动作。安装 CLI 和 skill 后，coding agent 可自行编写或转换 benchmark 并执行评测；评测结果、dataset、插件与 Agent 包均可发布至 Hub 共享与复用。
 
 <p align="center">
   <img src="docs/assets/framework.png" alt="ageval 框架：任务与数据、插件组合、执行环境，以及可恢复的 Attempt 状态" width="100%">
@@ -74,14 +74,14 @@ ageval run <org>/<name>@<version> --task <task-id>
 ageval executors -v
 ageval view <org>/<name>@<version> --no-browser
 
-# 继续一次在 result.json 前中断、或 Agent 调用致命失败的 Attempt
+# 中断之后按断点恢复同一次运行
 ageval run <dataset> --task <id> --resume <attempt_id>
-# suite 就地恢复尚未结束的槽位
+# 恢复尚未结束的 suite
 ageval run <dataset> --resume-suite <suite_run_id>
-# 列出保留的切点，再从其中一个新开一次 Attempt
+# 列出检查点，并从其中一步更换模型、新开一次 Attempt
 ageval checkpoints <dataset> --run <attempt_id>
 ageval run <dataset> --task <id> --fork <attempt_id> --checkpoint <seq> --model <model_id>
-# 在新环境里重新执行保留的终端动作
+# 在干净环境中重放已记录的终端动作并评分
 ageval replay <dataset> --run <attempt_id> --evaluate
 ```
 
@@ -127,13 +127,13 @@ uv run ageval view examples/datasets/minimal-demo --no-browser
 
 执行环境与 Agent 执行器（executor）均通过插件槽接入。Coding agent 默认经 [ACP](https://agentclientprotocol.com)（`pi`、`codex`、`claude-code`、`opencode`）接入；[nooa](https://github.com/NVIDIA-NeMo/labs-OO-Agents)、[dsh](https://github.com/deepseek-ai/deepseek-harness)、[miniswe](https://github.com/SWE-agent/mini-swe-agent) 与 [OpenHands](https://docs.openhands.dev/sdk) 同样通过插件接入。修改 `profiles.yaml` 或通过 `--agent`（配合可选 `--model`）即可切换待测配置，无需改动任务脚本。
 
+**长程任务中断之后按断点恢复运行**
+
+活动日志与检查点保存已完成步骤及对应工作区。中断之后可按断点恢复同一次运行，也可从同一进度更换模型并新开一次 Attempt，或在干净环境中重放已记录的终端动作。
+
 **支持 Agent 自主转换与结果核查**
 
 安装 CLI 和 skill 后，coding agent 可按规范编写或转换 dataset 并端到端完成评测。运行结束后，使用 `ageval view` 打开单个或多个 dataset 目录，即可在本地查看各阶段耗时、工具调用轨迹与失败复现命令；迭代评分逻辑时，还可使用 `ageval results regrade` 基于已保存的产物快照直接重新评分，无需重跑模型。
-
-**长程任务可从上次完成的步骤恢复**
-
-ageval 在每一步产生外部效果之前写入活动日志，并保存工作区与 Agent home 的检查点。尚未写出 `result.json` 的 Attempt 用 `--resume` 原地继续；suite 中用 `--resume-suite`。run 阶段的计费、鉴权或未恢复的传输失败会封成 `ERROR`（`agent_invoke_failed`），不再运行 `evaluator.py`；恢复文件会保留，显式续跑会在同一次 Attempt 里改写这条结果。其它已经封存的 Attempt 保持不变。`--keep-recovery-state` 在普通结算后留下活动日志、检查点和 `replay-input.json`，使 `ageval run --fork` 可以从一个切点新开一次 Attempt，换求解模型，harness 仍是源 Attempt 锁定的那个；`ageval replay` 可以在新环境里重新执行已记录的终端动作。
 
 **严格的阶段边界与双评分策略**
 
@@ -216,17 +216,13 @@ sequenceDiagram
 
 ### 断点恢复
 
-长程任务会在同一次 Attempt 里走很多轮模型调用和工具调用。父进程在写出 `result.json` 之前被杀掉时，已经完成的轮次和工作区仍留在磁盘上。ageval 把每一步追加到 `.ageval/runs/<attempt_id>/activity.jsonl`，并在该步落定时为 `/attempt/workspace` 和 `/attempt/home` 保存检查点。
+每完成一步，活动日志记录该步，检查点保存当时的工作区。`--resume` 按最近断点恢复同一次运行：原环境仍可用则重连，否则重建环境并恢复检查点。已完成的步骤不会再次执行。
 
-`--resume` 在 `result.json` 尚不存在、且锁定配置摘要仍然一致时，继续这同一次 Attempt。它也会接续一个保留了恢复文件、已封成 `agent_invoke_failed` 的 ERROR；这类错误没有跑 `evaluate`，续跑会从头重放失败的那次调用。`--resume-suite` 对 suite 里尚未结束的槽位和可恢复的调用 ERROR 做同样的事，已以 `PASS`、`FAIL` 或其它 `ERROR` 结束的槽位仍然跳过。环境若还在跑这次 Attempt，命令直接退出，不写 `result.json`。
-
-仍与最后完成步骤对齐的环境会被原地接回。环境已经丢失时，会重新启动并从最近的检查点恢复。`openai-http`、`anthropic-http`、`miniswe` 和 `terminus-2` 从活动日志重建下一轮模型上下文。`acp`、OpenHands 和 dsh 恢复 Attempt home 里保存的会话。`nooa` 没有原生会话，从已记录的对话继续。已经完成的调用不会再执行一次，已经消耗的墙钟时间仍然计入限额。一次致命调用不会永久吃掉 `agent_invocations`：它的重试占一个逻辑额度，连续失败的续跑不会把配额耗光。其它已经封存的 Attempt 不可改写。`--retry-errors` 会在同一次 Attempt 里接续 `agent_invoke_failed`，对其余 ERROR 新开 Attempt；`--replace-slot` 始终新开 Attempt。同 Attempt 续跑原地覆盖当前 result 和 suite 行，不增加样本，也不增加 `previous[]`。
-
-`--keep-recovery-state` 在 `result.json` 和 `trajectory.jsonl` 都写出之后仍保留 `activity.jsonl`、`checkpoints/` 与 `replay-input.json`。`ageval checkpoints` 列出这些切点。`ageval run --fork --checkpoint --model` 从一次已完成的 run 阶段切点新开 Attempt，使用新的环境、源 harness 和新的求解模型。`ageval replay` 在另一个新环境里重新执行保留的终端动作，不调用求解模型。`--evaluate` 给新产物打分。父 Attempt 保持封存。默认 pass@k 不计入 fork 子 Attempt，也不计入 replay 子 Attempt。
+运行结束后检查点默认删除。若需随后更换模型或重放，运行时指定 `--keep-recovery-state`。`--fork` 从保留的检查点更换求解模型并新开一次 Attempt，任务与 harness 保持不变。`ageval replay` 在干净环境中重放已记录的终端动作，`--evaluate` 对重放结果评分。
 
 ### 基座总览
 
-ageval Core 统一管理固定阶段流水线：`lock → environment → run → evaluate → record`，并在 `finally` 中无条件执行环境清理（`cleanup`）。Agent 调用发生致命失败时，`run` 以 `ERROR` 结束并跳过 `evaluate`，上游故障不会被打成分数上的 `FAIL`。在 `ageval lock` 阶段，系统解析环境插件与各角色的 executor 插件并校验契约；在运行阶段，Core 在调用前强制执行 `limits` 资源与配额上限，并将配置绑定、评分结果、交互轨迹与产物快照归档至 evidence 目录（`lock.json`、`result.json`、`trajectory.jsonl`、`summary.json` 及 `task-artifacts/`）。尚未封存的 Attempt 还会保留 `activity.jsonl` 和 `checkpoints/`，供 `--resume` 继续；可恢复的 `agent_invoke_failed` ERROR 出于同样原因保留它们。普通结算之后，`--keep-recovery-state` 留下同一份恢复文件，供之后的 `--fork` 或 `ageval replay` 读取。
+ageval Core 统一管理固定阶段流水线：`lock → environment → run → evaluate → record`，并在 `finally` 中无条件执行环境清理（`cleanup`）。在 `ageval lock` 阶段，系统解析环境插件与各角色的 executor 插件并校验契约；在运行阶段，Core 在调用前强制执行 `limits` 资源与配额上限，并将配置绑定、评分结果、交互轨迹与产物快照归档至 evidence 目录（`lock.json`、`result.json`、`trajectory.jsonl`、`summary.json` 及 `task-artifacts/`）。中断的运行保留已完成步骤与工作区，可按断点恢复。
 
 <p align="center">
   <img src="docs/assets/core-base.zh-CN.png" alt="ageval Core 基座总览" width="100%">
