@@ -8,9 +8,9 @@ registry. Nothing walks ``contrib/`` or any other directory.
 ``load_installed_plugins`` (``plugins/miniswe``).
 
 Until a listed class is itself the exclusive factory, the loader still calls
-that module's ``register_*_contrib``. A class defined in the listed module is
-left in place. ACP chain slots and the ``attach_stdio`` inject stay on
-``register_acp_contrib`` either way.
+that module's ``register_*_contrib``. When the class already owns the slot, the
+registrar runs anyway and the class row is restored, so chain slots and the
+``attach_stdio`` inject are never lost.
 """
 
 from __future__ import annotations
@@ -20,8 +20,6 @@ from collections.abc import Callable
 
 from ageval.plugins.registry import ExtensionRegistry, Registration, get_global_registry
 from ageval.plugins.slots import ENVIRONMENT, EXECUTOR
-
-_ACP_EXECUTOR_MODULE = "ageval.plugins.contrib.acp.executor"
 
 # Authoritative builtin membership. Commenting out a line disables that contrib.
 _BUILTIN_ENVIRONMENT_MODULES: tuple[str, ...] = (
@@ -111,8 +109,7 @@ def _load(
         importlib.import_module(module_name)
         plugin_id = plugin_ids[module_name]
         if _listed_class_owns(target, slot, plugin_id, module_name):
-            if module_name == _ACP_EXECUTOR_MODULE:
-                _register_acp_keeping_class(target)
+            _register_chains_keeping_class(target, slot, plugin_id, registrars[module_name])
             continue
         _call_registrar(registrars[module_name], target)
 
@@ -143,12 +140,17 @@ def _call_registrar(spec: str, registry: ExtensionRegistry) -> None:
     registrar(registry)
 
 
-def _register_acp_keeping_class(registry: ExtensionRegistry) -> None:
-    """Register ACP chains and inject without replacing a class factory."""
-    saved = registry.get_registration(EXECUTOR, "acp")
-    from ageval.plugins.contrib.acp import register_acp_contrib
+def _register_chains_keeping_class(
+    registry: ExtensionRegistry, slot: str, plugin_id: str, registrar_spec: str
+) -> None:
+    """Register a contrib's chains and inject without replacing its class factory.
 
-    register_acp_contrib(registry)
+    The decorator already registered the class as the exclusive winner. Calling
+    the registrar still matters: it owns the chain rows (ACP's runtime probe and
+    trajectory collect, docker's egress cutover) that the class cannot declare.
+    """
+    saved = registry.get_registration(slot, plugin_id)
+    _call_registrar(registrar_spec, registry)
     if saved is None or not isinstance(saved.impl, type):
         return
     _restore_exclusive(registry, saved)

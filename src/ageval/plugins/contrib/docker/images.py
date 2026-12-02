@@ -45,6 +45,7 @@ from ageval.runtime.clocks import clock_default
 BASE_TAG = "ageval-attempt:base"
 GHCR_ATTEMPT_IMAGE = "ghcr.io/zju-real/ageval-attempt"
 PACKAGE_TAG_PREFIX = "ageval-pkg"
+EGRESS_TAG_PREFIX = "ageval-egress"
 DEFAULT_PYTHON_VERSION = "3.12"
 
 _BASE_FROM_RE = re.compile(
@@ -168,6 +169,33 @@ def ensure_base_image(*, python_version: str | None = None, platform: str | None
             f"could not build the official base image {tag}",
         )
     return digest
+
+
+def ensure_egress_image(*, platform: str) -> str:
+    """Tag of the egress sidecar image, built from the packaged recipe on a miss.
+
+    The key is the recipe plus the proxy source it copies, so editing either
+    produces a new tag. No task input enters it: one sidecar image serves every
+    Attempt on this platform.
+    """
+    package_root = Path(__file__).resolve().parent
+    dockerfile = package_root / "proxy" / "Dockerfile"
+    hasher = hashlib.sha256()
+    hasher.update(b"platform\0" + platform.encode("utf-8") + b"\0")
+    for source in (dockerfile, package_root / "egress.py"):
+        hasher.update(b"source\0" + source.name.encode("utf-8") + b"\0" + source.read_bytes())
+    tag = f"{EGRESS_TAG_PREFIX}:{hasher.hexdigest()[:12]}"
+    if image_digest(tag) is not None:
+        return tag
+    _build_named(
+        recipe=None,
+        context_root=package_root,
+        tag=tag,
+        platform=platform,
+        build_args=(),
+        dockerfile=dockerfile,
+    )
+    return tag
 
 
 def resolve_image(

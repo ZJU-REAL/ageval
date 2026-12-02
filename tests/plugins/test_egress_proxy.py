@@ -62,4 +62,21 @@ def test_docker_host_llm_egress_without_hosts_fails_closed(tmp_path: Path) -> No
         options={"egress": "llm", "egress_allowlist": []},
     )
     with pytest.raises(EnvironmentFailure, match="base_url"):
-        host._start_egress_proxy()
+        host._reject_unsupported_egress(on_compose_network=False, service=None)
+
+
+def test_proxy_binds_only_the_address_it_is_given() -> None:
+    """The sidecar must not serve the ordinary bridge it also sits on."""
+    import socket
+
+    proxy = AllowlistProxy(["open.bigmodel.cn"], bind_host="127.0.0.1", port=0)
+    proxy.start()
+    try:
+        with socket.create_connection(("127.0.0.1", proxy.port), timeout=5):
+            pass
+        host_ip = socket.gethostbyname(socket.gethostname())
+        if host_ip != "127.0.0.1":
+            with pytest.raises(OSError), socket.create_connection((host_ip, proxy.port), timeout=5):
+                pass
+    finally:
+        proxy.stop()

@@ -1,24 +1,42 @@
-"""Parent-side HTTP(S) proxy: only bound LLM hosts, then stop.
+"""HTTP(S) proxy: only bound LLM hosts, then stop.
 
-Used when job ``environment_options.egress: llm``. The agent box gets
-``HTTPS_PROXY``; ACP stdio does not go through this proxy.
+Used when job ``environment_options.egress: llm``. Runs as the foreground
+process of the egress sidecar, bound to that sidecar's address on the Attempt's
+private internal network. The solver box has no other route, so this proxy is
+its only exit. ACP stdio reaches the box over ``docker exec`` and does not go
+through here.
+
+This module is copied into the sidecar image on its own, so it must not import
+anything from ``ageval``.
 """
 
 from __future__ import annotations
 
 import contextlib
 import select
+import signal
 import socket
+import sys
 import threading
 from collections.abc import Sequence
 from urllib.parse import urlsplit
+
+PROXY_PORT = 3128
 
 
 class AllowlistProxy:
     """A CONNECT/HTTP proxy that forwards only allowlisted hostnames."""
 
-    def __init__(self, allowlist: Sequence[str]) -> None:
+    def __init__(
+        self,
+        allowlist: Sequence[str],
+        *,
+        bind_host: str = "127.0.0.1",
+        port: int = 0,
+    ) -> None:
         self._allow = frozenset(_hostname(item) for item in allowlist if _hostname(item))
+        self._bind_host = bind_host
+        self._bind_port = port
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._closed = threading.Event()
@@ -29,7 +47,7 @@ class AllowlistProxy:
             raise RuntimeError("egress: llm requires at least one bound base_url host")
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("0.0.0.0", 0))
+        sock.bind((self._bind_host, self._bind_port))
         sock.listen(64)
         sock.settimeout(0.5)
         self._sock = sock
@@ -155,3 +173,39 @@ def _tunnel(left: socket.socket, right: socket.socket) -> None:
             if not data:
                 return
             other.sendall(data)
+
+
+def main() -> int:
+    """Sidecar entry: ``<bind-address> <port> <comma-separated allowlist>``.
+
+    Configuration is hostnames and a bind address, never a key. It arrives as
+    argv so the proxy core reads no environment of its own.
+    """
+    if len(sys.argv) != 4:
+        sys.stderr.write("usage: egress.py <bind> <port> <allow,allow>\n")
+        return 2
+    bind, port_text, allow_text = sys.argv[1:4]
+    allow = [item.strip() for item in allow_text.split(",")]
+    proxy = AllowlistProxy(
+        [item for item in allow if item],
+        bind_host=bind,
+        port=int(port_text),
+    )
+    try:
+        port = proxy.start()
+    except (RuntimeError, OSError) as exc:
+        sys.stderr.write(f"ageval-egress: {exc}\n")
+        return 1
+    sys.stdout.write(f"ageval-egress listening {bind}:{port}\n")
+    sys.stdout.flush()
+
+    stopped = threading.Event()
+    signal.signal(signal.SIGTERM, lambda _sig, _frame: stopped.set())
+    signal.signal(signal.SIGINT, lambda _sig, _frame: stopped.set())
+    stopped.wait()
+    proxy.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
