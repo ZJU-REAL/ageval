@@ -135,7 +135,7 @@ ageval/                              # GitHub: ZJU-REAL/ageval
 │   │   ├── defaults/                # environment_setup (setup.sh), default evaluation_runtime & trajectory_seal
 │   │   └── contrib/
 │   │       ├── acp/                 # ACP executor + attach_stdio client
-│   │       ├── docker/              # Docker environment; attempt/ = official base image recipe
+│   │       ├── docker/              # Docker environment; attempt/ = official base image recipe; proxy/ = egress sidecar recipe
 │   │       ├── local/
 │   │       ├── e2b/
 │   │       ├── daytona/
@@ -217,7 +217,7 @@ During a production Attempt, `application/run.py` mints run identity once and in
 | `harbor/` | Built-in Harbor instruction handoff and reward verdict | Environment lifecycle, docker CLI |
 | `attempt/` | Fixed phase sequence, `emit` chain dispatch, `AttemptCtx` | Vendor SDKs, `container_id` |
 | `environments/` | `EnvironmentProvider` protocol, capability flags, stdio stream types, `probe` / `attach` | Importing `e2b`, `docker`, or `paramiko` |
-| `plugins/contrib/docker/` | `docker exec`, compose, UID/GID, image build; `attempt/` official base recipe | ACP protocol handling |
+| `plugins/contrib/docker/` | `docker exec`, compose, UID/GID, image build, `egress: llm` network cutover; `attempt/` official base recipe, `proxy/` egress sidecar recipe | ACP protocol handling |
 | `plugins/contrib/e2b/` | E2B SDK integration and template caching | Core-level template caching |
 | `plugins/contrib/ssh/` | SSH Modes A and B (`ssh -T` / remote `docker exec`) | In-process fake agents |
 | `plugins/contrib/acp/` | Parent ACP JSON-RPC client, entry registry, `attach_stdio` consumer | Writing `trajectory.jsonl` directly; scraping unstructured stdout |
@@ -382,6 +382,7 @@ Detailed phase rules: [docs/design/01-core-lifecycle.md](docs/design/01-core-lif
 | ACP executor | `plugins/contrib/acp` | Parent JSON-RPC client over `attach_stdio` |
 | Other executors | `openai-http`, `anthropic-http`, external `nooa`, `dsh`, `miniswe`, `terminus-2`, `openhands`, `acp-oneshot` | Uniform session interface via `BaseExecutor`. `terminus-2` keeps model HTTP on the parent and drives tmux with `environment.exec`. `openhands` runs the pinned SDK inside the attempt environment. Placement next to ACP and miniswe: [docs/design/05-executors-and-acp.md](docs/design/05-executors-and-acp.md#executor-placement) |
 | Official Attempt image | `plugins/contrib/docker/attempt/` | Pulls `ghcr.io/zju-real/ageval-attempt:<cli-ver>` as `ageval-attempt:base` or builds from packaged Dockerfile |
+| Egress sidecar image | `plugins/contrib/docker/proxy/` | `ensure_egress_image` builds `ageval-egress:<digest>` from the packaged recipe copying `egress.py`; the only exit for an `egress: llm` Attempt after cutover |
 | Registry HTTP service | `services/registry/` | Six aggregate stores (`packages`, `results`, `shares`, `orgs`, `inbox`, `hosted`) behind service classes; hosted worker runs `e2b` and `daytona` jobs ([docs/design/08](docs/design/08-hub-registry-and-agents.md#5-cloud-hosted-evaluation-jobs-servicesregistryhosted)) |
 
 `anthropic_http/messages_stream.py` owns opt-in Messages SSE framing, indexed provider block assembly, clock/cancellation observation, and throttled partial activity snapshots. It preserves normal `AgentResult` and task artifact boundaries. Shared HTTP model-turn helpers retain ownership of non-streaming completion; no benchmark-specific behavior enters Core.
