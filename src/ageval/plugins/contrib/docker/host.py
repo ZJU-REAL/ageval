@@ -1154,6 +1154,10 @@ class DockerHost(BaseEnvironment):
             # 127.0.0.1 (OpenCode's ACP adapter) cannot reach it otherwise.
             projected["NO_PROXY"] = _LOOPBACK_NO_PROXY
             projected["no_proxy"] = _LOOPBACK_NO_PROXY
+            # Node's fetch (undici) ignores HTTP_PROXY unless this is set; pi and
+            # opencode are Node entries, so without it they dial the gateway
+            # directly and hang on the isolated network.
+            projected["NODE_USE_ENV_PROXY"] = "1"
         flags: list[str] = []
         for key, value in projected.items():
             flags.extend(["-e", f"{key}={value}"])
