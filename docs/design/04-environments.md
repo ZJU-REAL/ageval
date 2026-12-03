@@ -102,7 +102,7 @@ The official Attempt base image recipe lives at `src/ageval/plugins/contrib/dock
 | `image` / `docker_image` | unset | Uses a pre-built image tag and skips local Dockerfile build. |
 | `platform` | Host architecture | Target OCI platform passed to `docker build` / `docker run`. |
 | `network` | `"bridge"` | Docker network mode (`"none"` disables networking). When `environment/compose.yaml` starts sidecars, the Attempt container joins `{project}_default` with `--network-alias main` unless `network_mode: service:<name>` is set. |
-| `egress` | unset | When set to `"llm"`, routes container HTTP(S) traffic through a parent-process allowlist proxy (`HTTP_PROXY` / `HTTPS_PROXY`). |
+| `egress` | unset | When set to `"llm"`, the Attempt prepares online and is then cut over onto a private internal network whose only exit is an allowlist proxy sidecar. See [4.5](#45-model-only-egress-egress-llm). |
 | `egress_allow` | `[]` | Must be paired with `egress: llm`. Lowercase hostnames (no scheme or port) unioned with the `base_url` hostnames of bound role profiles. |
 | `user` | `"10001:10001"` | Container user for `docker run --user`, `exec`, and `attach_stdio` (`"root"`, `"0"`, or `"0:0"` runs as root). `--security-opt no-new-privileges` is always applied. |
 | `python_version` | `"3.12"` | Base image Python version (`^\d+\.\d+$`). |
@@ -136,6 +136,35 @@ For the Attempt container, `network_mode`, `cap_add`, and `main_environment` mer
 
 - `network_mode: service:<name>` attaches the Attempt container to that sidecar's network namespace via `--network container:<sidecar_cid>` (mutually exclusive with `egress: llm`; does not register `--network-alias main`).
 - `main_environment` injects `-e KEY=VALUE` flags while stripping host Docker daemon variables (`DOCKER_HOST`, `DOCKER_CONTEXT`, `DOCKER_CONFIG`, `DOCKER_TLS_VERIFY`, `DOCKER_CERT_PATH`, `DOCKER_API_VERSION`, `SSL_CERT_FILE`).
+
+### 4.5 Model-only egress (`egress: llm`)
+
+A TB2.0-style Attempt needs Internet while it is prepared, but the solver must only be able to call its configured model. `egress: llm` therefore has two stages, separated by the trusted setup hook.
+
+**Prepare online.** `DockerHost.start` is unchanged: pull/build, start on the ordinary `bridge`, seed, prepare the ACP runtime, run `environment/setup.sh`. No proxy variables and no host-gateway alias are injected during preparation, so dependency downloads are unaffected.
+
+**Cut over before `run`.** The `docker` plugin binds the `after_environment` chain slot **as an engine default** (`is_default=True`). Chain resolution keeps only default and explicitly-listed rows, so an opt-in chain would silently disappear for a job that selects `environment: docker` without naming the plugin — a security boundary must not depend on the job remembering it. The handler is a no-op for other environment kinds and for runs without `egress: llm`. `before_run` is deliberately not used: it is fail-open, so a failed handler there would let the solver start unrestricted. The cutover:
+
+1. creates one private bridge per Attempt: `--internal`, `--ipv6=false`, `com.docker.network.bridge.gateway_mode_ipv4=isolated` (no gateway address, so no default route);
+2. `create`s then `start`s the egress sidecar on that network at a fixed address, then attaches it to the ordinary `bridge` for upstream reach;
+3. joins the solver to the private network and detaches its ordinary `bridge` attachment;
+4. confirms the solver holds exactly that one attachment, then requires a bounded TCP readiness check **from inside the solver namespace** to the sidecar.
+
+The network name, the sidecar name, and a per-Attempt ownership token are recorded **before** any daemon call, and both resources carry the label `ageval.egress.owner=<token>` (the solver carries it too). A `create` that succeeds while `start` fails or times out therefore still leaves a resource teardown can find and remove by its actual name; `subprocess.TimeoutExpired` is treated as a cutover failure, not allowed to escape past cleanup.
+
+Only after all four succeed does `exec` / `attach_stdio` project `HTTP_PROXY`, `HTTPS_PROXY`, their lowercase variants, and `NO_PROXY` / `no_proxy` limited to loopback (`127.0.0.1,localhost,::1`). The proxy URL uses the sidecar's private IPv4 literal, because external DNS does not resolve on an internal network.
+
+Loopback is the one exemption: it never leaves the box, so it is not a route around the proxy, and an entry that serves its own API on `127.0.0.1` (OpenCode's ACP adapter reaches its in-box service that way) cannot start a session if loopback is forced through the proxy. Every non-loopback destination still has to pass the allowlist.
+
+**The sidecar.** `proxy/Dockerfile` packages `egress.py` (`AllowlistProxy`) as a foreground entry, tagged `ageval-egress:<content digest>` by `ensure_egress_image`. It listens only on its private address, publishes no port, mounts no Docker socket, enables no IP forwarding, and receives no model credential — its configuration is the destination allowlist and a bind address. Matching is exact normalized hostname (or IP literal); path, port, and upstream capabilities are not filtered. HTTP to a non-default port and HTTPS CONNECT both pass through. Request headers are not logged.
+
+**Fail closed.** An empty allowlist, a `network` other than `bridge`, any `network_mode`, a Compose sidecar network, a failed network operation, or a failed readiness check raises `environment_egress_failed` / `environment_options_invalid` and removes the partial resources. The solver is never left on the ordinary bridge with a proxy URL, and there is no fallback to direct networking.
+
+**Across the lifecycle.** `runtime_handle` records `egress_network`, `egress_network_id`, `egress_proxy_container`, and `egress_owner`. A name is not evidence, so reattach verifies the recorded resources before adopting them: the network id must resolve to that same name, carry this Attempt's ownership label, and still be `Internal`, IPv4-only, and `gateway_mode_ipv4=isolated`; the sidecar must carry the same label, be running, sit only on that network plus `bridge`, and hold an address on the recorded network id; the solver must carry the same ownership label and hold exactly that one attachment (by network id); and a bounded readiness probe — run against the candidate container without adopting it — must pass. **Nothing, including the solver, is assigned to the host's own state until every check passes**, so a refused handle leaves no cleanup reference and a later `stop` cannot delete another Attempt's resources. `discard` removes only resources whose ownership label matches, and when the handle's solver does not carry the claimed owner it treats the handle as mixed and leaves the named network/proxy alone. `stop` removes the sidecar and the network, including after partial startup.
+
+Scoring never reopens the solver bridge: an independent scoring box copies only `platform` / `user` / `python_version` unless `evaluate_host.environment_options` declares its own map, and a scoring box that selects `egress: llm` applies the same cutover with its own allowlist through `_restrict_scoring_egress`. A named scoring host tracks two distinct facts: `started_evaluate_names` (the box exists, so `finally` cleanup must reclaim it) is populated immediately after `start`, while `ready_evaluate_names` (restriction and materialization both succeeded) is populated only at the end. A caller is handed the box only when it is ready; a started-but-unready box is explicitly refused on every later `ensure` / exec / session call, never silently returned still on the ordinary bridge.
+
+**Scope.** One standard single-container Attempt. Custom networks, task Compose sidecars, shared network namespaces, and URL/port ACLs are out of scope; runs without `egress: llm` (including `network: none`) are unchanged.
 
 ---
 

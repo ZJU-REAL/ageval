@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
+import json
 import os
 import re
 import shutil
@@ -30,6 +32,7 @@ import threading
 import uuid
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from ageval.environments.box_state import (
     ENV_STATE_DIR,
@@ -60,9 +63,11 @@ from ageval.plugins.contrib.docker.compose_parity import (
     prepare_runtime_compose,
     resolve_attempt_parity,
 )
+from ageval.plugins.contrib.docker.egress import PROXY_PORT
 from ageval.plugins.contrib.docker.images import (
     daemon_available,
     docker,
+    ensure_egress_image,
     host_platform,
     resolve_image,
 )
@@ -83,6 +88,10 @@ ATTEMPT_GID = 10001
 _COMPOSE_ATTEMPT_ALIAS = "main"
 _MAX_STREAM_BYTES = 256 * 1024
 _CP_TIMEOUT_SEC = 600.0
+_EGRESS_READY_SECONDS = 60.0
+_LOOPBACK_NO_PROXY = "127.0.0.1,localhost,::1"
+_EGRESS_OWNER_LABEL = "ageval.egress.owner"
+_NETWORKS_FORMAT = "{{range $name, $net := .NetworkSettings.Networks}}{{$name}} {{end}}"
 _PYTHON_VERSION_RE = re.compile(r"^\d+\.\d+$")
 _COMPOSE_SERVICE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
 
@@ -181,8 +190,11 @@ class DockerHost(BaseEnvironment):
         self._memory_mb = resources.memory_mb
         self._gpus = resources.gpus
         self._gpu_types = resources.gpu_types
-        self._proxy: object | None = None
         self._proxy_url: str | None = None
+        self._egress_network: str | None = None
+        self._egress_network_id: str | None = None
+        self._egress_proxy: str | None = None
+        self._egress_owner: str | None = uuid.uuid4().hex if self._egress == "llm" else None
         self._container: str | None = None
         self._compose_project: str | None = None
         self._compose_overlay: Path | None = None
@@ -235,16 +247,22 @@ class DockerHost(BaseEnvironment):
         if parity.service is not None:
             network = f"container:{self._sidecar_container_id(parity.service)}"
             on_compose_network = False
+        self._reject_unsupported_egress(
+            on_compose_network=on_compose_network, service=parity.service
+        )
         network_flags = ["--network", network]
         if on_compose_network:
             network_flags.extend(["--network-alias", _COMPOSE_ATTEMPT_ALIAS])
         name = f"ageval-{uuid.uuid4().hex[:12]}"
-        extra_run = self._start_egress_proxy()
+        owner_flags = (
+            ["--label", f"{_EGRESS_OWNER_LABEL}={self._egress_owner}"] if self._egress_owner else []
+        )
         started = docker(
             "run",
             "-d",
             "--name",
             name,
+            *owner_flags,
             "--user",
             self._user,
             "--security-opt",
@@ -252,7 +270,6 @@ class DockerHost(BaseEnvironment):
             *network_flags,
             *resource_args,
             *self._parity_run_flags(parity),
-            *extra_run,
             *self._volume_flags(),
             "-w",
             self._workdir,
@@ -263,7 +280,6 @@ class DockerHost(BaseEnvironment):
             "while :; do sleep 3600; done",
         )
         if started.returncode != 0:
-            self._stop_egress_proxy()
             raise EnvironmentFailure(
                 "environment_start_failed",
                 f"docker run failed: {(started.stderr or started.stdout).strip()[-500:]}",
@@ -281,13 +297,13 @@ class DockerHost(BaseEnvironment):
         for pipe in self._attached:
             pipe.terminate()
         self._attached.clear()
-        self._stop_egress_proxy()
         if self._compose_project is not None:
             self._compose("down", "-v")
         self._discard_compose_runtime()
         self._drop_compose_overlay()
         if self._container is not None:
             docker("rm", "-f", self._container, timeout=120.0)
+        self._teardown_egress()
         if delete and self._root.is_dir():
             shutil.rmtree(self._root, ignore_errors=True)
         if delete and self.state_root.is_dir():
@@ -296,16 +312,36 @@ class DockerHost(BaseEnvironment):
     async def discard(self, handle: Mapping[str, object]) -> None:
         """Remove a container recorded on a previous Attempt. The bind root stays."""
         container_id = str(handle.get("container_id") or "").strip()
-        if container_id:
+        owner = str(handle.get("egress_owner") or "").strip()
+        # A mixed handle must not delete another Attempt's resources. When the
+        # handle claims an egress owner, the solver has to carry that same label;
+        # if it does not, the handle is inconsistent and the network/proxy it
+        # names may belong to a different Attempt, so they are left alone.
+        solver_owned = not owner or (
+            bool(container_id) and _owned_by(container_id, owner, container=True)
+        )
+        if container_id and solver_owned:
             docker("rm", "-f", container_id, timeout=60.0)
         project = str(handle.get("compose_project") or "").strip()
         if project:
             docker("compose", "-p", project, "down", timeout=120.0)
+        if owner and not solver_owned:
+            return
+        proxy = str(handle.get("egress_proxy_container") or "").strip()
+        network = str(handle.get("egress_network") or "").strip()
+        if proxy and owner and _owned_by(proxy, owner, container=True):
+            docker("rm", "-f", proxy, timeout=120.0)
+        if network and owner and _owned_by(network, owner, container=False):
+            docker("network", "rm", network, timeout=120.0)
 
     def runtime_handle(self) -> dict[str, object]:
         return {
             "container_id": self._container,
             "compose_project": self._compose_project,
+            "egress_network": self._egress_network,
+            "egress_network_id": self._egress_network_id,
+            "egress_proxy_container": self._egress_proxy,
+            "egress_owner": self._egress_owner,
         }
 
     async def probe(self, handle: Mapping[str, object]) -> ProbeStatus:
@@ -319,10 +355,19 @@ class DockerHost(BaseEnvironment):
         )
 
     async def attach(self, handle: Mapping[str, object]) -> None:
+        """Adopt a recorded box only after every fact about it is verified.
+
+        Nothing is assigned to ``self`` until the solver, the network, the
+        sidecar, the attachment and a bounded readiness check all pass. A
+        refused handle therefore leaves no cleanup reference behind, so a later
+        ``stop`` cannot delete resources belonging to another Attempt.
+        """
         cid = str(handle.get("container_id") or "").strip()
         if not cid or not _container_running(cid):
             msg = "docker container is absent"
             raise EnvironmentFailure("environment_absent", msg)
+        staged = await self._staged_adoption(handle, cid)
+        # Verified: commit the solver and its restriction together, or not at all.
         self._container = cid
         compose = handle.get("compose_project")
         if isinstance(compose, str) and compose.strip():
@@ -331,9 +376,70 @@ class DockerHost(BaseEnvironment):
         for rel in ("workspace", "home", "artifacts"):
             (self._root / rel).mkdir(parents=True, exist_ok=True)
         self.state_root.mkdir(parents=True, exist_ok=True)
+        self._egress_network = staged.get("network")
+        self._egress_network_id = staged.get("network_id")
+        self._egress_proxy = staged.get("proxy")
+        if staged.get("owner"):
+            self._egress_owner = staged["owner"]
+        self._proxy_url = staged.get("proxy_url")
         self._started = True
         self._stopped = False
         self.reattached = True
+
+    async def _staged_adoption(self, handle: Mapping[str, object], cid: str) -> dict[str, Any]:
+        """Verify a recorded box without touching this host's own state."""
+        if self._egress != "llm":
+            return {}
+        network = str(handle.get("egress_network") or "").strip()
+        network_id = str(handle.get("egress_network_id") or "").strip()
+        proxy = str(handle.get("egress_proxy_container") or "").strip()
+        owner = str(handle.get("egress_owner") or "").strip()
+        if not network or not network_id or not proxy or not owner:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded docker box has no complete egress identity; refusing to resume",
+            )
+        # Network and sidecar identity first, then the solver must belong to the
+        # same Attempt, then a bounded readiness probe — all before any adoption.
+        self._verify_recorded_network(network, network_id, owner)
+        proxy_ip = self._verify_recorded_proxy(proxy, network, network_id, owner)
+        self._verify_recorded_solver(cid, owner, network, network_id)
+        await self._await_egress_ready(proxy_ip, cid)
+        return {
+            "network": network,
+            "network_id": network_id,
+            "proxy": proxy,
+            "owner": owner,
+            "proxy_url": f"http://{proxy_ip}:{PROXY_PORT}",
+        }
+
+    def _verify_recorded_solver(self, cid: str, owner: str, network: str, network_id: str) -> None:
+        """The solver must be ours and hold exactly the recorded attachment."""
+        found = docker("inspect", cid, timeout=60.0)
+        if found.returncode != 0:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded solver is absent; refusing to resume",
+            )
+        rows = json.loads(found.stdout or "[]")
+        row = rows[0] if isinstance(rows, list) and rows else {}
+        labels = (row.get("Config") or {}).get("Labels") or {}
+        if labels.get(_EGRESS_OWNER_LABEL) != owner:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded solver is not owned by this attempt; refusing to resume",
+            )
+        nets = (row.get("NetworkSettings") or {}).get("Networks") or {}
+        if set(nets) != {network}:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                f"recorded solver networks are {sorted(nets)}, expected [{network}]",
+            )
+        if (nets.get(network) or {}).get("NetworkID") != network_id:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded solver attachment is not the recorded private network",
+            )
 
     # --- transport -----------------------------------------------------------
 
@@ -620,27 +726,319 @@ class DockerHost(BaseEnvironment):
             f"{self.state_root}:{ENV_STATE_DIR}",
         ]
 
-    def _start_egress_proxy(self) -> list[str]:
+    # --- model-only egress ---------------------------------------------------
+
+    def _reject_unsupported_egress(self, *, on_compose_network: bool, service: str | None) -> None:
+        """``egress: llm`` needs one ordinary bridge attachment it can take away."""
         if self._egress != "llm":
-            return []
-        from ageval.plugins.contrib.docker.egress import AllowlistProxy
+            return
+        if self._network != "bridge":
+            raise EnvironmentFailure(
+                "environment_options_invalid",
+                f"egress: llm requires the default bridge network, got network={self._network!r}",
+            )
+        if self._network_mode_set:
+            raise EnvironmentFailure(
+                "environment_options_invalid",
+                "egress: llm cannot be combined with network_mode",
+            )
+        if service is not None or on_compose_network:
+            raise EnvironmentFailure(
+                "environment_options_invalid",
+                "egress: llm cannot be combined with a compose sidecar network",
+            )
+        if not self._egress_allowlist:
+            raise EnvironmentFailure(
+                "environment_options_invalid",
+                "egress: llm requires at least one bound base_url host",
+            )
 
-        proxy = AllowlistProxy(self._egress_allowlist)
+    async def cut_over_egress(self) -> None:
+        """Move the prepared box onto a private network whose only exit is the proxy.
+
+        Runs after ``environment/setup.sh`` and before the runtime handle is
+        published, so trusted setup still has the ordinary bridge. A failure
+        removes what this created and fails the Attempt: the solver is never
+        left with a proxy URL on a network that can still route around it.
+        """
+        if self._egress != "llm":
+            return
+        self._assert_started()
+        assert self._container is not None
+        # Names and the ownership token are recorded before any daemon call, so
+        # a create that succeeds but a start that fails or times out still
+        # leaves something teardown can find and remove.
+        self._egress_network = f"ageval-egress-{uuid.uuid4().hex[:12]}"
+        self._egress_proxy = f"ageval-egress-proxy-{uuid.uuid4().hex[:12]}"
         try:
-            proxy.start()
-        except RuntimeError as exc:
-            raise EnvironmentFailure("environment_options_invalid", str(exc)) from exc
-        self._proxy = proxy
-        self._proxy_url = f"http://host.docker.internal:{proxy.port}"
-        return ["--add-host", "host.docker.internal:host-gateway"]
+            proxy_ip = self._create_egress_network()
+            self._start_egress_sidecar(proxy_ip)
+            self._join_egress_network()
+            self._verify_egress_membership()
+            await self._await_egress_ready(proxy_ip, self._container)
+            self._egress_network_id = _network_id(self._egress_network)
+        except (EnvironmentFailure, subprocess.TimeoutExpired):
+            self._teardown_egress()
+            raise
+        self._proxy_url = f"http://{proxy_ip}:{PROXY_PORT}"
 
-    def _stop_egress_proxy(self) -> None:
-        proxy = self._proxy
-        self._proxy = None
+    def _create_egress_network(self) -> str:
+        """One private IPv4 bridge with no gateway; returns the proxy's address."""
+        assert self._egress_network is not None
+        created = docker(
+            "network",
+            "create",
+            "--driver",
+            "bridge",
+            "--internal",
+            "--ipv6=false",
+            "--opt",
+            "com.docker.network.bridge.gateway_mode_ipv4=isolated",
+            "--label",
+            f"{_EGRESS_OWNER_LABEL}={self._egress_owner}",
+            self._egress_network,
+            timeout=120.0,
+        )
+        if created.returncode != 0:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "could not create the private egress network: "
+                f"{(created.stderr or created.stdout).strip()[-300:]}",
+            )
+        found = docker(
+            "network",
+            "inspect",
+            "-f",
+            "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
+            self._egress_network,
+            timeout=60.0,
+        )
+        subnets = [item for item in (found.stdout or "").split() if ":" not in item]
+        if found.returncode != 0 or len(subnets) != 1:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                f"private egress network {self._egress_network} has no single IPv4 subnet",
+            )
+        hosts = list(ipaddress.ip_network(subnets[0]).hosts())
+        if len(hosts) < 2:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                f"private egress subnet {subnets[0]} has no room for a proxy and a solver",
+            )
+        return str(hosts[1])
+
+    def _start_egress_sidecar(self, proxy_ip: str) -> None:
+        """The proxy box: private address only, no published port, no daemon socket.
+
+        ``create`` then ``start``: a container that exists but never started is
+        still ours to remove, and teardown already knows its name.
+        """
+        assert self._egress_network is not None
+        assert self._egress_proxy is not None
+        tag = ensure_egress_image(platform=self._platform)
+        created = docker(
+            "create",
+            "--name",
+            self._egress_proxy,
+            "--network",
+            self._egress_network,
+            "--ip",
+            proxy_ip,
+            "--security-opt",
+            "no-new-privileges",
+            "--cap-drop",
+            "ALL",
+            # A userspace forwarder, not a router: never a second hop out.
+            "--sysctl",
+            "net.ipv4.ip_forward=0",
+            "--label",
+            f"{_EGRESS_OWNER_LABEL}={self._egress_owner}",
+            tag,
+            proxy_ip,
+            str(PROXY_PORT),
+            ",".join(self._egress_allowlist),
+            timeout=180.0,
+        )
+        if created.returncode != 0:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                f"egress proxy create failed: {(created.stderr or created.stdout).strip()[-300:]}",
+            )
+        started = docker("start", self._egress_proxy, timeout=120.0)
+        if started.returncode != 0:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                f"egress proxy start failed: {(started.stderr or started.stdout).strip()[-300:]}",
+            )
+        # Upstream reachability is added after the listener is bound to the
+        # private address, so the proxy never serves the ordinary bridge.
+        attached = docker("network", "connect", "bridge", self._egress_proxy, timeout=60.0)
+        if attached.returncode != 0:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "egress proxy could not join the upstream network: "
+                f"{(attached.stderr or attached.stdout).strip()[-300:]}",
+            )
+
+    def _join_egress_network(self) -> None:
+        assert self._container is not None
+        assert self._egress_network is not None
+        joined = docker("network", "connect", self._egress_network, self._container, timeout=60.0)
+        if joined.returncode != 0:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "solver could not join the private egress network: "
+                f"{(joined.stderr or joined.stdout).strip()[-300:]}",
+            )
+        left = docker("network", "disconnect", "bridge", self._container, timeout=60.0)
+        if left.returncode != 0:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "solver could not leave the ordinary bridge: "
+                f"{(left.stderr or left.stdout).strip()[-300:]}",
+            )
+
+    def _verify_egress_membership(self) -> None:
+        """The solver must hold exactly the private attachment, nothing else."""
+        assert self._container is not None
+        found = docker("inspect", "-f", _NETWORKS_FORMAT, self._container, timeout=60.0)
+        names = sorted((found.stdout or "").split())
+        if found.returncode != 0 or names != [self._egress_network]:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                f"solver networks after cutover are {names}, expected [{self._egress_network}]",
+            )
+
+    async def _await_egress_ready(self, proxy_ip: str, container: str) -> None:
+        """Bounded check from inside the solver namespace, not from the host.
+
+        Takes the container explicitly so recovery can probe a candidate box
+        without adopting it first.
+        """
+        script = (
+            "import socket\n"
+            f"socket.create_connection(({proxy_ip!r}, {PROXY_PORT}), timeout=3.0).close()\n"
+        )
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _EGRESS_READY_SECONDS
+        detail = "no attempt"
+        while True:
+            result = await self._probe_exec(container, ["python3", "-c", script])
+            if result.ok:
+                return
+            detail = (result.stderr or result.stdout or "").strip()[-200:]
+            if loop.time() >= deadline:
+                break
+            await asyncio.sleep(1.0)
+        raise EnvironmentFailure(
+            "environment_egress_failed",
+            f"solver cannot reach the egress proxy at {proxy_ip}:{PROXY_PORT}: {detail}",
+        )
+
+    async def _probe_exec(self, container: str, argv: Sequence[str]) -> ExecResult:
+        """One ``docker exec`` against an explicit box, with no adoption state."""
+        return await self._run_docker(
+            [
+                "exec",
+                "-u",
+                self._user,
+                "-w",
+                WORKSPACE_PATH,
+                *self._env_flags(None),
+                container,
+                *[str(part) for part in argv],
+            ],
+            timeout_sec=15.0,
+        )
+
+    def _teardown_egress(self) -> None:
+        """Remove the sidecar and the private network, including partial startup."""
+        network = self._egress_network
+        proxy = self._egress_proxy
+        self._egress_network = None
+        self._egress_network_id = None
+        self._egress_proxy = None
         self._proxy_url = None
-        stop = getattr(proxy, "stop", None)
-        if callable(stop):
-            stop()
+        if network and self._container:
+            docker("network", "disconnect", "-f", network, self._container, timeout=60.0)
+        if proxy:
+            docker("rm", "-f", proxy, timeout=120.0)
+        if network:
+            docker("network", "rm", network, timeout=120.0)
+
+    def _verify_recorded_network(self, network: str, network_id: str, owner: str) -> None:
+        """The recorded id must still be that private, isolated, IPv4-only network."""
+        found = docker("network", "inspect", network_id, timeout=60.0)
+        if found.returncode != 0:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress network is absent; refusing to resume",
+            )
+        rows = json.loads(found.stdout or "[]")
+        row = rows[0] if isinstance(rows, list) and rows else {}
+        options = row.get("Options") or {}
+        labels = row.get("Labels") or {}
+        if row.get("Id") != network_id or row.get("Name") != network:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress network id and name disagree; refusing to resume",
+            )
+        if labels.get(_EGRESS_OWNER_LABEL) != owner:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress network is not owned by this attempt; refusing to resume",
+            )
+        if row.get("Internal") is not True:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress network is not internal; refusing to resume",
+            )
+        if row.get("EnableIPv6") is not False:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress network is not IPv4-only; refusing to resume",
+            )
+        if options.get("com.docker.network.bridge.gateway_mode_ipv4") != "isolated":
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress network gateway is not isolated; refusing to resume",
+            )
+
+    def _verify_recorded_proxy(self, proxy: str, network: str, network_id: str, owner: str) -> str:
+        """The sidecar must be ours, running, and attached to that same network."""
+        found = docker("inspect", proxy, timeout=60.0)
+        if found.returncode != 0:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress proxy is absent; refusing to resume",
+            )
+        rows = json.loads(found.stdout or "[]")
+        row = rows[0] if isinstance(rows, list) and rows else {}
+        if (row.get("State") or {}).get("Running") is not True:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress proxy is not running; refusing to resume",
+            )
+        labels = (row.get("Config") or {}).get("Labels") or {}
+        if labels.get(_EGRESS_OWNER_LABEL) != owner:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress proxy is not owned by this attempt; refusing to resume",
+            )
+        nets = (row.get("NetworkSettings") or {}).get("Networks") or {}
+        if set(nets) - {network, "bridge"}:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                f"recorded egress proxy sits on unexpected networks {sorted(nets)}",
+            )
+        attachment = nets.get(network) or {}
+        address = str(attachment.get("IPAddress") or "")
+        if attachment.get("NetworkID") != network_id or not address:
+            raise EnvironmentFailure(
+                "environment_egress_failed",
+                "recorded egress proxy is not on the recorded private network",
+            )
+        return address
 
     def host_path(self, box_path: str) -> Path:
         """Where an in-box path lands on this machine (the bind mount source)."""
@@ -744,8 +1142,11 @@ class DockerHost(BaseEnvironment):
             projected["HTTPS_PROXY"] = self._proxy_url
             projected["http_proxy"] = self._proxy_url
             projected["https_proxy"] = self._proxy_url
-            projected["NO_PROXY"] = ""
-            projected["no_proxy"] = ""
+            # Only loopback is exempt. It never leaves the box, so it is not a
+            # way around the proxy, and an entry that serves its own API on
+            # 127.0.0.1 (OpenCode's ACP adapter) cannot reach it otherwise.
+            projected["NO_PROXY"] = _LOOPBACK_NO_PROXY
+            projected["no_proxy"] = _LOOPBACK_NO_PROXY
         flags: list[str] = []
         for key, value in projected.items():
             flags.extend(["-e", f"{key}={value}"])
@@ -1324,6 +1725,33 @@ def _exec_pid_wrapper(argv: list[str]) -> list[str]:
 def _container_running(container_id: str) -> bool:
     found = docker("inspect", "-f", "{{.State.Running}}", container_id, timeout=30.0)
     return found.returncode == 0 and (found.stdout or "").strip() == "true"
+
+
+def _network_id(name: str) -> str:
+    """The daemon's own id for a network we just created."""
+    found = docker("network", "inspect", "-f", "{{.Id}}", name, timeout=60.0)
+    network_id = (found.stdout or "").strip()
+    if found.returncode != 0 or not network_id:
+        raise EnvironmentFailure(
+            "environment_egress_failed",
+            f"private egress network {name} has no daemon id",
+        )
+    return network_id
+
+
+def _owned_by(target: str, owner: str, *, container: bool) -> bool:
+    """True only when this resource carries the attempt's ownership label."""
+    fmt = "{{json .Config.Labels}}" if container else "{{json .Labels}}"
+    found = docker(
+        *(("inspect",) if container else ("network", "inspect")), "-f", fmt, target, timeout=60.0
+    )
+    if found.returncode != 0:
+        return False
+    try:
+        labels = json.loads(found.stdout or "{}")
+    except json.JSONDecodeError:
+        return False
+    return isinstance(labels, dict) and labels.get(_EGRESS_OWNER_LABEL) == owner
 
 
 def _pid_in_container(container_id: str, pid: int) -> bool:

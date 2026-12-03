@@ -5,9 +5,16 @@ description: >
   Docker box: the Attempt runs in a container built from the task recipe
   (`environment: docker`). Container id, `docker exec`, and UID mapping stay
   inside this package. Neighbors only see Protocol methods (`upload` / `exec`
-  / `attach_stdio`). The host needs a working Docker engine.
+  / `attach_stdio`). The host needs a working Docker engine. With
+  `environment_options.egress: llm` it also binds `after_environment` to move
+  the prepared box onto a private internal network whose only exit is an
+  allowlist proxy sidecar.
 slots:
   exclusive:
     - id: environment
       priority: 100
       entry: ageval.plugins.contrib.docker.host:DockerHost
+  chain:
+    - id: after_environment
+      priority: 100
+      entry: ageval.plugins.contrib.docker.hooks:cut_over_egress

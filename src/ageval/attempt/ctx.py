@@ -63,7 +63,11 @@ class AttemptCtx:
     evaluate_host: EnvironmentProvider | None = None
     # Named scoring hosts (evaluation.environments). Bound at composition; started lazily.
     evaluate_hosts: dict[str, EnvironmentProvider] = field(default_factory=dict)
+    # Boxes that exist and must be reclaimed by cleanup, even if unusable.
     started_evaluate_names: set[str] = field(default_factory=set)
+    # Boxes whose restriction and materialization both succeeded. Only these may
+    # be handed back to a caller; a started-but-unready box must stay refused.
+    ready_evaluate_names: set[str] = field(default_factory=set)
     # Host-side upload sources. Phases never read the rest of the task tree.
     seed_dir: Path | None = None
     environment_src: Path | None = None

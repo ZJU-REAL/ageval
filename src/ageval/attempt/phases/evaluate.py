@@ -9,8 +9,9 @@ The ``evaluation_runtime`` winner returns raw; it does not bind PASS.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.emit import emit
@@ -23,6 +24,7 @@ from ageval.environments.protocol import (
     EVALUATION_PATH,
     WORKSPACE_PATH,
     BoxSpec,
+    EnvironmentFailure,
     EnvironmentProvider,
 )
 from ageval.evidence.store import EVALUATE_BOX_REL, TASK_ARTIFACTS_REL, evaluate_box_rel
@@ -76,7 +78,13 @@ def named_evaluate_environments(ctx: AttemptCtx) -> dict[str, dict[str, str]]:
 
 
 async def ensure_named_host(ctx: AttemptCtx, name: str) -> EnvironmentProvider:
-    """Start one named scoring host on first use. Unknown names do not start."""
+    """Start one named scoring host on first use. Unknown names do not start.
+
+    Two separate facts: a box that exists (cleanup must reclaim it) and a box
+    that is usable. A first attempt whose cutover or materialization failed
+    leaves the box existing but not ready, and every later caller is refused
+    instead of being handed a solver that is still on the ordinary bridge.
+    """
     recipes = named_evaluate_environments(ctx)
     if name not in recipes:
         raise RuntimeError(UNKNOWN_EVALUATE_ENVIRONMENT)
@@ -86,16 +94,26 @@ async def ensure_named_host(ctx: AttemptCtx, name: str) -> EnvironmentProvider:
         if host is None:
             raise RuntimeError(UNKNOWN_EVALUATE_ENVIRONMENT)
         ctx.evaluate_hosts[name] = host
-    if name in ctx.started_evaluate_names:
+    if name in ctx.ready_evaluate_names:
         return host
+    if name in ctx.started_evaluate_names:
+        raise EnvironmentFailure(
+            "evaluate_host_not_ready",
+            f"scoring environment {name!r} failed to become ready; refusing to reuse it",
+        )
     await host.preflight()
     await host.start(force_build=ctx.lock.force_build)
+    # Cleanup walks this set, so the box is registered before anything that can
+    # fail runs on it. A failed cutover must still reclaim the container.
     ctx.started_evaluate_names.add(name)
+    await _restrict_scoring_egress(host)
     ctx.record_fact(
         "evaluate_host_started",
         {"name": name, "kind": getattr(host, "kind", "")},
     )
     await _materialize_on_host(ctx, host, name=name)
+    # Usable only now: restriction and materialization both succeeded.
+    ctx.ready_evaluate_names.add(name)
     return host
 
 
@@ -126,10 +144,22 @@ async def _ensure_evaluate_host(ctx: AttemptCtx) -> None:
         return
     await host.preflight()
     await host.start(force_build=ctx.lock.force_build)
+    await _restrict_scoring_egress(host)
     ctx.record_fact("evaluate_host_started", {"kind": getattr(host, "kind", "")})
     winner = ctx.bindings.winners.get(ENVIRONMENT)
     plugin_id = winner.plugin_id if winner is not None else getattr(host, "kind", "environment")
     ctx.services.register(ENVIRONMENT, host, plugin_id=plugin_id)
+
+
+async def _restrict_scoring_egress(host: EnvironmentProvider) -> None:
+    """A scoring box applies its own restriction; it never inherits the solver's.
+
+    The environment phase chain does not run for this box, so the same cutover
+    is invoked here. An environment that cannot enforce it fails closed.
+    """
+    cut = getattr(host, "cut_over_egress", None)
+    if callable(cut):
+        await cast(Callable[[], Awaitable[object]], cut)()
 
 
 # --- scoring-box bind (evaluate-phase graphs) -------------------------------

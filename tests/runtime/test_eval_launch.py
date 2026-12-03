@@ -84,6 +84,7 @@ def _exec_ctx(host: _TimeoutHost, remaining: float | None) -> SimpleNamespace:
         ),
         evaluate_hosts={"audit": host},
         started_evaluate_names={"audit"},
+        ready_evaluate_names={"audit"},
         record_fact=lambda *_a, **_k: None,
         evaluation_src=None,
         evidence=None,

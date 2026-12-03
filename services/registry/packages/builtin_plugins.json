@@ -3,56 +3,81 @@
     "plugin_id": "local",
     "description": "Local box: the Attempt runs in a real directory tree on this machine (`environment: local`). Workspace, home, and evaluation paths map onto the host filesystem. ACP attaches a real process pipe. This is a production kind, not a test double.",
     "host_requires": [],
-    "exclusive": ["environment"],
+    "exclusive": [
+      "environment"
+    ],
     "chain": []
   },
   {
     "plugin_id": "docker",
-    "description": "Docker box: the Attempt runs in a container built from the task recipe (`environment: docker`). Container id, `docker exec`, and UID mapping stay inside this package. Neighbors only see Protocol methods (`upload` / `exec` / `attach_stdio`). The host needs a working Docker engine.",
+    "description": "Docker box: the Attempt runs in a container built from the task recipe (`environment: docker`). Container id, `docker exec`, and UID mapping stay inside this package. Neighbors only see Protocol methods (`upload` / `exec` / `attach_stdio`). The host needs a working Docker engine. With `environment_options.egress: llm` it also binds `after_environment` to move the prepared box onto a private internal network whose only exit is an allowlist proxy sidecar.",
     "host_requires": [],
-    "exclusive": ["environment"],
-    "chain": []
+    "exclusive": [
+      "environment"
+    ],
+    "chain": [
+      "after_environment"
+    ]
   },
   {
     "plugin_id": "e2b",
     "description": "E2B box: the Attempt runs in an [E2B](https://e2b.dev) cloud sandbox built from the task recipe (`environment: e2b`). This host needs the e2b extra (`uv tool install 'ageval-cli[e2b]'; repo checkout: uv sync --extra e2b`) and an API key. Hub listing does not mean this machine can run it; lock/run stay skip / fail-closed when the extra or key is missing.",
-    "host_requires": ["uv tool install 'ageval-cli[e2b]' (repo checkout: uv sync --extra e2b)"],
-    "exclusive": ["environment"],
+    "host_requires": [
+      "uv tool install 'ageval-cli[e2b]' (repo checkout: uv sync --extra e2b)"
+    ],
+    "exclusive": [
+      "environment"
+    ],
     "chain": []
   },
   {
     "plugin_id": "ssh",
     "description": "SSH box: the Attempt runs on a remote machine, or in a container on it (`environment: ssh`). Empty `environment_options.image` uses the remote host as the box; a pre-existing image tag runs that container over SSH. Host/user/key locators are resolved at preflight and never enter the lock. Live ACP stdio over bare SSH is not a supported path.",
     "host_requires": [],
-    "exclusive": ["environment"],
+    "exclusive": [
+      "environment"
+    ],
     "chain": []
   },
   {
     "plugin_id": "daytona",
     "description": "Daytona box: the Attempt runs in a [Daytona](https://www.daytona.io) sandbox from an OCI snapshot (`environment: daytona`). Snapshot names and sandbox ids stay in this package. This host needs the daytona extra (`uv tool install 'ageval-cli[daytona]'; repo checkout: uv sync --extra daytona`) and `DAYTONA_API_KEY`. Hub listing does not mean this machine can run it.",
-    "host_requires": ["uv tool install 'ageval-cli[daytona]' (repo checkout: uv sync --extra daytona)"],
-    "exclusive": ["environment"],
+    "host_requires": [
+      "uv tool install 'ageval-cli[daytona]' (repo checkout: uv sync --extra daytona)"
+    ],
+    "exclusive": [
+      "environment"
+    ],
     "chain": []
   },
   {
     "plugin_id": "acp",
     "description": "Coding-agent executor: parent is the only [ACP](https://agentclientprotocol.com) JSON-RPC client (`executor: acp` + `options.entry`). Vendor CLIs stay behind a process-out ACP entry (native, shim, or vendor package). Injects `environment.attach_stdio`. Official Attempt images bake every shipped entry at build time. Task recipes also stack ``config.image_layers`` for the bound ``options.entry``. Invoke does not ``npm i``.",
     "host_requires": [],
-    "exclusive": ["executor"],
-    "chain": ["after_environment_ready", "trajectory_collect"]
+    "exclusive": [
+      "executor"
+    ],
+    "chain": [
+      "after_environment_ready",
+      "trajectory_collect"
+    ]
   },
   {
     "plugin_id": "openai-http",
     "description": "OpenAI-compatible HTTP executor (`executor: openai-http`). Posts Chat Completions to `base_url` with a scoped API-key env locator. Native `tools=` / `tool_calls` are first-class. No Attempt box and no `attach_stdio`. Default base is `https://api.openai.com/v1`.",
     "host_requires": [],
-    "exclusive": ["executor"],
+    "exclusive": [
+      "executor"
+    ],
     "chain": []
   },
   {
     "plugin_id": "anthropic-http",
     "description": "Anthropic Messages HTTP executor (`executor: anthropic-http`). Posts `/messages` to `base_url` with `x-api-key` from a scoped env locator. SDK `tools=` / `messages=` stay OpenAI-shaped and are translated here. No Attempt box and no `attach_stdio`. Default base is `https://api.anthropic.com/v1`.",
     "host_requires": [],
-    "exclusive": ["executor"],
+    "exclusive": [
+      "executor"
+    ],
     "chain": []
   }
 ]
