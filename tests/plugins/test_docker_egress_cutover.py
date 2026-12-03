@@ -34,6 +34,8 @@ class _FakeDaemon:
         self.timeout_on: set[str] = set()
         self.network: dict[str, Any] = {}
         self.proxy: dict[str, Any] = {}
+        self.subnet = SUBNET
+        self.proxy_ip = PROXY_IP
         self.solver_name = ""
         self.solver_owner = ""
         self.proxy_name = ""
@@ -59,8 +61,12 @@ class _FakeDaemon:
             raise subprocess.TimeoutExpired(list(args), 1.0)
         if heads & self.fail:
             return subprocess.CompletedProcess(args, 1, stdout="", stderr="denied by fake daemon")
+        if args[:2] == ("network", "ls"):
+            return self._ok(args, "")
         if args[:2] == ("network", "create"):
             name = args[-1]
+            if "--subnet" in args:
+                self.subnet = args[args.index("--subnet") + 1]
             owner = args[args.index("--label") + 1].split("=", 1)[1]
             self.network = {
                 "Id": f"id-{name}",
@@ -77,7 +83,7 @@ class _FakeDaemon:
             if "{{.Id}}" in args:
                 return self._ok(args, f"{self.network['Id']}\n")
             if ".IPAM.Config" in " ".join(args):
-                return self._ok(args, f"{SUBNET} \n")
+                return self._ok(args, f"{self.subnet} \n")
             if "{{json .Labels}}" in args:
                 return self._ok(args, json.dumps(self.network["Labels"]))
             return self._ok(args, json.dumps([self.network]))
@@ -93,6 +99,7 @@ class _FakeDaemon:
         if args[:1] == ("create",):
             name = args[args.index("--name") + 1]
             self.proxy_name = name
+            self.proxy_ip = args[args.index("--ip") + 1]
             owner = args[args.index("--label") + 1].split("=", 1)[1]
             self.proxy = {
                 "Name": name,
@@ -149,7 +156,7 @@ class _FakeDaemon:
             net, target = args[2], args[3]
             if target.startswith("ageval-egress-proxy") or target == "proxy":
                 nets = self.proxy.setdefault("NetworkSettings", {}).setdefault("Networks", {})  # type: ignore[union-attr]
-                nets[net] = {"NetworkID": f"id-{net}", "IPAddress": PROXY_IP}
+                nets[net] = {"NetworkID": f"id-{net}", "IPAddress": self.proxy_ip}
             elif net != "bridge":
                 self.solver_networks.append(net)
             return self._ok(args)
@@ -234,12 +241,13 @@ async def test_cutover_makes_the_proxy_the_only_exit(
 
     created = fake.find("network", "create")
     assert "--internal" in created
+    assert "--subnet" in created
     assert "--ipv6=false" in created
     assert "com.docker.network.bridge.gateway_mode_ipv4=isolated" in created
 
     network = created[-1]
     proxy_run = fake.find("create")
-    assert proxy_run[proxy_run.index("--ip") + 1] == PROXY_IP
+    assert proxy_run[proxy_run.index("--ip") + 1] == fake.proxy_ip
     assert proxy_run[proxy_run.index("--network") + 1] == network
     assert "--publish" not in proxy_run and "-p" not in proxy_run
     assert proxy_run[proxy_run.index("--sysctl") + 1] == "net.ipv4.ip_forward=0"
@@ -247,7 +255,7 @@ async def test_cutover_makes_the_proxy_the_only_exit(
     assert not any("ZHIPU" in part or "API_KEY" in part for part in proxy_run)
     assert proxy_run[-4:] == (
         "ageval-egress:test",
-        PROXY_IP,
+        fake.proxy_ip,
         "3128",
         "open.bigmodel.cn",
     )
@@ -256,7 +264,7 @@ async def test_cutover_makes_the_proxy_the_only_exit(
     assert fake.has("network", "connect", "bridge")
     assert fake.has("network", "connect", network)
     assert fake.has("network", "disconnect", "bridge")
-    assert host._proxy_url == f"http://{PROXY_IP}:3128"
+    assert host._proxy_url == f"http://{fake.proxy_ip}:3128"
 
     flags = host._env_flags({})
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):

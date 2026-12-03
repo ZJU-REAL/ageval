@@ -785,12 +785,15 @@ class DockerHost(BaseEnvironment):
     def _create_egress_network(self) -> str:
         """One private IPv4 bridge with no gateway; returns the proxy's address."""
         assert self._egress_network is not None
+        subnet = _pick_egress_subnet()
         created = docker(
             "network",
             "create",
             "--driver",
             "bridge",
             "--internal",
+            "--subnet",
+            str(subnet),
             "--ipv6=false",
             "--opt",
             "com.docker.network.bridge.gateway_mode_ipv4=isolated",
@@ -805,25 +808,11 @@ class DockerHost(BaseEnvironment):
                 "could not create the private egress network: "
                 f"{(created.stderr or created.stdout).strip()[-300:]}",
             )
-        found = docker(
-            "network",
-            "inspect",
-            "-f",
-            "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
-            self._egress_network,
-            timeout=60.0,
-        )
-        subnets = [item for item in (found.stdout or "").split() if ":" not in item]
-        if found.returncode != 0 or len(subnets) != 1:
-            raise EnvironmentFailure(
-                "environment_egress_failed",
-                f"private egress network {self._egress_network} has no single IPv4 subnet",
-            )
-        hosts = list(ipaddress.ip_network(subnets[0]).hosts())
+        hosts = list(subnet.hosts())
         if len(hosts) < 2:
             raise EnvironmentFailure(
                 "environment_egress_failed",
-                f"private egress subnet {subnets[0]} has no room for a proxy and a solver",
+                f"private egress subnet {subnet} has no room for a proxy and a solver",
             )
         return str(hosts[1])
 
@@ -1725,6 +1714,51 @@ def _exec_pid_wrapper(argv: list[str]) -> list[str]:
 def _container_running(container_id: str) -> bool:
     found = docker("inspect", "-f", "{{.State.Running}}", container_id, timeout=30.0)
     return found.returncode == 0 and (found.stdout or "").strip() == "true"
+
+
+def _existing_ipv4_subnets() -> list[ipaddress.IPv4Network]:
+    listed = docker("network", "ls", "-q", timeout=60.0)
+    ids = (listed.stdout or "").split()
+    if listed.returncode != 0 or not ids:
+        return []
+    found = docker(
+        "network",
+        "inspect",
+        "-f",
+        "{{range .IPAM.Config}}{{.Subnet}} {{end}}",
+        *ids,
+        timeout=60.0,
+    )
+    if found.returncode != 0:
+        return []
+    out: list[ipaddress.IPv4Network] = []
+    for token in (found.stdout or "").split():
+        if ":" in token:
+            continue
+        try:
+            out.append(ipaddress.IPv4Network(token, strict=False))
+        except ValueError:
+            continue
+    return out
+
+
+def _pick_egress_subnet() -> ipaddress.IPv4Network:
+    """A user-configured /29 is required for the proxy's static --ip.
+
+    Docker rejects a static address on an auto-IPAM network, so the private
+    egress bridge must be created with an explicit subnet that does not overlap
+    any existing Docker network.
+    """
+    existing = _existing_ipv4_subnets()
+    for _ in range(64):
+        octets = uuid.uuid4().bytes[:2]
+        candidate = ipaddress.IPv4Network(f"10.{octets[0]}.{octets[1]}.0/29")
+        if not any(candidate.overlaps(net) for net in existing):
+            return candidate
+    raise EnvironmentFailure(
+        "environment_egress_failed",
+        "could not allocate a free private egress subnet",
+    )
 
 
 def _network_id(name: str) -> str:
