@@ -753,6 +753,20 @@ class DockerHost(BaseEnvironment):
                 "egress: llm requires at least one bound base_url host",
             )
 
+    async def _restore_workspace_host_writable(self) -> None:
+        """Make the workspace bind dir host-writable after root setup.sh.
+
+        ``environment/setup.sh`` runs as root and may chown ``/attempt/workspace``
+        to the box uid (e.g. TB2 images chown /attempt to uid 10001, mode 0755).
+        The run-phase seed copies task files host-side via ``shutil.copy2`` and
+        cannot write a container-owned 0755 dir. chmod through the box (root) so
+        the host process can write again. Best-effort: a non-root box user cannot
+        chmod, but then the dir is host-owned already.
+        """
+        assert self._container is not None
+        with contextlib.suppress(Exception):
+            await self.exec(["chmod", "0777", BOX_ROOT, WORKSPACE_PATH], timeout_sec=30.0)
+
     async def cut_over_egress(self) -> None:
         """Move the prepared box onto a private network whose only exit is the proxy.
 
@@ -761,9 +775,13 @@ class DockerHost(BaseEnvironment):
         removes what this created and fails the Attempt: the solver is never
         left with a proxy URL on a network that can still route around it.
         """
+        self._assert_started()
+        # setup.sh runs as root and may chown the workspace to the box uid; the
+        # run-phase seed (task run.py) writes host-side, so restore host write
+        # access here, after setup and before the run phase, for every network mode.
+        await self._restore_workspace_host_writable()
         if self._egress != "llm":
             return
-        self._assert_started()
         assert self._container is not None
         # Names and the ownership token are recorded before any daemon call, so
         # a create that succeeds but a start that fails or times out still
