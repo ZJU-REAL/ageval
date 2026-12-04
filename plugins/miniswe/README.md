@@ -49,7 +49,7 @@ These limits are agent knobs, not Model fields.
 | Name | Default | Purpose |
 | --- | --- | --- |
 | `options.max_tokens` | unset | Omit, blank, or null does not pass a token cap. A positive int is max_tokens on api: chat and max_output_tokens on api: responses. A non-positive int, bool, string, or float is rejected. |
-| `options.stream` | `true` on `api: chat` | Chat Completions use SSE when true. false sends one JSON body. An omitted key is true, so AGEVAL_MINISWE_CHAT_STREAM=0 does not turn a profile run off. Responses ignores this. |
+| `options.stream` | `true` on `api: chat` and `api: messages` | Chat Completions and native Messages use SSE when true. false sends one JSON body. An omitted key is true, so AGEVAL_MINISWE_CHAT_STREAM=0 does not turn a profile run off. Responses ignores this. |
 | `options.step_limit` | 30 | Agent step cap. 0 is unlimited. Negative values are rejected. |
 | `options.cost_limit` | 0 | Cost cap. 0 is unlimited. Negative values are rejected. |
 | `options.cmd_timeout` | 30 | Seconds per host.exec bash action. Negative values are rejected. |
@@ -87,7 +87,7 @@ One profile binds one nested `model:`. The field table is [docs/design/02-schema
 
 HTTP 400, 401, 403, 404, and 422 stop the call as `ModelConfigError`. 408, 429, and 5xx stay transport failures and may stall. An api that cannot represent a declared effort fails the same way, before stall retries.
 
-For gpt-6-sol tool calls prefer `api: responses`. Chat models with an `anthropic/` (or bare `claude*`) profile id are remapped to `openai/<id>` so the gateway still sees `anthropic/…` on `/v1/chat/completions`. Chat posts SSE unless `options.stream` is false. On that SSE body, `timeout` is the per-read socket bound and the content-idle budget measured from the last non-empty content, reasoning, or tool-call fragment. Comments, blank lines, empty deltas, and usage-only frames do not extend it. When the budget expires the client closes the socket and writes a redacted `.sse.txt` tail. Responses stays one POST. Each completion uses a fresh httpx client with `max_keepalive_connections=0`, sends `Connection: close`, and flushes LiteLLM's client cache before, after, and on stall retry.
+For gpt-6-sol tool calls prefer `api: responses`. Chat models with an `anthropic/` (or bare `claude*`) profile id are remapped to `openai/<id>` so the gateway still sees `anthropic/…` on `/v1/chat/completions`. Chat posts SSE unless `options.stream` is false. On that SSE body, `timeout` is the per-read socket bound and the content-idle budget measured from the last non-empty content, reasoning, or tool-call fragment. Comments, blank lines, empty deltas, and usage-only frames do not extend it. When the budget expires the client closes the socket and writes a redacted `.sse.txt` tail. Native Messages likewise posts SSE unless `options.stream` is false, folding `message_start` / `content_block_*` / `message_delta` back into one completion (cache usage comes from the streamed usage frames); `timeout` there bounds the gap between events. Responses stays one POST. Each completion uses a fresh httpx client with `max_keepalive_connections=0`, sends `Connection: close`, and flushes LiteLLM's client cache before, after, and on stall retry.
 
 `api_key` defaults to the locator names `OPENAI_API_KEY` / `litellm_api_key` / `LITELLM_API_KEY`. Omit the key on loopback `base_url` (`127.0.0.1` / `localhost` / `::1`). `base_url` defaults to `OPENAI_BASE_URL` / `litellm_base_url` / `LITELLM_BASE_URL`.
 

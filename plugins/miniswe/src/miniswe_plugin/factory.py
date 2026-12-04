@@ -50,7 +50,7 @@ def describe_miniswe() -> dict[str, Any]:
         "tools": "bash",
         "structured_output": "validated-text",
         "session": "one-shot",
-        "stream": "chat-sse-default",
+        "stream": "chat+messages-sse-default",
         "credential_env_names": _CREDENTIAL_ENV_NAMES,
         "binary": "",
     }
@@ -180,8 +180,8 @@ class MinisweExecutorSPI(BaseExecutor):
         self.step_limit = parsed.step_limit
         self.cost_limit = parsed.cost_limit
         self.cmd_timeout = parsed.cmd_timeout
-        # Chat Completions default to SSE streaming; Responses and Messages ignore this.
-        self.stream = parsed.stream if self.api == "chat" else None
+        # Chat and Messages default to SSE streaming; Responses ignores this.
+        self.stream = parsed.stream if self.api in ("chat", "messages") else None
         self.session_id = f"ageval-{self.profile_id or 'solver'}-{uuid.uuid4().hex[:12]}"
         self.execution_location = getattr(host, "kind", None) or "box"
         self._ready = False
@@ -422,6 +422,7 @@ class MinisweExecutorSPI(BaseExecutor):
                 api_key=key,
                 api_base=base,
                 timeout=self.timeout,
+                stream=self.stream,
             )
         elif self.api == "responses":
             bind_direct_responses_client(

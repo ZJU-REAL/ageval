@@ -1106,6 +1106,113 @@ def _anthropic_response_to_chat_completion(data: Mapping[str, Any], model: str) 
     )
 
 
+def _assemble_messages_stream(lines: Any) -> dict[str, Any]:
+    """Fold Anthropic Messages SSE events into one non-stream-shaped message dict."""
+    message: dict[str, Any] = {"content": [], "usage": {}}
+    blocks: dict[int, dict[str, Any]] = {}
+    tool_json: dict[int, list[str]] = {}
+    stop_reason: str | None = None
+    for raw_line in lines:
+        line = raw_line.strip() if isinstance(raw_line, str) else ""
+        if not line or line.startswith(":") or line.startswith("event:"):
+            continue
+        if not line.startswith("data:"):
+            continue
+        body = line[len("data:") :].strip()
+        if not body or body == "[DONE]":
+            continue
+        try:
+            obj = json.loads(body)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        kind = obj.get("type")
+        if kind == "message_start":
+            msg = obj.get("message")
+            if isinstance(msg, dict):
+                for key in ("id", "model", "role"):
+                    if msg.get(key) is not None:
+                        message[key] = msg[key]
+                usage = msg.get("usage")
+                if isinstance(usage, dict):
+                    message["usage"].update(usage)
+        elif kind == "content_block_start":
+            index = int(obj.get("index") or 0)
+            block = obj.get("content_block")
+            if not isinstance(block, dict):
+                block = {}
+            wire_type = str(block.get("type") or "text")
+            if wire_type == "text":
+                blocks[index] = {"type": "text", "text": str(block.get("text") or "")}
+            elif wire_type == "tool_use":
+                blocks[index] = {
+                    "type": "tool_use",
+                    "id": str(block.get("id") or ""),
+                    "name": str(block.get("name") or ""),
+                }
+            # thinking / redacted_thinking blocks are not part of the chat result.
+        elif kind == "content_block_delta":
+            index = int(obj.get("index") or 0)
+            current = blocks.get(index)
+            if not isinstance(current, dict):
+                current = {"type": "text", "text": ""}
+                blocks[index] = current
+            delta = obj.get("delta")
+            if not isinstance(delta, dict):
+                continue
+            delta_type = delta.get("type")
+            if delta_type == "text_delta" and isinstance(delta.get("text"), str):
+                current["text"] = str(current.get("text") or "") + delta["text"]
+            elif delta_type == "input_json_delta" and isinstance(delta.get("partial_json"), str):
+                tool_json.setdefault(index, []).append(delta["partial_json"])
+        elif kind == "content_block_stop":
+            index = int(obj.get("index") or 0)
+            current = blocks.get(index)
+            if isinstance(current, dict) and current.get("type") == "tool_use":
+                raw = "".join(tool_json.get(index) or [])
+                try:
+                    parsed = json.loads(raw) if raw.strip() else {}
+                except json.JSONDecodeError:
+                    parsed = {}
+                current["input"] = parsed if isinstance(parsed, dict) else {}
+        elif kind == "message_delta":
+            delta = obj.get("delta")
+            if isinstance(delta, dict) and delta.get("stop_reason"):
+                stop_reason = str(delta["stop_reason"])
+            usage = obj.get("usage")
+            if isinstance(usage, dict):
+                for key in (
+                    "input_tokens",
+                    "output_tokens",
+                    "cache_read_input_tokens",
+                    "cache_creation_input_tokens",
+                ):
+                    if usage.get(key) is not None:
+                        message["usage"][key] = usage[key]
+        elif kind == "error":
+            error = obj.get("error")
+            error = error if isinstance(error, dict) else {}
+            error_type = str(error.get("type") or "")
+            message = f"messages_stream_error:{json.dumps(error)[:400]}"
+            if error_type in {"overloaded_error", "api_error", "rate_limit_error"}:
+                raise TransportStall(message, kind="http")
+            _bad_payload(message)
+    if not blocks:
+        _bad_payload("messages_stream_empty")
+    for index, current in blocks.items():
+        if current.get("type") == "tool_use" and "input" not in current:
+            raw = "".join(tool_json.get(index) or [])
+            try:
+                parsed = json.loads(raw) if raw.strip() else {}
+            except json.JSONDecodeError:
+                parsed = {}
+            current["input"] = parsed if isinstance(parsed, dict) else {}
+    message["content"] = [blocks[i] for i in sorted(blocks)]
+    message["stop_reason"] = stop_reason or "end_turn"
+    return message
+
+
 def post_messages_api(
     *,
     api_base: str | None,
@@ -1116,13 +1223,15 @@ def post_messages_api(
     timeout: float | None = None,
     extra_headers: dict[str, str] | None = None,
     extra_body: dict[str, Any] | None = None,
+    stream: bool = False,
 ) -> Any:
     """POST ``{api_base}/messages`` (Anthropic native) and return a ChatCompletion.
 
     Native Messages is the only 1Key path that applies prompt caching
     (``cache_read_input_tokens``); the OpenAI-compat ``/chat/completions``
-    shape drops ``cache_control``. Non-stream: ``timeout`` bounds the whole
-    read, so size it for max-effort turns.
+    shape drops ``cache_control``. With ``stream`` the client consumes SSE and
+    folds it back into the same ChatCompletion, so ``timeout`` bounds the gap
+    between events instead of the whole turn.
     """
     url = messages_url(api_base)
     wire_model = wire_model_name(model)
@@ -1162,6 +1271,8 @@ def post_messages_api(
         for key, value in extra_headers.items():
             if isinstance(key, str) and isinstance(value, str):
                 headers[key] = value
+    if stream:
+        payload["stream"] = True
 
     import httpx
 
@@ -1174,13 +1285,27 @@ def post_messages_api(
     )
     register_in_flight_client(client)
     try:
-        response = client.post(url, headers=headers, content=json.dumps(payload).encode("utf-8"))
+        body = json.dumps(payload).encode("utf-8")
+        if stream:
+            with client.stream("POST", url, headers=headers, content=body) as response:
+                try:
+                    response.raise_for_status()
+                except httpx.HTTPStatusError as exc:
+                    try:
+                        text = exc.response.read().decode("utf-8", "replace")
+                    except httpx.HTTPError:
+                        text = ""
+                    status = exc.response.status_code if exc.response is not None else None
+                    raise_for_http_status("messages_http", status, text[:800], cause=exc)
+                data = _assemble_messages_stream(response.iter_lines())
+            return _anthropic_response_to_chat_completion(data, wire_model)
+        response = client.post(url, headers=headers, content=body)
         try:
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
-            body = (exc.response.text if exc.response is not None else "")[:800]
+            body_text = (exc.response.text if exc.response is not None else "")[:800]
             status = exc.response.status_code if exc.response is not None else None
-            raise_for_http_status("messages_http", status, body, cause=exc)
+            raise_for_http_status("messages_http", status, body_text, cause=exc)
         try:
             data = response.json()
         except (json.JSONDecodeError, ValueError) as exc:
@@ -1201,6 +1326,7 @@ def bind_direct_messages_client(
     api_key: str | None,
     api_base: str | None,
     timeout: float | None,
+    stream: bool | None = None,
 ) -> None:
     """Replace ``LitellmModel._query`` with a native Anthropic Messages POST."""
     if not hasattr(model, "_query"):
@@ -1238,6 +1364,7 @@ def bind_direct_messages_client(
                 timeout=timeout,
                 extra_headers=headers,
                 extra_body=extra_body or None,
+                stream=bool(stream),
             )
         finally:
             recycle_llm_clients()

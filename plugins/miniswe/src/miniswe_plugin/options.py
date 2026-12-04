@@ -96,11 +96,11 @@ class MinisweOptions:
         metadata={
             "type_name": "bool",
             "parse": parse_stream,
-            "default_label": "`true` on `api: chat`",
+            "default_label": "`true` on `api: chat` and `api: messages`",
             "description": (
-                "Chat Completions use SSE when true. false sends one JSON body. "
-                "An omitted key is true, so AGEVAL_MINISWE_CHAT_STREAM=0 does not "
-                "turn a profile run off. Responses ignores this."
+                "Chat Completions and native Messages use SSE when true. false sends "
+                "one JSON body. An omitted key is true, so AGEVAL_MINISWE_CHAT_STREAM=0 "
+                "does not turn a profile run off. Responses ignores this."
             ),
         },
     )
