@@ -105,11 +105,11 @@ def register(app: typer.Typer) -> None:
         ] = False,
     ) -> None:
         """Compose a suite-run from existing sealed Attempts. No Agent re-run."""
-        from ageval.application.suite.compose import compose_suite_from_attempts
+        from ageval.application.composition import build_compose_suite_command
         from ageval.config.errors import ConfigError
 
         try:
-            out = compose_suite_from_attempts(
+            out = build_compose_suite_command()(
                 dataset,
                 run_ids=run,
                 task_ids=task,
