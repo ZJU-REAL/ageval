@@ -138,7 +138,7 @@ When `executor.invoke` encounters a retryable transport failure (`TransportStall
 3. **Quota preservation**: Retries of the same admitted `invoke` inside `upstream_stall` do not consume additional `agent_invocations` quota.
 4. **Retryability rules by executor**:
    - **Pre-invocation parent refusals** (expired phase clock, exhausted `agent_invocations`, `RedactionError`, or `AGEVAL_OFFLINE_AGENT=1`) fail immediately without entering `upstream_stall`.
-   - **`openai-http` and `anthropic-http`**: Socket timeouts, connection errors, HTTP `408`, `429`, and `5xx` raise `TransportStall` (`repeatable=True`). Other HTTP `4xx` responses raise non-retryable `ModelConfigError`. Malformed JSON raises `ProtocolError`.
+   - **`openai-http` and `anthropic-http`**: Socket timeouts, connection errors, HTTP `408`, `429`, `499`, and `5xx` raise `TransportStall` (`repeatable=True`). Other HTTP `4xx` responses raise non-retryable `ModelConfigError`. Malformed JSON raises `ProtocolError`.
    - **`acp`**: Idle timeout (`acp_idle_timeout`), prompt timeout (`acp_timeout`), unexpected EOF (`acp_unexpected_eof`), and protocol errors raise `TransportStall`, and are retried on the session only if no non-readonly tool call has modified the workspace during that turn (`_workspace_unchanged(events) == True`).
    - **`miniswe` and `terminus-2`**: Stall retries wrap each individual model HTTP request inside the parent loop while preserving prior turns in the episode.
 5. **Observability**: `summary.json` records an `upstream_stall` fact containing the failure reason, `started_at`, retry count, and terminal outcome (`resumed`, `budget_exhausted`, or `not_repeatable`).

@@ -62,8 +62,30 @@ class FormatError(Exception):
         self.message = message
 
 
-# HTTP 4xx answers that a retry can change: request timeout and rate limit.
-_RETRYABLE_4XX = frozenset({408, 429})
+# HTTP 4xx answers that a retry can change: request timeout, rate limit, and
+# the gateway's "client closed request" (499) used when an upstream stream is
+# cut mid-turn.
+_RETRYABLE_4XX = frozenset({408, 429, 499})
+
+# Bodies that mean "upstream capacity is momentarily unavailable", even when
+# the gateway wraps them in a 400. Sending the same request later can succeed,
+# so they must not seal the attempt.
+_TRANSIENT_BODY_MARKERS = (
+    "无可用token",
+    "no available token",
+    "no available deployment",
+    "temporarily unavailable",
+    "service unavailable",
+    "overloaded",
+    "rate limit",
+    "capacity",
+)
+
+
+def http_body_is_transient_unavailable(body: str | None) -> bool:
+    """True when an error body reports a momentary upstream shortage."""
+    text = (body or "").lower()
+    return any(marker in text for marker in _TRANSIENT_BODY_MARKERS)
 
 
 def http_status_is_config_error(code: int) -> bool:
@@ -71,7 +93,9 @@ def http_status_is_config_error(code: int) -> bool:
 
     Any 4xx except 408 and 429 (bad model id, bad field, auth, missing
     route) is a model config error: sending the same request again cannot
-    succeed, so it must not go through upstream stall.
+    succeed, so it must not go through upstream stall. A 4xx body that only
+    reports missing upstream capacity is handled by the caller via
+    :func:`http_body_is_transient_unavailable`.
     """
     return 400 <= code < 500 and code not in _RETRYABLE_4XX
 

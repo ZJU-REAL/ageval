@@ -44,7 +44,7 @@ drops chat `temperature: 0`. Responses does not send `temperature`.
 | `model.api` | `chat` | `chat` posts `/chat/completions` and sends effort as top-level `reasoning_effort`. `responses` posts `/responses` and sends effort only as `reasoning.effort`. A gateway without `/responses` fails that call; this executor does not fall back to chat. Acceptance id for Responses is `dashscope/glm-5.2`. |
 | `model.reasoning.effort` | omit | Omit does not send an effort field. `none` is sent. |
 | `model.timeout` | `180` | Per-request HTTP timeout. Omit uses the clock table. `0` is rejected. |
-| `model.watchdog` | `180` | Overall abort. Expiry is `TransportStall` (`openai_http_watchdog`). The parent stall loop retries only that type. An HTTP 4xx other than 408/429 is `ModelConfigError` with `repeatable=False`. Bad JSON is `ProtocolError`. Neither is retried. |
+| `model.watchdog` | `180` | Overall abort. Expiry is `TransportStall` (`openai_http_watchdog`). The parent stall loop retries only that type. An HTTP 4xx other than 408/429/499 is `ModelConfigError` with `repeatable=False`. Bad JSON is `ProtocolError`. Neither is retried. |
 | `base_url` | unset (executor default `https://api.openai.com/v1`) | Profile sibling of `model`, not a spec field. `${ENV_NAME}` or a literal `http(s)` URL. Host `AGEVAL_OPENAI_BASE_URL` is the fallback when the field is omitted. |
 | `api_key` | `OPENAI_API_KEY` | Env **locator name**, not the secret. Empty key is allowed only when `base_url` host is `127.0.0.1` / `localhost` / `::1`. |
 

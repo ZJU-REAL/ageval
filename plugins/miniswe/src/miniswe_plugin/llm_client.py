@@ -37,6 +37,7 @@ from ageval.model.errors import (
     ModelConfigError,
     ProtocolError,
     TransportStall,
+    http_body_is_transient_unavailable,
     http_status_is_config_error,
 )
 
@@ -331,10 +332,18 @@ def raise_for_http_status(
     *,
     cause: BaseException | None = None,
 ) -> NoReturn:
-    """Raise ``ModelConfigError`` for a non-retryable 4xx, else ``TransportStall``."""
+    """Raise ``ModelConfigError`` for a non-retryable 4xx, else ``TransportStall``.
+
+    A 4xx whose body reports momentary upstream shortage (``无可用token`` and
+    friends) is repeatable, so it stalls instead of sealing the attempt.
+    """
     code = status if status is not None else "?"
     message = f"{prefix}_{code}:{body}"
-    if status is not None and http_status_is_config_error(status):
+    if (
+        status is not None
+        and http_status_is_config_error(status)
+        and not http_body_is_transient_unavailable(body)
+    ):
         raise ModelConfigError(message) from cause
     raise TransportStall(message, kind="http") from cause
 
@@ -423,13 +432,17 @@ def raise_stream_error(
     """Classify an upstream error frame like an HTTP rejection.
 
     A non-retryable 4xx status → ``ModelConfigError``. Anything else (no
-    status, 408/429, 5xx, gateway-specific codes) → ``TransportStall`` so the
+    status, 408/429/499, 5xx, gateway-specific codes) → ``TransportStall`` so the
     parent stall retries the same messages. Never an empty assistant message.
     """
     details = stream_error_details(obj, sentinels=sentinels)
     message = f"{prefix}:{json.dumps(details, ensure_ascii=False, sort_keys=True)}"
     status = _stream_error_status(details)
-    if status is not None and http_status_is_config_error(status):
+    if (
+        status is not None
+        and http_status_is_config_error(status)
+        and not http_body_is_transient_unavailable(message)
+    ):
         raise ModelConfigError(message)
     raise TransportStall(message, kind="upstream_stream_error")
 

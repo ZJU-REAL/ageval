@@ -1,4 +1,4 @@
-"""HTTP 4xx (except 408/429) is a model config error and never enters upstream stall."""
+"""HTTP 4xx (except 408/429/499) is a model config error and never enters upstream stall."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from ageval.model.errors import (
     StallExhausted,
     TransportStall,
     fatal_invoke_failure,
+    http_body_is_transient_unavailable,
     http_status_is_config_error,
     is_fatal_invoke_payload,
     is_recoverable_agent_invoke_error,
@@ -22,14 +23,22 @@ from ageval.plugins.agent_result import fatal_failure_from_worker
 from ageval.runtime.parent_agent import _result_repeatable
 
 
-@pytest.mark.parametrize("code", [400, 401, 403, 404, 409, 422, 499])
+@pytest.mark.parametrize("code", [400, 401, 403, 404, 409, 422])
 def test_4xx_is_config(code: int) -> None:
     assert http_status_is_config_error(code) is True
 
 
-@pytest.mark.parametrize("code", [200, 302, 408, 429, 500, 502, 503, 504])
-def test_408_429_and_non_4xx_are_not_config(code: int) -> None:
+@pytest.mark.parametrize("code", [200, 302, 408, 429, 499, 500, 502, 503, 504])
+def test_408_429_499_and_non_4xx_are_not_config(code: int) -> None:
     assert http_status_is_config_error(code) is False
+
+
+def test_transient_unavailable_bodies_are_recognized() -> None:
+    assert http_body_is_transient_unavailable('{"message":"无可用token (request id: x)"}') is True
+    assert http_body_is_transient_unavailable("no available token for this model") is True
+    assert http_body_is_transient_unavailable("upstream is overloaded") is True
+    assert http_body_is_transient_unavailable("unknown field: temperature") is False
+    assert http_body_is_transient_unavailable("") is False
 
 
 def test_parent_retries_only_a_transport_stall() -> None:

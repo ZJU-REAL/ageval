@@ -707,8 +707,8 @@ def test_http_4xx_is_a_model_config_error(code: int) -> None:
     assert "http_error_body" not in metadata
 
 
-@pytest.mark.parametrize("code", [408, 429, 500, 502, 503])
-def test_http_408_429_and_5xx_stay_repeatable(code: int) -> None:
+@pytest.mark.parametrize("code", [408, 429, 499, 500, 502, 503])
+def test_http_408_429_499_and_5xx_stay_repeatable(code: int) -> None:
     server, base, _hits = _status_server(code)
     try:
         result = OpenAIHTTPExecutor(model={"id": "mock"}, base_url=base).invoke("hi")

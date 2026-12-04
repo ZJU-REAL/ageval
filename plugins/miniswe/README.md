@@ -85,7 +85,7 @@ One profile binds one nested `model:`. The field table is [docs/design/02-schema
 | `watchdog` | Future abort. Stall reads this clock only | Future abort. Stall reads this clock only |
 | `options.max_tokens` | JSON `max_tokens` | JSON `max_output_tokens` |
 
-HTTP 400, 401, 403, 404, and 422 stop the call as `ModelConfigError`. 408, 429, and 5xx stay transport failures and may stall. An api that cannot represent a declared effort fails the same way, before stall retries.
+HTTP 400, 401, 403, 404, and 422 stop the call as `ModelConfigError`. 408, 429, 499, and 5xx stay transport failures and may stall. An api that cannot represent a declared effort fails the same way, before stall retries.
 
 For gpt-6-sol tool calls prefer `api: responses`. Chat models with an `anthropic/` (or bare `claude*`) profile id are remapped to `openai/<id>` so the gateway still sees `anthropic/…` on `/v1/chat/completions`. Chat posts SSE unless `options.stream` is false. On that SSE body, `timeout` is the per-read socket bound and the content-idle budget measured from the last non-empty content, reasoning, or tool-call fragment. Comments, blank lines, empty deltas, and usage-only frames do not extend it. When the budget expires the client closes the socket and writes a redacted `.sse.txt` tail. Native Messages likewise posts SSE unless `options.stream` is false, folding `message_start` / `content_block_*` / `message_delta` back into one completion (cache usage comes from the streamed usage frames); `timeout` there bounds the gap between events. Responses stays one POST. Each completion uses a fresh httpx client with `max_keepalive_connections=0`, sends `Connection: close`, and flushes LiteLLM's client cache before, after, and on stall retry.
 

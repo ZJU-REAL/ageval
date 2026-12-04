@@ -218,9 +218,16 @@ def test_config_http_status_is_terminal() -> None:
             raise_for_http_status("chat_http", status, "bad schema")
     from ageval.model.errors import TransportStall
 
-    for status in (408, 429, 500, 503):
+    for status in (408, 429, 499, 500, 503):
         with pytest.raises(TransportStall, match=f"responses_http_{status}"):
             raise_for_http_status("responses_http", status, "later")
+
+    with pytest.raises(TransportStall, match="messages_http_400"):
+        raise_for_http_status(
+            "messages_http",
+            400,
+            '{"error":{"message":"无可用token (request id: x)"}}',
+        )
 
 
 def test_declared_effort_none_is_sent() -> None:
