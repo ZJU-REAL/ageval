@@ -9,14 +9,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from ageval.model import API_CHAT, API_RESPONSES, ModelConfigError, ModelSpec, resolve_model
-from ageval.model.wire import chat_body, responses_body
+from ageval.model import (
+    API_CHAT,
+    API_MESSAGES,
+    API_RESPONSES,
+    ModelConfigError,
+    ModelSpec,
+    resolve_model,
+)
+from ageval.model.wire import chat_body, messages_body, responses_body
 from ageval.runtime.clocks import ClockError, clock_seconds
 
 DEFAULT_MODEL_ID = "openai/gpt-4o-mini"
 
 __all__ = [
     "API_CHAT",
+    "API_MESSAGES",
     "API_RESPONSES",
     "DEFAULT_MODEL_ID",
     "ModelConfigError",
@@ -54,4 +62,6 @@ def wire_body(spec: ModelSpec) -> dict[str, Any]:
         return chat_body(spec)
     if spec.api == API_RESPONSES:
         return responses_body(spec)
+    if spec.api == API_MESSAGES:
+        return messages_body(spec)
     raise ModelConfigError(f"miniswe_api_invalid:{spec.api!r}")

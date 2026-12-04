@@ -4,6 +4,7 @@ from ageval.model.bind import OMITTED_MODEL, coerce_factory_model, spec_from_fac
 from ageval.model.errors import ModelConfigError
 from ageval.model.spec import (
     API_CHAT,
+    API_MESSAGES,
     API_RESPONSES,
     API_SHORT_NAMES,
     MODEL_SPEC_FIELDS,
@@ -14,6 +15,7 @@ from ageval.model.spec import (
 
 __all__ = [
     "API_CHAT",
+    "API_MESSAGES",
     "API_RESPONSES",
     "API_SHORT_NAMES",
     "MODEL_SPEC_FIELDS",

@@ -31,6 +31,15 @@ def chat_body(spec: ModelSpec) -> dict[str, Any]:
     return body
 
 
+def messages_body(spec: ModelSpec) -> dict[str, Any]:
+    """Anthropic Messages fields taken from one spec.
+
+    ``reasoning_effort`` is carried so the executor can translate it into a
+    ``thinking`` budget; the plugin never sends the raw key to the API.
+    """
+    return chat_body(spec)
+
+
 def responses_body(spec: ModelSpec) -> dict[str, Any]:
     """Responses API fields taken from one spec."""
     body = _base(spec)

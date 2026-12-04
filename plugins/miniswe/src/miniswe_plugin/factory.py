@@ -25,6 +25,7 @@ from miniswe_plugin import PLUGIN_ID
 from miniswe_plugin.env import ProtocolEnv
 from miniswe_plugin.llm_client import (
     bind_direct_completion_client,
+    bind_direct_messages_client,
     bind_direct_responses_client,
     chat_model_for_openai_compat_gateway,
 )
@@ -142,7 +143,7 @@ class MinisweExecutorSPI(BaseExecutor):
 
     kind = PLUGIN_ID
     requires_environment = True
-    supported_apis = frozenset({"chat", "responses"})
+    supported_apis = frozenset({"chat", "responses", "messages"})
     supported_model_fields = frozenset(
         {"id", "api", "reasoning_effort", "timeout", "watchdog", "extra"}
     )
@@ -179,7 +180,7 @@ class MinisweExecutorSPI(BaseExecutor):
         self.step_limit = parsed.step_limit
         self.cost_limit = parsed.cost_limit
         self.cmd_timeout = parsed.cmd_timeout
-        # Chat Completions default to SSE streaming; Responses ignores this.
+        # Chat Completions default to SSE streaming; Responses and Messages ignore this.
         self.stream = parsed.stream if self.api == "chat" else None
         self.session_id = f"ageval-{self.profile_id or 'solver'}-{uuid.uuid4().hex[:12]}"
         self.execution_location = getattr(host, "kind", None) or "box"
@@ -415,7 +416,14 @@ class MinisweExecutorSPI(BaseExecutor):
         # left suites hung in _receive_response_headers with no upstream_stall
         # (attempt_1c23ff53 ~4.5min). Both chat and responses use direct httpx.
         # ``self.timeout`` is the HTTP clock. Omit on the spec is the table default.
-        if self.api == "responses":
+        if self.api == "messages":
+            bind_direct_messages_client(
+                model,
+                api_key=key,
+                api_base=base,
+                timeout=self.timeout,
+            )
+        elif self.api == "responses":
             bind_direct_responses_client(
                 model,
                 api_key=key,

@@ -17,7 +17,8 @@ from ageval.model.errors import ModelConfigError
 
 API_CHAT = "chat"
 API_RESPONSES = "responses"
-API_SHORT_NAMES = frozenset({API_CHAT, API_RESPONSES})
+API_MESSAGES = "messages"
+API_SHORT_NAMES = frozenset({API_CHAT, API_RESPONSES, API_MESSAGES})
 
 # Spec attribute names. YAML ``reasoning.effort`` is ``reasoning_effort``.
 MODEL_SPEC_FIELDS = frozenset({"id", "api", "reasoning_effort", "timeout", "watchdog", "extra"})

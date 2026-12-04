@@ -933,6 +933,322 @@ def post_responses_api(
         close_llm_client(client)
 
 
+def messages_url(api_base: str | None) -> str:
+    """``{api_base}/messages`` with a single slash join (api_base keeps ``/v1``)."""
+    base = (api_base or "").rstrip("/")
+    if not base:
+        raise ValueError("messages_url requires api_base")
+    return f"{base}/messages"
+
+
+# Anthropic thinking budgets per profile effort tier. Kept below max_tokens.
+_THINKING_BUDGETS = {"low": 1024, "medium": 4096, "high": 8192, "xhigh": 16384, "max": 31999}
+
+
+def _anthropic_text_blocks(content: Any) -> list[dict[str, Any]]:
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}]
+    blocks: list[dict[str, Any]] = []
+    if isinstance(content, list):
+        for part in content:
+            if isinstance(part, str):
+                blocks.append({"type": "text", "text": part})
+            elif isinstance(part, dict) and part.get("type") in (None, "text"):
+                text = part.get("text")
+                if isinstance(text, str):
+                    blocks.append({"type": "text", "text": text})
+    return blocks or [{"type": "text", "text": ""}]
+
+
+def _anthropic_tools(tools: Any) -> list[dict[str, Any]] | None:
+    """OpenAI chat function tools -> Anthropic ``tools`` items."""
+    if not isinstance(tools, list) or not tools:
+        return None
+    out: list[dict[str, Any]] = []
+    for item in tools:
+        if not isinstance(item, dict):
+            continue
+        fn = item.get("function") if item.get("type") in (None, "function") else None
+        if not isinstance(fn, dict):
+            fn = item
+        name = fn.get("name")
+        if not isinstance(name, str) or not name:
+            continue
+        out.append(
+            {
+                "name": name,
+                "description": str(fn.get("description") or ""),
+                "input_schema": fn.get("parameters") or {"type": "object", "properties": {}},
+            }
+        )
+    return out or None
+
+
+def convert_chat_messages_to_anthropic(
+    messages: Any,
+) -> tuple[list[dict[str, Any]] | None, list[dict[str, Any]]]:
+    """Split OpenAI-style chat messages into (system blocks, Anthropic messages).
+
+    Consecutive same-role turns are merged. Role ``tool`` messages become a
+    user turn carrying ``tool_result`` blocks. The last block of the final
+    message gets a ``cache_control`` breakpoint for incremental caching.
+    """
+    system_parts: list[str] = []
+    turns: list[dict[str, Any]] = []
+    for raw in messages or []:
+        if not isinstance(raw, dict):
+            continue
+        role = str(raw.get("role") or "")
+        if role == "system":
+            system_parts.extend(b["text"] for b in _anthropic_text_blocks(raw.get("content")))
+            continue
+        if role == "tool":
+            block = {
+                "type": "tool_result",
+                "tool_use_id": str(raw.get("tool_call_id") or ""),
+                "content": str(raw.get("content") or ""),
+            }
+            if turns and turns[-1]["role"] == "user":
+                turns[-1]["content"].append(block)
+            else:
+                turns.append({"role": "user", "content": [block]})
+            continue
+        if role not in ("user", "assistant"):
+            continue
+        blocks = _anthropic_text_blocks(raw.get("content"))
+        if role == "assistant":
+            for call in raw.get("tool_calls") or []:
+                if not isinstance(call, dict):
+                    continue
+                fn_raw = call.get("function")
+                fn: dict[str, Any] = fn_raw if isinstance(fn_raw, dict) else {}
+                args = fn.get("arguments")
+                try:
+                    parsed = json.loads(args) if isinstance(args, str) and args else {}
+                except json.JSONDecodeError:
+                    parsed = {}
+                blocks.append(
+                    {
+                        "type": "tool_use",
+                        "id": str(call.get("id") or f"toolu_{len(blocks)}"),
+                        "name": str(fn.get("name") or ""),
+                        "input": parsed if isinstance(parsed, dict) else {},
+                    }
+                )
+        if turns and turns[-1]["role"] == role:
+            turns[-1]["content"].extend(blocks)
+        else:
+            turns.append({"role": role, "content": blocks})
+    if turns:
+        last = turns[-1]["content"][-1]
+        last["cache_control"] = {"type": "ephemeral"}
+    system: list[dict[str, Any]] | None = (
+        [{"type": "text", "text": "\n".join(system_parts)}] if any(system_parts) else None
+    )
+    if system:
+        system[-1]["cache_control"] = {"type": "ephemeral"}
+    return system, turns
+
+
+def _anthropic_response_to_chat_completion(data: Mapping[str, Any], model: str) -> Any:
+    from openai.types.chat import ChatCompletion
+
+    text_parts: list[str] = []
+    tool_calls: list[dict[str, Any]] = []
+    for block in data.get("content") or []:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "text" and isinstance(block.get("text"), str):
+            text_parts.append(block["text"])
+        elif block.get("type") == "tool_use":
+            tool_calls.append(
+                {
+                    "id": str(block.get("id") or ""),
+                    "type": "function",
+                    "function": {
+                        "name": str(block.get("name") or ""),
+                        "arguments": json.dumps(block.get("input") or {}, ensure_ascii=False),
+                    },
+                }
+            )
+    stop = str(data.get("stop_reason") or "")
+    finish_reason = {"tool_use": "tool_calls", "max_tokens": "length", "end_turn": "stop"}.get(
+        stop, "stop"
+    )
+    usage_raw = data.get("usage")
+    usage: dict[str, Any] = usage_raw if isinstance(usage_raw, dict) else {}
+    input_tokens = int(usage.get("input_tokens") or 0)
+    cache_read = int(usage.get("cache_read_input_tokens") or 0)
+    cache_creation = int(usage.get("cache_creation_input_tokens") or 0)
+    output_tokens = int(usage.get("output_tokens") or 0)
+    message: dict[str, Any] = {"role": "assistant", "content": "".join(text_parts) or None}
+    if tool_calls:
+        message["tool_calls"] = tool_calls
+    return ChatCompletion.model_validate(
+        {
+            "id": data.get("id") or "messages",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": str(data.get("model") or model),
+            "choices": [
+                {
+                    "index": 0,
+                    "message": message,
+                    "finish_reason": finish_reason,
+                }
+            ],
+            "usage": {
+                "prompt_tokens": input_tokens + cache_read + cache_creation,
+                "completion_tokens": output_tokens,
+                "total_tokens": input_tokens + cache_read + cache_creation + output_tokens,
+                "prompt_tokens_details": {
+                    "cached_tokens": cache_read,
+                    "cache_creation_input_tokens": cache_creation,
+                },
+            },
+        }
+    )
+
+
+def post_messages_api(
+    *,
+    api_base: str | None,
+    api_key: str | None,
+    model: str,
+    messages: Any,
+    tools: list[dict[str, Any]] | None = None,
+    timeout: float | None = None,
+    extra_headers: dict[str, str] | None = None,
+    extra_body: dict[str, Any] | None = None,
+) -> Any:
+    """POST ``{api_base}/messages`` (Anthropic native) and return a ChatCompletion.
+
+    Native Messages is the only 1Key path that applies prompt caching
+    (``cache_read_input_tokens``); the OpenAI-compat ``/chat/completions``
+    shape drops ``cache_control``. Non-stream: ``timeout`` bounds the whole
+    read, so size it for max-effort turns.
+    """
+    url = messages_url(api_base)
+    wire_model = wire_model_name(model)
+    body_opts = dict(extra_body or {})
+    effort = body_opts.pop("reasoning_effort", None)
+    body_opts.pop("timeout", None)
+    system, turns = convert_chat_messages_to_anthropic(messages)
+    payload: dict[str, Any] = {"model": wire_model, "messages": turns}
+    if system:
+        payload["system"] = system
+    wire_tools = _anthropic_tools(tools)
+    if wire_tools:
+        payload["tools"] = wire_tools
+    max_tokens = body_opts.get("max_tokens")
+    if not isinstance(max_tokens, int) or max_tokens <= 0:
+        max_tokens = 8192
+    payload["max_tokens"] = max_tokens
+    if isinstance(effort, str):
+        budget = _THINKING_BUDGETS.get(effort.strip().lower())
+        if budget is not None:
+            payload["thinking"] = {
+                "type": "enabled",
+                "budget_tokens": min(budget, max(1024, max_tokens - 1024)),
+            }
+    allowed_passthrough = {"temperature", "top_p", "top_k", "stop_sequences", "metadata"}
+    for key, value in body_opts.items():
+        if key in allowed_passthrough or key.startswith("anthropic_"):
+            payload[key] = value
+    headers: dict[str, str] = {
+        "Content-Type": "application/json",
+        "Connection": "close",
+        "anthropic-version": "2023-06-01",
+    }
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    if extra_headers:
+        for key, value in extra_headers.items():
+            if isinstance(key, str) and isinstance(value, str):
+                headers[key] = value
+
+    import httpx
+
+    http_timeout, _timeout_s = client_timeout(timeout)
+    client = httpx.Client(
+        limits=httpx.Limits(max_keepalive_connections=0, max_connections=10),
+        timeout=http_timeout,
+        follow_redirects=True,
+        headers={"Connection": "close"},
+    )
+    register_in_flight_client(client)
+    try:
+        response = client.post(url, headers=headers, content=json.dumps(payload).encode("utf-8"))
+        try:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            body = (exc.response.text if exc.response is not None else "")[:800]
+            status = exc.response.status_code if exc.response is not None else None
+            raise_for_http_status("messages_http", status, body, cause=exc)
+        try:
+            data = response.json()
+        except (json.JSONDecodeError, ValueError) as exc:
+            _bad_payload(f"messages_http_bad_json:{response.text[:400]}", exc)
+        if not isinstance(data, dict):
+            _bad_payload(f"messages_http_not_object:{type(data).__name__}")
+        return _anthropic_response_to_chat_completion(data, wire_model)
+    except Exception as exc:  # noqa: BLE001 — _reraise_transport always raises
+        _reraise_transport(exc)
+    finally:
+        unregister_in_flight_client(client)
+        close_llm_client(client)
+
+
+def bind_direct_messages_client(
+    model: Any,
+    *,
+    api_key: str | None,
+    api_base: str | None,
+    timeout: float | None,
+) -> None:
+    """Replace ``LitellmModel._query`` with a native Anthropic Messages POST."""
+    if not hasattr(model, "_query"):
+        return
+    model._ageval_wire = "chat"  # type: ignore[attr-defined]
+    try:
+        from minisweagent.models.utils.actions_toolcall import BASH_TOOL
+    except ImportError:  # pragma: no cover
+        return
+    model_name = getattr(getattr(model, "config", None), "model_name", None) or ""
+    model_kwargs = dict(getattr(getattr(model, "config", None), "model_kwargs", None) or {})
+
+    def _query(messages: Any, **kwargs: Any) -> Any:
+        del kwargs
+        recycle_llm_clients()
+        extra_headers = model_kwargs.get("extra_headers")
+        headers = dict(extra_headers) if isinstance(extra_headers, dict) else None
+        reserved = {
+            "api_key",
+            "api_base",
+            "drop_params",
+            "timeout",
+            "request_timeout",
+            "extra_headers",
+            "client",
+        }
+        extra_body = {k: v for k, v in model_kwargs.items() if k not in reserved}
+        try:
+            return post_messages_api(
+                api_base=api_base or model_kwargs.get("api_base"),
+                api_key=api_key or model_kwargs.get("api_key"),
+                model=str(model_name),
+                messages=messages,
+                tools=[BASH_TOOL],
+                timeout=timeout,
+                extra_headers=headers,
+                extra_body=extra_body or None,
+            )
+        finally:
+            recycle_llm_clients()
+
+    model._query = _query  # type: ignore[method-assign]
+
+
 def _chat_stream_enabled(explicit: bool | None) -> bool:
     """Default chat streaming on; env ``AGEVAL_MINISWE_CHAT_STREAM=0`` disables.
 
