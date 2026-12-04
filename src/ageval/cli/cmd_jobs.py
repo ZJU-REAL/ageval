@@ -65,4 +65,63 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(code=2) from exc
         emit(summary)
 
+    @sub.command("compose-suite")
+    def jobs_compose_suite_command(
+        dataset: Annotated[
+            Path,
+            typer.Argument(help="Dataset root (ageval.dataset/1) holding the Attempts."),
+        ],
+        run: Annotated[
+            list[str] | None,
+            typer.Option("--run", help="Attempt run_id to include; repeatable. Omit to scan all."),
+        ] = None,
+        task: Annotated[
+            list[str] | None,
+            typer.Option("--task", help="Keep only these task ids; repeatable."),
+        ] = None,
+        status: Annotated[
+            list[str] | None,
+            typer.Option(
+                "--status", help="Keep only these statuses (PASS/FAIL/ERROR); repeatable."
+            ),
+        ] = None,
+        suite_run: Annotated[
+            str | None,
+            typer.Option("--suite-run", help="Explicit suite_run_id (default: new 8-hex id)."),
+        ] = None,
+        n_attempts: Annotated[
+            int | None,
+            typer.Option(
+                "--n-attempts", "-k", help="Always-k slot budget (default: max per task)."
+            ),
+        ] = None,
+        profiles: Annotated[
+            Path | None,
+            typer.Option("--profiles", help="Alternate profiles.yaml for the config fingerprint."),
+        ] = None,
+        dry_run: Annotated[
+            bool,
+            typer.Option("--dry-run", help="Report the plan; write nothing."),
+        ] = False,
+    ) -> None:
+        """Compose a suite-run from existing sealed Attempts. No Agent re-run."""
+        from ageval.application.suite.compose import compose_suite_from_attempts
+        from ageval.config.errors import ConfigError
+
+        try:
+            out = compose_suite_from_attempts(
+                dataset,
+                run_ids=run,
+                task_ids=task,
+                statuses=status,
+                suite_run_id=suite_run,
+                n_attempts=n_attempts,
+                profiles_path=profiles,
+                dry_run=dry_run,
+            )
+        except ConfigError as exc:
+            typer.echo(str(exc), err=True)
+            raise typer.Exit(code=2) from exc
+        emit(out)
+
     app.add_typer(sub, name="jobs")
