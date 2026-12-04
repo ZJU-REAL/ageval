@@ -40,6 +40,8 @@ class AttemptResult:
     facts: tuple[Mapping[str, Any], ...] = field(default_factory=tuple)
     fork: Mapping[str, Any] | None = None
     replay: Mapping[str, Any] | None = None
+    # Set when a settled Attempt was resumed: prior verdict archive + lock provenance.
+    resume: Mapping[str, Any] | None = None
 
     def as_dict(self) -> dict[str, Any]:
         payload = {
@@ -60,6 +62,8 @@ class AttemptResult:
             payload["fork"] = dict(self.fork)
         if self.replay:
             payload["replay"] = dict(self.replay)
+        if self.resume:
+            payload["resume"] = dict(self.resume)
         return payload
 
 
@@ -77,6 +81,7 @@ def bind_result(
     facts: Sequence[Mapping[str, Any]] = (),
     fork: Mapping[str, Any] | None = None,
     replay: Mapping[str, Any] | None = None,
+    resume: Mapping[str, Any] | None = None,
     unevaluated: bool = False,
 ) -> AttemptResult:
     """Turn an evaluator verdict or a phase failure into the Attempt result.
@@ -95,6 +100,7 @@ def bind_result(
         "facts": tuple(facts),
         "fork": fork,
         "replay": replay,
+        "resume": resume,
     }
     if error is not None:
         return AttemptResult(

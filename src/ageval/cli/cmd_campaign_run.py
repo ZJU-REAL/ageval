@@ -161,14 +161,28 @@ def register(app: typer.Typer) -> None:
             typer.Option(
                 "--resume",
                 help=(
-                    "Recover one unsealed Attempt in place, or continue an "
-                    "agent_invoke_failed ERROR with its retained recovery bundle. "
-                    "Requires a single --task. Exit 2 for any other existing result.json, "
-                    "or when the lock digest does not match. A live busy environment "
-                    "exits 2 without writing result.json."
+                    "Continue one retained Attempt in place (same attempt_id). Any "
+                    "sealed status (PASS / FAIL / ERROR) resumes while its activity "
+                    "header survives; the prior result.json / trajectory.jsonl are "
+                    "archived to result.sealed-<n>.json / trajectory.sealed-<n>.jsonl "
+                    "before a fresh seal. Requires a single --task. Exit 2 when the "
+                    "activity log is missing, the lock digest does not match (see "
+                    "--accept-lock-change), or the environment stays busy."
                 ),
             ),
         ] = None,
+        accept_lock_change: Annotated[
+            bool,
+            typer.Option(
+                "--accept-lock-change",
+                help=(
+                    "With --resume: continue even when locked_config_digest differs "
+                    "(e.g. a plugin build upgrade). The resume record and the new "
+                    "result carry the original digest, resumed_under_digest, and "
+                    "lock_changed: true. Without it, a digest mismatch exits 2."
+                ),
+            ),
+        ] = False,
         fork_attempt: Annotated[
             str | None,
             typer.Option(
@@ -471,6 +485,12 @@ def register(app: typer.Typer) -> None:
                     "--resume runs one Attempt",
                     location="--resume",
                 )
+            if accept_lock_change and not resume_one:
+                raise ConfigError(
+                    "invalid_override",
+                    "--accept-lock-change requires --resume",
+                    location="--accept-lock-change",
+                )
             if fork_request is not None and (len(task_values) != 1 or k != 1 or probe):
                 raise ConfigError(
                     "fork_requires_one_task",
@@ -547,6 +567,7 @@ def register(app: typer.Typer) -> None:
                             allow_prepare=allow_prepare,
                             layout=chosen_layout,
                             resume_attempt_id=resume_one,
+                            accept_lock_change=accept_lock_change,
                             fork=fork_request,
                             on_phase=spinner.phase,
                             on_progress=spinner.stall,

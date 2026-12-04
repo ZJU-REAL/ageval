@@ -1,4 +1,4 @@
-"""Decide whether an unsealed Attempt is resumed, rebuilt, or sealed as ERROR."""
+"""Decide whether a retained Attempt is resumed, rebuilt, or sealed as ERROR."""
 
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ logger = logging.getLogger(__name__)
 
 _NO_SEAL = frozenset(
     {
-        "attempt_already_settled",
         "attempt_still_busy",
         "locked_config_mismatch",
         "activity_log_missing",

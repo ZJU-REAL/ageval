@@ -35,7 +35,7 @@ from ageval.config.model import LockedTaskConfig, thaw
 from ageval.config.resources import resource_options
 from ageval.environments.protocol import BoxSpec
 from ageval.evaluation.bind import AttemptResult, bind_result
-from ageval.evidence.attempt_record import read_attempt_result
+from ageval.evidence.attempt_record import archive_sealed_verdict, read_attempt_result
 from ageval.evidence.checkpoints import prune_recovery_bundle, prune_recovery_state
 from ageval.evidence.locators import default_runs_root
 from ageval.evidence.store import (
@@ -178,6 +178,7 @@ async def run_attempt(
     suite_run_id: str | None = None,
     recover_unsealed: bool = False,
     resume_recorded_invoke_error: bool = False,
+    accept_lock_change: bool = False,
     fork: Any = None,
     replay: Any = None,
 ) -> tuple[int, AttemptResult | SuspendedAttempt]:
@@ -282,6 +283,7 @@ async def run_attempt(
         suite_run_id=suite_run_id,
         recover_unsealed=recover_unsealed,
         resume_recorded_invoke_error=resume_recorded_invoke_error,
+        accept_lock_change=accept_lock_change,
     )
     if resumed.refused is not None:
         return resumed.refused
@@ -337,6 +339,7 @@ async def run_attempt(
     if resumed.activity is not None:
         bind_sentinels(activity, evidence.sentinels)
     if activity.corrupt:
+        _archive_prior_verdict(evidence, activity, resumed, lock.digest)
         return _seal_recovery_error(
             evidence,
             kind=str(lock.environment),
@@ -452,6 +455,9 @@ async def run_attempt(
     parent.task_id = lock.task_id
     parent.attempt_index = attempt_index
 
+    # Archive any prior settled verdict before continuing, so the re-seal writes
+    # a fresh result.json while the earlier settlement stays readable.
+    resume_doc = _archive_prior_verdict(evidence, activity, resumed, lock.digest)
     try:
         await run_attempt_pipeline(ctx)
     finally:
@@ -488,6 +494,7 @@ async def run_attempt(
         facts=tuple(ctx.facts_as_list()),
         fork=fork_doc,
         replay=replay_doc,
+        resume=resume_doc,
         unevaluated=unevaluated,
     )
     facts = ctx.facts_as_list()
@@ -512,6 +519,10 @@ async def run_attempt(
         keep_workspace=keep_workspace,
         keep_recovery_state=keep_recovery_state,
     )
+    if resume_doc is not None and resume_attempt_id:
+        from ageval.application.suite.refresh import refresh_suite_slots
+
+        refresh_suite_slots(dataset_root, attempt_id)
     return _exit_code(result), result
 
 
@@ -567,12 +578,50 @@ def _keeps_recoverable_invoke_bundle(attempt_dir: Path) -> bool:
     return result is not None and is_recoverable_agent_invoke_result(result)
 
 
+def _archive_prior_verdict(
+    evidence: AttemptEvidenceStore,
+    activity: Any,
+    resumed: _ResumePlan,
+    lock_digest: str,
+) -> dict[str, Any] | None:
+    """Archive a settled verdict before continuing; return the resume provenance.
+
+    Returns None for an unsealed resume (nothing to archive). The resume activity
+    record is appended only when the log is intact; a corrupt log still archives
+    the prior files but cannot carry a new record.
+    """
+    prior = resumed.prior_result
+    if prior is None:
+        return None
+    archived = archive_sealed_verdict(evidence.root)
+    header = resumed.header
+    original = str(header.payload.get("locked_config_digest") or "") if header is not None else ""
+    doc: dict[str, Any] = {
+        "previous_status": str(prior.get("status") or ""),
+        "archived_result": archived["archived_result"],
+        "archived_trajectory": archived["archived_trajectory"],
+        "locked_config_digest": original,
+        "resumed_under_digest": lock_digest,
+        "lock_changed": bool(original) and original != lock_digest,
+    }
+    if not activity.corrupt:
+        activity.append(
+            request_id=f"resume_{archived['index']}",
+            kind="resume",
+            status="completed",
+            payload=doc,
+        )
+    return doc
+
+
 @dataclass
 class _ResumePlan:
     activity: Any = None
     header: Any = None
     attempt_id: str | None = None
     refused: tuple[int, AttemptResult] | None = None
+    # The settled result document a continuation archives before re-sealing.
+    prior_result: dict[str, Any] | None = None
 
 
 def _locate_resume(
@@ -585,6 +634,7 @@ def _locate_resume(
     suite_run_id: str | None,
     recover_unsealed: bool,
     resume_recorded_invoke_error: bool = False,
+    accept_lock_change: bool = False,
 ) -> _ResumePlan:
     if resume_attempt_id:
         attempt_dir = default_runs_root(dataset_root) / resume_attempt_id
@@ -598,15 +648,6 @@ def _locate_resume(
                 )
             )
         result = read_attempt_result(attempt_dir)
-        if result is not None and not is_recoverable_agent_invoke_result(result):
-            return _ResumePlan(
-                refused=_refused_plain(
-                    kind="local",
-                    evidence_path=f".ageval/runs/{resume_attempt_id}",
-                    title="attempt_already_settled",
-                    message="result.json already exists",
-                )
-            )
         if result is not None and not (attempt_dir / ACTIVITY_LOG_REL).is_file():
             return _ResumePlan(
                 refused=_refused_plain(
@@ -627,7 +668,11 @@ def _locate_resume(
                     message="activity.jsonl has no attempt header",
                 )
             )
-        if header is not None and header.payload.get("locked_config_digest") != lock_digest:
+        if (
+            header is not None
+            and header.payload.get("locked_config_digest") != lock_digest
+            and not accept_lock_change
+        ):
             return _ResumePlan(
                 refused=_refused_plain(
                     kind=str(header.payload.get("environment_kind") or "local"),
@@ -645,7 +690,12 @@ def _locate_resume(
                     message="Attempt task_id does not match --task",
                 )
             )
-        return _ResumePlan(activity=activity, header=header, attempt_id=resume_attempt_id)
+        return _ResumePlan(
+            activity=activity,
+            header=header,
+            attempt_id=resume_attempt_id,
+            prior_result=result,
+        )
     if recover_unsealed and suite_run_id:
         found = find_unsealed_attempt(
             dataset_root,

@@ -112,7 +112,7 @@ def test_suite_lookup_requires_matching_slot_and_digest(tmp_path: Path) -> None:
     assert plan.attempt_id == "att_model"
 
 
-def test_other_errors_and_ordinary_settled_results_stay_refused(tmp_path: Path) -> None:
+def test_sealed_error_and_fail_resume_with_retained_activity(tmp_path: Path) -> None:
     env = _seal(
         tmp_path,
         attempt="att_env",
@@ -130,12 +130,10 @@ def test_other_errors_and_ordinary_settled_results_stay_refused(tmp_path: Path) 
             suite_run_id=None,
             recover_unsealed=False,
         )
-        assert plan.refused is not None
-        assert plan.refused[1].error == {
-            "phase": "run",
-            "title": "attempt_already_settled",
-            "message": "result.json already exists",
-        }
+        assert plan.refused is None
+        assert plan.attempt_id == path.name
+        assert plan.activity is not None
+        assert plan.prior_result is not None
 
 
 def test_missing_recovery_activity_does_not_attach(tmp_path: Path) -> None:
