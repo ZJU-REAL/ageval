@@ -941,10 +941,6 @@ def messages_url(api_base: str | None) -> str:
     return f"{base}/messages"
 
 
-# Anthropic thinking budgets per profile effort tier. Kept below max_tokens.
-_THINKING_BUDGETS = {"low": 1024, "medium": 4096, "high": 8192, "xhigh": 16384, "max": 31999}
-
-
 def _anthropic_text_blocks(content: Any) -> list[dict[str, Any]]:
     if isinstance(content, str):
         return [{"type": "text", "text": content}]
@@ -1145,12 +1141,12 @@ def post_messages_api(
         max_tokens = 8192
     payload["max_tokens"] = max_tokens
     if isinstance(effort, str):
-        budget = _THINKING_BUDGETS.get(effort.strip().lower())
-        if budget is not None:
-            payload["thinking"] = {
-                "type": "enabled",
-                "budget_tokens": min(budget, max(1024, max_tokens - 1024)),
-            }
+        tier = effort.strip().lower()
+        if tier and tier != "none":
+            # claude-opus-5-5 rejects thinking.budget_tokens; it uses adaptive
+            # thinking with the effort carried on output_config.
+            payload["thinking"] = {"type": "adaptive"}
+            payload["output_config"] = {"effort": tier}
     allowed_passthrough = {"temperature", "top_p", "top_k", "stop_sequences", "metadata"}
     for key, value in body_opts.items():
         if key in allowed_passthrough or key.startswith("anthropic_"):
