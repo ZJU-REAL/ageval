@@ -112,6 +112,13 @@ def build_suite_runner() -> Any:
     return suite_run
 
 
+def build_compose_suite_command() -> Callable[..., Any]:
+    """Wire ``ageval jobs compose``: build a suite-run from sealed local Attempts."""
+    from ageval.application.suite.compose import compose_suite_from_attempts
+
+    return compose_suite_from_attempts
+
+
 def build_results_commands() -> Any:
     """Attempt and suite result upload / get / list / share / delete / attach / inbox."""
     from ageval.application.registry_ops.results_command import ResultsCommands

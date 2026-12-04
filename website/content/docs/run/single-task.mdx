@@ -27,17 +27,22 @@ ageval lock examples/datasets/minimal-demo --task terminal-jsonl-agg
 `--task` must match the member directory name and `task_id` in `task.yaml`.  
 On a TTY, stdout is a short recap (single task: `logs` path). A pipe or `--json` still writes the JSON document. With `k>1`, the run is a suite job under `.ageval/suite-runs/`.
 
-## Resume an interrupted Attempt
+## Resume a retained Attempt
 
 ```bash
 ageval run <dataset> --task <task_id> --resume <attempt_id>
+ageval run <dataset> --task <task_id> --resume <attempt_id> --accept-lock-change
 ```
 
-Use this when the parent process stopped before `result.json` was written, or when a run-phase Agent invoke sealed `ERROR` with title `agent_invoke_failed`. The fatal classes are a non-retryable `ModelConfigError`, an unrecovered `TransportStall`, and `StallExhausted` from any Agent session. They skip `evaluate`, so a provider failure is never scored as `FAIL`.
+Use this when the parent process stopped before `result.json` was written, when a run-phase Agent invoke sealed `ERROR` with title `agent_invoke_failed`, or to continue any settled Attempt (`PASS` / `FAIL` / `ERROR`) whose `activity.jsonl` header still survives. The fatal invoke classes are a non-retryable `ModelConfigError`, an unrecovered `TransportStall`, and `StallExhausted` from any Agent session. They skip `evaluate`, so a provider failure is never scored as `FAIL`.
 
 ageval keeps the Attempt id. Completed steps stay in `.ageval/runs/<attempt_id>/activity.jsonl`. A live environment that still matches the last completed step is reused. A lost environment is started again and restored from the latest checkpoint of `/attempt/workspace` and `/attempt/home`. Files the host process could not read are absent from that checkpoint. Completed calls are not run again. Wall-clock time already spent stays charged. The failed invoke restarts from its beginning; it does not permanently consume `agent_invocations`, and its admitted retry takes one logical slot. A successful continuation overwrites `result.json` in place without adding a `previous[]` entry.
 
-The command exits 2 and does not write `result.json` when a non-recoverable result already exists, the locked configuration digest does not match, or the environment is still running this Attempt.
+Continuing a settled Attempt archives the prior verdict in place first: `result.json` moves to `result.sealed-<n>.json` and `trajectory.jsonl` to `trajectory.sealed-<n>.jsonl` (next free index, never overwritten), and a `resume` record is appended to `activity.jsonl` with the previous status, the archived filenames, and a timestamp. Re-sealing writes a fresh `result.json`, and any suite slot naming the Attempt reflects the new settlement. When the retained evaluator verdict was slimmed after the earlier seal, `evaluate` runs again so `PASS` still comes only from `evaluator.py`.
+
+By default a locked-configuration digest mismatch exits 2 (`locked_config_mismatch`). Pass `--accept-lock-change` to continue across a lock change, for example a plugin build upgrade. The `resume` record and the new `result.json` then carry the original `locked_config_digest`, the current `resumed_under_digest`, and `lock_changed: true`.
+
+The command exits 2 and does not write `result.json` when the activity log is missing (`activity_log_missing`), the locked configuration digest does not match without `--accept-lock-change` (`locked_config_mismatch`), or the environment is still running this Attempt (`attempt_still_busy`). A settled Attempt keeps its recovery bundle only with `--keep-recovery-state` (or the automatic `agent_invoke_failed` exception); otherwise `activity.jsonl` and `checkpoints/` are pruned and `--resume` reports `activity_log_missing`.
 
 ## Fork a retained checkpoint
 

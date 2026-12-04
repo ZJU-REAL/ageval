@@ -92,7 +92,7 @@ def _corrupt_activity(dataset: Path, digest: str) -> Path:
     return attempt
 
 
-def test_corrupt_activity_seals_once(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+def test_corrupt_activity_archives_and_reseals(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     monkeypatch.setenv("OPENAI_API_KEY", "ci-loopback-placeholder")
     dataset, profiles = _dataset(tmp_path)
     locked = build_lock_command().lock(dataset, TASK, profiles_path=profiles)
@@ -104,12 +104,12 @@ def test_corrupt_activity_seals_once(tmp_path: Path, monkeypatch) -> None:  # ty
     assert code == 2
     assert result.error is not None
     assert result.error["title"] == "activity_log_corrupt"
-    sealed = (attempt / "result.json").read_bytes()
-
     again, settled = asyncio.run(
         run_attempt(dataset, TASK, profiles_path=profiles, resume_attempt_id=ATTEMPT_ID)
     )
     assert again == 2
     assert settled.error is not None
-    assert settled.error["title"] == "attempt_already_settled"
-    assert (attempt / "result.json").read_bytes() == sealed
+    assert settled.error["title"] == "activity_log_corrupt"
+    # The prior verdict is archived in place; a fresh result.json is sealed.
+    assert (attempt / "result.sealed-1.json").is_file()
+    assert (attempt / "result.json").is_file()

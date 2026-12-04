@@ -64,12 +64,16 @@ async def run_attempt(ctx: AttemptCtx) -> None:
         else:
             await _timed(ctx, run.PHASE, run.run)
         try:
-            if _phase_done(ctx, evaluate.PHASE):
-                _restore_verdict(ctx)
-            elif ctx.replay_plan is not None and not ctx.replay_evaluate:
-                ctx.record_fact("replay_unevaluated", {"reason": "not_requested"})
-            else:
-                await _timed(ctx, evaluate.PHASE, evaluate.run)
+            # A completed evaluate phase restores its retained verdict. When a
+            # settled Attempt is resumed after evaluator_raw was slimmed, the
+            # verdict is gone: run evaluate again so PASS still enters only
+            # through evaluator.py, never from a stored result document.
+            restored = _phase_done(ctx, evaluate.PHASE) and _restore_verdict(ctx)
+            if not restored:
+                if ctx.replay_plan is not None and not ctx.replay_evaluate:
+                    ctx.record_fact("replay_unevaluated", {"reason": "not_requested"})
+                else:
+                    await _timed(ctx, evaluate.PHASE, evaluate.run)
         except Exception as exc:  # noqa: BLE001 — evaluate ERROR still seals
             _note_phase_failed(ctx, exc)
     except AttemptSuspended:
@@ -175,16 +179,19 @@ def _artifacts_ready(ctx: AttemptCtx) -> bool:
     return artifacts_present(ctx.lock, ctx.evidence.path(TASK_ARTIFACTS_REL))
 
 
-def _restore_verdict(ctx: AttemptCtx) -> None:
+def _restore_verdict(ctx: AttemptCtx) -> bool:
+    """Restore a retained evaluator verdict. False when it is absent/unreadable."""
     path = ctx.evidence.root / "evaluation" / "evaluator_raw.json"
     if not path.is_file():
-        return
+        return False
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-        return
+        return False
     if isinstance(data, dict):
         ctx.evaluation_result = data
+        return True
+    return False
 
 
 def _log_phase(ctx: AttemptCtx, name: str, status: str) -> None:

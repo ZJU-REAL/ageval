@@ -33,6 +33,7 @@ KINDS = frozenset(
         "tool_call",
         "compaction",
         "phase",
+        "resume",
     }
 )
 STATUSES = frozenset({"in_flight", "delta", "completed", "aborted"})
@@ -46,6 +47,7 @@ _ALLOWED_STATUS: dict[str, frozenset[str]] = {
     "tool_call": frozenset({"in_flight", "completed", "aborted"}),
     "compaction": frozenset({"in_flight", "completed"}),
     "phase": frozenset({"in_flight", "completed"}),
+    "resume": frozenset({"completed"}),
 }
 
 _REQUIRED: dict[tuple[str, str], frozenset[str]] = {
@@ -186,6 +188,16 @@ _REQUIRED: dict[tuple[str, str], frozenset[str]] = {
     ),
     ("phase", "in_flight"): frozenset({"phase"}),
     ("phase", "completed"): frozenset({"phase", "elapsed_ms", "limit_reached", "checkpoint_seq"}),
+    ("resume", "completed"): frozenset(
+        {
+            "previous_status",
+            "archived_result",
+            "archived_trajectory",
+            "locked_config_digest",
+            "resumed_under_digest",
+            "lock_changed",
+        }
+    ),
 }
 
 _HEADER_MUTABLE = frozenset({"environment_handle", "environment_nonce", "environment_kind"})

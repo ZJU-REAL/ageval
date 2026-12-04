@@ -114,6 +114,7 @@ class _Messages(BaseHTTPRequestHandler):
 
 
 def test_post_messages_api_shape_and_usage() -> None:
+    pytest.importorskip("httpx")
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Messages)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -219,6 +220,7 @@ class _MessagesStream(BaseHTTPRequestHandler):
 
 
 def test_post_messages_api_stream_assembles_and_maps_usage() -> None:
+    pytest.importorskip("httpx")
     server = ThreadingHTTPServer(("127.0.0.1", 0), _MessagesStream)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -269,6 +271,7 @@ class _MessagesStreamError(BaseHTTPRequestHandler):
 
 
 def test_stream_error_event_is_transport_stall() -> None:
+    pytest.importorskip("httpx")
     server = ThreadingHTTPServer(("127.0.0.1", 0), _MessagesStreamError)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()

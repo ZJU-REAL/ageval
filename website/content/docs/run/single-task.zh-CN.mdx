@@ -31,13 +31,18 @@ TTY 下 stdout 是短 recap（单题含 `logs` 路径）；管道或 `--json` �
 
 ```bash
 ageval run <dataset> --task <task_id> --resume <attempt_id>
+ageval run <dataset> --task <task_id> --resume <attempt_id> --accept-lock-change
 ```
 
-父进程在写出 `result.json` 之前停掉，或 run 阶段的 Agent 调用以 `agent_invoke_failed` 封成 `ERROR` 时，用这条命令继续同一次 Attempt。致命类型是不可重试的 `ModelConfigError`、未恢复的 `TransportStall`，以及任一 Agent session 抛出的 `StallExhausted`。这类错误会跳过 `evaluate`，上游故障不会被打成 `FAIL`。
+父进程在写出 `result.json` 之前停掉、run 阶段的 Agent 调用以 `agent_invoke_failed` 封成 `ERROR`，或要继续任何已封存（`PASS` / `FAIL` / `ERROR`）但 `activity.jsonl` 头仍在的 Attempt 时，用这条命令继续同一次 Attempt。致命调用类型是不可重试的 `ModelConfigError`、未恢复的 `TransportStall`，以及任一 Agent session 抛出的 `StallExhausted`。这类错误会跳过 `evaluate`，上游故障不会被打成 `FAIL`。
 
 ageval 保留原来的 Attempt id。已经完成的步骤留在 `.ageval/runs/<attempt_id>/activity.jsonl`。仍与最后完成步骤对齐的环境会被原地接回。环境已经丢失时，会重新启动，并从最近的检查点恢复 `/attempt/workspace` 和 `/attempt/home`。宿主进程当时读不到的文件不在这份检查点里。已经完成的调用不会再执行。已经消耗的墙钟时间仍然计入限额。失败的那次调用会从头重试，不会永久吃掉 `agent_invocations`；被接纳的重试占一个逻辑额度。成功接续会原地覆盖 `result.json`，不增加 `previous[]`。
 
-不是可恢复类型的 `result.json` 已经存在、锁定配置摘要对不上、或环境还在跑这次 Attempt 时，命令以 exit 2 结束，不写 `result.json`。
+继续已封存的 Attempt 会先把旧判定原地归档：`result.json` 移到 `result.sealed-<n>.json`，`trajectory.jsonl` 移到 `trajectory.sealed-<n>.jsonl`（取下一个空闲序号，绝不覆盖），并向 `activity.jsonl` 追加一条 `resume` 记录，含先前状态、归档文件名和时间戳。重新封存会写出新的 `result.json`，指向该 Attempt 的 suite 槽位也会反映新的判定。若上一次封存后评估器原始判定已被裁剪，`evaluate` 会重新运行，`PASS` 仍然只来自 `evaluator.py`。
+
+默认情况下锁定配置摘要对不上会以 exit 2 结束（`locked_config_mismatch`）。加上 `--accept-lock-change` 可以跨越一次锁定变更继续（例如插件构建升级）。此时 `resume` 记录与新的 `result.json` 会带上原始 `locked_config_digest`、当前 `resumed_under_digest` 以及 `lock_changed: true`。
+
+activity 日志缺失（`activity_log_missing`）、未加 `--accept-lock-change` 时锁定配置摘要对不上（`locked_config_mismatch`）、或环境还在跑这次 Attempt（`attempt_still_busy`）时，命令以 exit 2 结束，不写 `result.json`。已封存的 Attempt 只有带 `--keep-recovery-state`（或 `agent_invoke_failed` 的自动例外）才保留恢复包；否则 `activity.jsonl` 与 `checkpoints/` 会被裁剪，`--resume` 报 `activity_log_missing`。
 
 ## 从保留的检查点 fork
 
