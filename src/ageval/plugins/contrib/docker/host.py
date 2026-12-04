@@ -132,6 +132,33 @@ class DockerStdio:
         except subprocess.TimeoutExpired:
             return None
 
+    def drain_stderr(self, cap: int = 8000) -> None:
+        """Continuously read stderr so the child never blocks on a full pipe."""
+        import threading
+
+        buf = bytearray()
+
+        def _run() -> None:
+            err = self._process.stderr
+            if err is None:
+                return
+            try:
+                while True:
+                    chunk = err.read(4096)
+                    if not chunk:
+                        break
+                    buf.extend(chunk)
+                    if len(buf) > cap:
+                        del buf[: len(buf) - cap]
+            except (OSError, ValueError):
+                pass
+
+        self._stderr_tail = buf
+        threading.Thread(target=_run, daemon=True).start()
+
+    def stderr_tail(self) -> str:
+        return bytes(getattr(self, "_stderr_tail", b"")).decode("utf-8", "replace")
+
 
 @environment_plugin(priority=100, source="first-party")
 class DockerHost(BaseEnvironment):
@@ -684,6 +711,11 @@ class DockerHost(BaseEnvironment):
             stderr=subprocess.PIPE,
         )
         pipe = DockerStdio(process)
+        # Drain stderr continuously: an undrained PIPE fills (64KB) and blocks the
+        # child (opencode/pi) mid-run, stalling the ACP stdout stream and causing
+        # transport stall / unexpected EOF on long tool calls. Keep a bounded tail
+        # for diagnostics.
+        pipe.drain_stderr()
         self._attached.append(pipe)
         return pipe
 
