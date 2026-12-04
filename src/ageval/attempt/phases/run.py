@@ -67,6 +67,7 @@ async def run(ctx: AttemptCtx) -> None:
         # Solver writers cannot write after this point. Harvest still runs, and
         # seal_run is recorded only after that copy succeeds.
         ctx.mark_writers_stopped()
+    await _publish_wall_timeout_meta(ctx)
     await harvest_workspace_artifacts(ctx)
     if getattr(ctx, "replay_plan", None) is not None:
         from ageval.attempt.replay_exec import note_artifact_divergence
@@ -75,6 +76,53 @@ async def run(ctx: AttemptCtx) -> None:
     _log_seal_run(ctx)
     await emit(ctx, AFTER_RUN)
     _raise_fatal_recovery(ctx)
+
+
+async def _publish_wall_timeout_meta(ctx: AttemptCtx) -> None:
+    """Synthesize run-meta when the wall clock killed the task worker.
+
+    The task publishes run-meta only after its agent invoke returns; a wall-clock
+    SIGKILL interrupts it first, so evaluate would raise missing_evaluation_input
+    (ERROR) instead of grading a wall-exhausted FAIL. Write a synthetic run-meta
+    (ok=false) for a declared run-meta artifact so the evaluator still grades.
+    """
+    if ctx.limit_name() != "wall_time_seconds":
+        return
+    lock = getattr(ctx, "lock", None)
+    host = getattr(ctx, "host", None)
+    if lock is None or host is None:
+        return
+    import contextlib
+    import json
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from ageval.config.model import thaw
+    from ageval.environments.protocol import ARTIFACTS_PATH
+
+    refs = thaw(getattr(lock, "resolved_references", None) or {})
+    declared = refs.get("artifacts") if isinstance(refs, dict) else None
+    if not isinstance(declared, list):
+        return
+    if not any(isinstance(i, dict) and str(i.get("id")) == "run-meta" for i in declared):
+        return
+    meta = {
+        "ok": False,
+        "error": "wall_time_exceeded",
+        "text_len": 0,
+        "seeded": [],
+        "upstream_task_id": None,
+    }
+    fd, tmp = tempfile.mkstemp(suffix=".json")
+    try:
+        with os.fdopen(fd, "w") as fh:
+            json.dump(meta, fh)
+        await host.upload(Path(tmp), f"{ARTIFACTS_PATH}/run-meta.json")
+        ctx.record_fact("wall_timeout_meta_published", {"artifact": "run-meta"})
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
 
 
 def _log_seal_run(ctx: AttemptCtx) -> None:
