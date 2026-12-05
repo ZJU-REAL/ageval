@@ -1217,7 +1217,9 @@ def _assemble_messages_stream(lines: Any) -> dict[str, Any]:
                 raise TransportStall(message, kind="http")
             _bad_payload(message)
     if not blocks:
-        _bad_payload("messages_stream_empty")
+        # An upstream that closes the stream without text or tool_use is a
+        # transport stall, not a request the caller can fix; retry it.
+        raise TransportStall("messages_stream_empty", kind="transport")
     for index, current in blocks.items():
         if current.get("type") == "tool_use" and "input" not in current:
             raw = "".join(tool_json.get(index) or [])

@@ -301,3 +301,46 @@ def test_stream_error_event_is_transport_stall() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+class _MessagesStreamEmpty(BaseHTTPRequestHandler):
+    def do_POST(self) -> None:  # noqa: N802 — http.server API
+        length = int(self.headers.get("Content-Length") or 0)
+        self.rfile.read(length)
+        event = {
+            "type": "message_start",
+            "message": {"id": "msg_e", "model": "claude-haiku-5-5", "usage": {"input_tokens": 5}},
+        }
+        stop = {"type": "message_stop"}
+        data = f"event: message_start\ndata: {json.dumps(event)}\n\n"
+        data += f"event: message_stop\ndata: {json.dumps(stop)}\n\n"
+        raw = data.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+
+def test_empty_stream_is_transport_stall() -> None:
+    pytest.importorskip("httpx")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _MessagesStreamEmpty)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address[:2]
+    try:
+        with pytest.raises(TransportStall, match="messages_stream_empty"):
+            post_messages_api(
+                api_base=f"http://{host}:{port}/v1",
+                api_key="local",
+                model="claude-haiku-5-5",
+                messages=[{"role": "user", "content": "hi"}],
+                timeout=30,
+                stream=True,
+            )
+    finally:
+        server.shutdown()
+        server.server_close()
