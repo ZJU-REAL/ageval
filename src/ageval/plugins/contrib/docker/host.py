@@ -792,12 +792,16 @@ class DockerHost(BaseEnvironment):
         to the box uid (e.g. TB2 images chown /attempt to uid 10001, mode 0755).
         The run-phase seed copies task files host-side via ``shutil.copy2`` and
         cannot write a container-owned 0755 dir. chmod through the box (root) so
-        the host process can write again. Best-effort: a non-root box user cannot
-        chmod, but then the dir is host-owned already.
+        the host process can write again. The whole workspace tree is made
+        host-writable: setup.sh may chown subdirs (e.g. ``documents/``) to the box
+        uid 0755, and a top-only chmod still blocks the seed writing into them.
+        Best-effort: a non-root box user cannot chmod, but then the dir is
+        host-owned already.
         """
         assert self._container is not None
         with contextlib.suppress(Exception):
-            await self.exec(["chmod", "0777", BOX_ROOT, WORKSPACE_PATH], timeout_sec=30.0)
+            await self.exec(["chmod", "0777", BOX_ROOT], timeout_sec=30.0)
+            await self.exec(["chmod", "-R", "a+rwX", WORKSPACE_PATH], timeout_sec=120.0)
 
     async def cut_over_egress(self) -> None:
         """Move the prepared box onto a private network whose only exit is the proxy.

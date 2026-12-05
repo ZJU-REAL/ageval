@@ -230,6 +230,24 @@ async def test_preparation_stays_online_without_proxy(
 
 
 @pytest.mark.asyncio
+async def test_restore_workspace_makes_subdirs_host_writable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run-phase seed writes into setup.sh-owned subdirs, so chmod is recursive."""
+    host = _host(tmp_path)
+    host._container = "box"
+    calls: list[list[str]] = []
+
+    async def rec_exec(argv: Any, **kwargs: Any) -> ExecResult:
+        calls.append([str(part) for part in argv])
+        return ExecResult(exit_code=0, stdout="", stderr="")
+
+    monkeypatch.setattr(host, "exec", rec_exec)
+    await host._restore_workspace_host_writable()
+    assert any(c[:2] == ["chmod", "-R"] and "/attempt/workspace" in c for c in calls)
+
+
+@pytest.mark.asyncio
 async def test_cutover_makes_the_proxy_the_only_exit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
