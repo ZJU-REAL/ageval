@@ -182,6 +182,7 @@ class MinisweExecutorSPI(BaseExecutor):
         self.cmd_timeout = parsed.cmd_timeout
         # Chat and Messages default to SSE streaming; Responses ignores this.
         self.stream = parsed.stream if self.api in ("chat", "messages") else None
+        self.prompt_cache = parsed.prompt_cache
         self.session_id = f"ageval-{self.profile_id or 'solver'}-{uuid.uuid4().hex[:12]}"
         self.execution_location = getattr(host, "kind", None) or "box"
         self._ready = False
@@ -423,6 +424,7 @@ class MinisweExecutorSPI(BaseExecutor):
                 api_base=base,
                 timeout=self.timeout,
                 stream=self.stream,
+                prompt_cache=self.prompt_cache,
             )
         elif self.api == "responses":
             bind_direct_responses_client(

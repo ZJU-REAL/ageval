@@ -112,6 +112,19 @@ class MinisweOptions:
             "description": "Agent step cap. 0 is unlimited. Negative values are rejected.",
         },
     )
+    prompt_cache: bool = field(
+        default=True,
+        metadata={
+            "type_name": "bool",
+            "parse": parse_stream,
+            "default_label": "`true`",
+            "description": (
+                "Native Messages adds explicit `cache_control` breakpoints. Gateways "
+                "that reject cache_control but auto-cache long prefixes need false; "
+                "false sends the system prompt as one string without breakpoints."
+            ),
+        },
+    )
     cost_limit: float = field(
         default=0.0,
         metadata={

@@ -995,12 +995,15 @@ def _anthropic_tools(tools: Any) -> list[dict[str, Any]] | None:
 
 def convert_chat_messages_to_anthropic(
     messages: Any,
-) -> tuple[list[dict[str, Any]] | None, list[dict[str, Any]]]:
+    *,
+    use_cache: bool = True,
+) -> tuple[str | list[dict[str, Any]] | None, list[dict[str, Any]]]:
     """Split OpenAI-style chat messages into (system blocks, Anthropic messages).
 
     Consecutive same-role turns are merged. Role ``tool`` messages become a
-    user turn carrying ``tool_result`` blocks. The last block of the final
-    message gets a ``cache_control`` breakpoint for incremental caching.
+    user turn carrying ``tool_result`` blocks. With ``use_cache`` the last block
+    of the final message (and the system block) gets a ``cache_control``
+    breakpoint; gateways that reject cache_control pass ``use_cache=False``.
     """
     system_parts: list[str] = []
     turns: list[dict[str, Any]] = []
@@ -1048,14 +1051,16 @@ def convert_chat_messages_to_anthropic(
             turns[-1]["content"].extend(blocks)
         else:
             turns.append({"role": role, "content": blocks})
-    if turns:
+    if turns and use_cache:
         last = turns[-1]["content"][-1]
         last["cache_control"] = {"type": "ephemeral"}
-    system: list[dict[str, Any]] | None = (
-        [{"type": "text", "text": "\n".join(system_parts)}] if any(system_parts) else None
-    )
-    if system:
-        system[-1]["cache_control"] = {"type": "ephemeral"}
+    system: str | list[dict[str, Any]] | None = None
+    if any(system_parts):
+        joined = "\n".join(system_parts)
+        if use_cache:
+            system = [{"type": "text", "text": joined, "cache_control": {"type": "ephemeral"}}]
+        else:
+            system = joined
     return system, turns
 
 
@@ -1237,6 +1242,7 @@ def post_messages_api(
     extra_headers: dict[str, str] | None = None,
     extra_body: dict[str, Any] | None = None,
     stream: bool = False,
+    prompt_cache: bool = True,
 ) -> Any:
     """POST ``{api_base}/messages`` (Anthropic native) and return a ChatCompletion.
 
@@ -1251,7 +1257,7 @@ def post_messages_api(
     body_opts = dict(extra_body or {})
     effort = body_opts.pop("reasoning_effort", None)
     body_opts.pop("timeout", None)
-    system, turns = convert_chat_messages_to_anthropic(messages)
+    system, turns = convert_chat_messages_to_anthropic(messages, use_cache=prompt_cache)
     payload: dict[str, Any] = {"model": wire_model, "messages": turns}
     if system:
         payload["system"] = system
@@ -1340,6 +1346,7 @@ def bind_direct_messages_client(
     api_base: str | None,
     timeout: float | None,
     stream: bool | None = None,
+    prompt_cache: bool = True,
 ) -> None:
     """Replace ``LitellmModel._query`` with a native Anthropic Messages POST."""
     if not hasattr(model, "_query"):
@@ -1378,6 +1385,7 @@ def bind_direct_messages_client(
                 extra_headers=headers,
                 extra_body=extra_body or None,
                 stream=bool(stream),
+                prompt_cache=prompt_cache,
             )
         finally:
             recycle_llm_clients()

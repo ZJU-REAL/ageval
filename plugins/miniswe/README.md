@@ -51,6 +51,7 @@ These limits are agent knobs, not Model fields.
 | `options.max_tokens` | unset | Omit, blank, or null does not pass a token cap. A positive int is max_tokens on api: chat and max_output_tokens on api: responses. A non-positive int, bool, string, or float is rejected. |
 | `options.stream` | `true` on `api: chat` and `api: messages` | Chat Completions and native Messages use SSE when true. false sends one JSON body. An omitted key is true, so AGEVAL_MINISWE_CHAT_STREAM=0 does not turn a profile run off. Responses ignores this. |
 | `options.step_limit` | 30 | Agent step cap. 0 is unlimited. Negative values are rejected. |
+| `options.prompt_cache` | `true` | Native Messages adds explicit `cache_control` breakpoints. Gateways that reject cache_control but auto-cache long prefixes need false; false sends the system prompt as one string without breakpoints. |
 | `options.cost_limit` | 0 | Cost cap. 0 is unlimited. Negative values are rejected. |
 | `options.cmd_timeout` | 30 | Seconds per host.exec bash action. Negative values are rejected. |
 | `options.upstream_stall_seconds` | 3600 | Parent stall budget in seconds. Omit uses the upstream_stall clock. 0 disables. A negative value or a non-integer is rejected. |

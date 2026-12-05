@@ -33,6 +33,18 @@ BASH = {
 }
 
 
+def test_conversion_without_cache_control_for_strict_gateways() -> None:
+    system, turns = convert_chat_messages_to_anthropic(
+        [
+            {"role": "system", "content": "SYS"},
+            {"role": "user", "content": "hi"},
+        ],
+        use_cache=False,
+    )
+    assert system == "SYS"
+    assert "cache_control" not in json.dumps(turns)
+
+
 def test_conversion_keeps_tool_round_trip_and_cache_breakpoints() -> None:
     system, turns = convert_chat_messages_to_anthropic(
         [
