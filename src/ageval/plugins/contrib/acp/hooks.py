@@ -35,8 +35,11 @@ def _box_host(ctx: Any) -> Any:
     return ctx.host
 
 
-_HANDSHAKE_TIMEOUT_SEC = 8
-_PROBE_EXEC_TIMEOUT_SEC = 90
+# Cold-start tolerance: under concurrent attempt startup the entry binary
+# (opencode/pi node bootstrap) can take tens of seconds to answer `initialize`.
+# An 8s handshake falsely reports acp_runtime_missing on loaded machines.
+_HANDSHAKE_TIMEOUT_SEC = 60
+_PROBE_EXEC_TIMEOUT_SEC = 180
 _PROTOCOL_VERSION = 1
 
 # In-box stdlib probe. Parent execs this via host.python_command; it must not
@@ -674,4 +677,19 @@ async def _run_probe(ctx: Any, descriptor: AcpEntryDescriptor) -> dict[str, Any]
     parsed = _parse_probe_stdout(result.stdout)
     if parsed.get("reason") == "unparseable_probe" and result.exit_code != 0:
         parsed["exit_code"] = result.exit_code
+    if parsed.get("reason") == "no_jsonrpc_result":
+        # Transient cold-start contention: back off and retry once before
+        # declaring the entry missing.
+        import asyncio
+
+        await asyncio.sleep(5)
+        try:
+            retry = await host.exec(
+                _probe_argv(host, descriptor),
+                timeout_sec=timeout,
+                env=_probe_env(host, descriptor),
+            )
+            parsed = _parse_probe_stdout(retry.stdout)
+        except Exception:  # noqa: BLE001, S110 — keep original fail-closed result
+            pass
     return parsed
