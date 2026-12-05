@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shlex
@@ -549,3 +550,42 @@ def test_stdio_argv_uses_the_stored_absolute_path() -> None:
     with pytest.raises(EnvironmentFailure) as raised:
         bare.stdio_argv()
     assert raised.value.kind == "acp_runtime_missing"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit", [1, 3])
+async def test_probe_gate_bounds_concurrent_cold_starts(
+    monkeypatch: pytest.MonkeyPatch, limit: int
+) -> None:
+    """Concurrent probes cold-start at most `limit` entry binaries at once."""
+    from ageval.plugins.contrib.acp import hooks
+
+    monkeypatch.setenv("AGEVAL_ACP_PROBE_CONCURRENCY", str(limit))
+    desc = get_entry("opencode")
+    assert desc is not None
+
+    in_flight = 0
+    max_in_flight = 0
+    release = asyncio.Event()
+
+    class _BlockingHost:
+        python_command = ("python3",)
+
+        async def exec(self, command, **kwargs: Any) -> ExecResult:  # noqa: ANN001
+            nonlocal in_flight, max_in_flight
+            in_flight += 1
+            max_in_flight = max(max_in_flight, in_flight)
+            try:
+                await release.wait()
+                return ExecResult(exit_code=0, stdout=json.dumps(_ok_probe()), stderr="")
+            finally:
+                in_flight -= 1
+
+    ctx = _Ctx(_BlockingHost(), [])
+    tasks = [asyncio.create_task(hooks._run_probe(ctx, desc)) for _ in range(8)]
+    await asyncio.sleep(0.05)
+    assert max_in_flight == limit
+    release.set()
+    results = await asyncio.gather(*tasks)
+    assert all(row["ok"] for row in results)
+    assert max_in_flight == limit

@@ -8,7 +8,9 @@ A Node below the entry ``runtime.node`` floor fails before that install.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import shlex
 from typing import Any
 
@@ -41,6 +43,29 @@ def _box_host(ctx: Any) -> Any:
 _HANDSHAKE_TIMEOUT_SEC = 60
 _PROBE_EXEC_TIMEOUT_SEC = 180
 _PROTOCOL_VERSION = 1
+
+# Each attempt's environment phase cold-starts the entry binary to answer
+# `initialize`. Under high task concurrency these bootstraps contend for CPU and
+# disk IO and falsely time out (acp_runtime_missing). Throttle how many probes
+# cold-start at once; the rest queue briefly. The run-phase attach is not
+# throttled: it has a tolerant timeout and is the real work.
+_PROBE_CONCURRENCY_DEFAULT = 2
+
+
+def _probe_gate() -> asyncio.Semaphore:
+    """Loop-scoped semaphore bounding concurrent runtime-probe cold starts."""
+    loop = asyncio.get_running_loop()
+    gate = getattr(loop, "_ageval_acp_probe_gate", None)
+    if gate is None:
+        raw = os.environ.get("AGEVAL_ACP_PROBE_CONCURRENCY", "")
+        try:
+            n = int(raw) if raw else _PROBE_CONCURRENCY_DEFAULT
+        except ValueError:
+            n = _PROBE_CONCURRENCY_DEFAULT
+        gate = asyncio.Semaphore(max(1, n))
+        loop._ageval_acp_probe_gate = gate  # type: ignore[attr-defined]
+    return gate
+
 
 # In-box stdlib probe. Parent execs this via host.python_command; it must not
 # import ageval. Version and required-bin realpath first; initialize only
@@ -666,30 +691,34 @@ async def _run_probe(ctx: Any, descriptor: AcpEntryDescriptor) -> dict[str, Any]
     remaining = ctx.remaining_seconds()
     cap = float(_PROBE_EXEC_TIMEOUT_SEC)
     timeout = cap if not isinstance(remaining, int | float) else min(float(remaining), cap)
-    try:
-        result = await host.exec(
-            _probe_argv(host, descriptor),
-            timeout_sec=timeout,
-            env=_probe_env(host, descriptor),
-        )
-    except Exception as exc:  # noqa: BLE001 — probe is fail-closed
-        return {"ok": False, "reason": type(exc).__name__, "missing": _needed_commands(descriptor)}
-    parsed = _parse_probe_stdout(result.stdout)
-    if parsed.get("reason") == "unparseable_probe" and result.exit_code != 0:
-        parsed["exit_code"] = result.exit_code
-    if parsed.get("reason") == "no_jsonrpc_result":
-        # Transient cold-start contention: back off and retry once before
-        # declaring the entry missing.
-        import asyncio
-
-        await asyncio.sleep(5)
+    async with _probe_gate():
         try:
-            retry = await host.exec(
+            result = await host.exec(
                 _probe_argv(host, descriptor),
                 timeout_sec=timeout,
                 env=_probe_env(host, descriptor),
             )
-            parsed = _parse_probe_stdout(retry.stdout)
-        except Exception:  # noqa: BLE001, S110 — keep original fail-closed result
-            pass
+        except Exception as exc:  # noqa: BLE001 — probe is fail-closed
+            return {
+                "ok": False,
+                "reason": type(exc).__name__,
+                "missing": _needed_commands(descriptor),
+            }
+    parsed = _parse_probe_stdout(result.stdout)
+    if parsed.get("reason") == "unparseable_probe" and result.exit_code != 0:
+        parsed["exit_code"] = result.exit_code
+    if parsed.get("reason") == "no_jsonrpc_result":
+        # Transient cold-start contention: back off (releasing the gate) and
+        # retry once before declaring the entry missing.
+        await asyncio.sleep(5)
+        async with _probe_gate():
+            try:
+                retry = await host.exec(
+                    _probe_argv(host, descriptor),
+                    timeout_sec=timeout,
+                    env=_probe_env(host, descriptor),
+                )
+                parsed = _parse_probe_stdout(retry.stdout)
+            except Exception:  # noqa: BLE001, S110 — keep original fail-closed result
+                pass
     return parsed
