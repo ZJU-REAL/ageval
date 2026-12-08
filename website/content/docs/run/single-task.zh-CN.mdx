@@ -31,7 +31,6 @@ TTY 下 stdout 是短 recap（单题含 `logs` 路径）；管道或 `--json` �
 
 ```bash
 ageval run <dataset> --task <task_id> --resume <attempt_id>
-ageval run <dataset> --task <task_id> --resume <attempt_id> --accept-lock-change
 ```
 
 父进程在写出 `result.json` 之前停掉、run 阶段的 Agent 调用以 `agent_invoke_failed` 封成 `ERROR`，或要继续任何已封存（`PASS` / `FAIL` / `ERROR`）但 `activity.jsonl` 头仍在的 Attempt 时，用这条命令继续同一次 Attempt。致命调用类型是不可重试的 `ModelConfigError`、未恢复的 `TransportStall`，以及任一 Agent session 抛出的 `StallExhausted`。这类错误会跳过 `evaluate`，上游故障不会被打成 `FAIL`。
@@ -40,9 +39,11 @@ ageval 保留原来的 Attempt id。已经完成的步骤留在 `.ageval/runs/<a
 
 继续已封存的 Attempt 会先把旧判定原地归档：`result.json` 移到 `result.sealed-<n>.json`，`trajectory.jsonl` 移到 `trajectory.sealed-<n>.jsonl`（取下一个空闲序号，绝不覆盖），并向 `activity.jsonl` 追加一条 `resume` 记录，含先前状态、归档文件名和时间戳。重新封存会写出新的 `result.json`，指向该 Attempt 的 suite 槽位也会反映新的判定。若上一次封存后评估器原始判定已被裁剪，`evaluate` 会重新运行，`PASS` 仍然只来自 `evaluator.py`。
 
-默认情况下锁定配置摘要对不上会以 exit 2 结束（`locked_config_mismatch`）。加上 `--accept-lock-change` 可以跨越一次锁定变更继续（例如插件构建升级）。此时 `resume` 记录与新的 `result.json` 会带上原始 `locked_config_digest`、当前 `resumed_under_digest` 以及 `lock_changed: true`。
+显式 `--resume` 接受所有锁定配置差异，但仍正常校验当前配置；不归一化模型名，也不按后缀或 provider 推断等价性。已封存和未封存的接续都会写入 `result.json.resume`，并追加 `kind: "resume"` 活动记录，带上原始日志头的 `locked_config_digest`、当前 `resumed_under_digest` 和 `lock_changed`（两份摘要是否不同）。未封存的接续没有归档文件名。自动 `--resume-suite` 仍要求摘要匹配。
 
-activity 日志缺失（`activity_log_missing`）、未加 `--accept-lock-change` 时锁定配置摘要对不上（`locked_config_mismatch`）、或环境还在跑这次 Attempt（`attempt_still_busy`）时，命令以 exit 2 结束，不写 `result.json`。已封存的 Attempt 只有带 `--keep-recovery-state`（或 `agent_invoke_failed` 的自动例外）才保留恢复包；否则 `activity.jsonl` 与 `checkpoints/` 会被裁剪，`--resume` 报 `activity_log_missing`。
+两处记录都包含脱敏后的 `lock_diff` 数组：每项包含 `op`（`add`、`remove` 或 `replace`）、JSON Pointer `path`，删除或替换时的旧值 `before`，以及新增或替换时的新值 `after`。字典递归比较；数组变化记在该数组路径，只忽略顶层 `digest`。原始 `lock.json` 和日志头摘要保持不变，每次 diff 都相对原始锁定配置，而非上一次接续。原文件缺失、不可读或无效时仍允许继续，但 `lock_diff` 为 `null`，`lock_diff_error` 分别记为 `lock_summary_missing`、`lock_summary_unreadable` 或 `lock_summary_invalid`。不另写 diff JSON 文件。
+
+活动日志头缺失或属于另一任务（`activity_log_missing`）、或环境还在跑这次 Attempt（`attempt_still_busy`）时，命令以 exit 2 结束，不写新的 `result.json`。busy 检查先于接续记录和归档。活动日志损坏仍记 `ERROR`（`activity_log_corrupt`），不算成功接续。已封存的 Attempt 只有带 `--keep-recovery-state`（或 `agent_invoke_failed` 的自动例外）才保留恢复包；否则 `activity.jsonl` 与 `checkpoints/` 会被裁剪，`--resume` 报 `activity_log_missing`。
 
 ## 从保留的检查点 fork
 

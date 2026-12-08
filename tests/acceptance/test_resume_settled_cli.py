@@ -17,6 +17,8 @@ from pathlib import Path
 from threading import Thread
 from typing import Any
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
 DEMO = REPO / "examples" / "datasets" / "minimal-demo"
 TASK = "tau2-dialog-min"
@@ -101,14 +103,14 @@ def _serve_scripted() -> tuple[ThreadingHTTPServer, str]:
     return server, f"http://{host}:{port}/v1"
 
 
-def _profiles(dataset: Path, base: str, *, model: str = "mock") -> Path:
+def _profiles(dataset: Path, base: str, *, model: str = "mock", timeout: int = 300) -> Path:
     path = dataset / f"profiles.{model}.yaml"
     rows = []
     for role in ("user", "service"):
         rows += [
             f"  {role}:",
             "    executor: openai-http",
-            f"    model: {{id: {model}}}",
+            f"    model: {{id: {model}, timeout: {timeout}}}",
             f"    base_url: {base}",
             "    api_key: ${OPENAI_API_KEY}",
             "    extensions:",
@@ -235,11 +237,12 @@ def test_resume_sealed_pass_archives_and_reseals(tmp_path: Path) -> None:
         server.server_close()
 
 
-def test_resume_lock_change_requires_opt_in(tmp_path: Path) -> None:
+@pytest.mark.parametrize("sealed", [False, True])
+def test_resume_lock_changes_are_recorded_without_opt_in(tmp_path: Path, sealed: bool) -> None:
     dataset = _dataset(tmp_path)
     server, base = _serve_scripted()
     profiles = _profiles(dataset, base, model="mock")
-    changed = _profiles(dataset, base, model="mock-other")
+    changed = _profiles(dataset, base, model="mock-other", timeout=600)
     env = _env()
     try:
         first = _ageval(
@@ -258,24 +261,10 @@ def test_resume_lock_change_requires_opt_in(tmp_path: Path) -> None:
         attempt_id = _attempt_id(json.loads(first.stdout))
         attempt_dir = dataset / ".ageval" / "runs" / attempt_id
 
-        refused = _ageval(
-            env,
-            "run",
-            str(dataset),
-            "--task",
-            TASK,
-            "--profiles",
-            str(changed),
-            "--resume",
-            attempt_id,
-            "--keep-recovery-state",
-            "--json",
-            cwd=dataset,
-        )
-        assert refused.returncode == 2
-        assert json.loads(refused.stdout)["error"]["title"] == "locked_config_mismatch"
-        assert (attempt_dir / "result.json").is_file()
-        assert not (attempt_dir / "result.sealed-1.json").exists()
+        original_lock = (attempt_dir / "lock.json").read_bytes()
+        if not sealed:
+            # Emulate an interruption before result.json is published.
+            (attempt_dir / "result.json").unlink()
 
         accepted = _ageval(
             env,
@@ -287,7 +276,6 @@ def test_resume_lock_change_requires_opt_in(tmp_path: Path) -> None:
             str(changed),
             "--resume",
             attempt_id,
-            "--accept-lock-change",
             "--keep-recovery-state",
             "--json",
             cwd=dataset,
@@ -298,9 +286,26 @@ def test_resume_lock_change_requires_opt_in(tmp_path: Path) -> None:
         resume_doc = out["resume"]
         assert resume_doc["lock_changed"] is True
         assert resume_doc["locked_config_digest"] != resume_doc["resumed_under_digest"]
-        assert (attempt_dir / "result.sealed-1.json").is_file()
+        changes = {change["path"]: change for change in resume_doc["lock_diff"]}
+        for role in ("user", "service"):
+            model_path = f"/job_overlay/agent_profiles/{role}/model"
+            assert changes[f"{model_path}/id"] == {
+                "op": "replace",
+                "path": f"{model_path}/id",
+                "before": "mock",
+                "after": "mock-other",
+            }
+            assert changes[f"{model_path}/timeout"]["before"] == 300
+            assert changes[f"{model_path}/timeout"]["after"] == 600
+        assert (attempt_dir / "result.sealed-1.json").is_file() is sealed
+        if not sealed:
+            assert "archived_result" not in resume_doc
+        assert (attempt_dir / "lock.json").read_bytes() == original_lock
         payload = _resume_records(attempt_dir)[-1]["payload"]
-        assert payload["lock_changed"] is True
+        assert payload == resume_doc
+        stored = json.loads((attempt_dir / "result.json").read_text())
+        assert stored["resume"] == resume_doc
+        assert env["OPENAI_API_KEY"] not in json.dumps(resume_doc)
     finally:
         server.shutdown()
         server.server_close()

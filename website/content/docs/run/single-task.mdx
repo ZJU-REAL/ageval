@@ -31,7 +31,6 @@ On a TTY, stdout is a short recap (single task: `logs` path). A pipe or `--json`
 
 ```bash
 ageval run <dataset> --task <task_id> --resume <attempt_id>
-ageval run <dataset> --task <task_id> --resume <attempt_id> --accept-lock-change
 ```
 
 Use this when the parent process stopped before `result.json` was written, when a run-phase Agent invoke sealed `ERROR` with title `agent_invoke_failed`, or to continue any settled Attempt (`PASS` / `FAIL` / `ERROR`) whose `activity.jsonl` header still survives. The fatal invoke classes are a non-retryable `ModelConfigError`, an unrecovered `TransportStall`, and `StallExhausted` from any Agent session. They skip `evaluate`, so a provider failure is never scored as `FAIL`.
@@ -40,9 +39,11 @@ ageval keeps the Attempt id. Completed steps stay in `.ageval/runs/<attempt_id>/
 
 Continuing a settled Attempt archives the prior verdict in place first: `result.json` moves to `result.sealed-<n>.json` and `trajectory.jsonl` to `trajectory.sealed-<n>.jsonl` (next free index, never overwritten), and a `resume` record is appended to `activity.jsonl` with the previous status, the archived filenames, and a timestamp. Re-sealing writes a fresh `result.json`, and any suite slot naming the Attempt reflects the new settlement. When the retained evaluator verdict was slimmed after the earlier seal, `evaluate` runs again so `PASS` still comes only from `evaluator.py`.
 
-By default a locked-configuration digest mismatch exits 2 (`locked_config_mismatch`). Pass `--accept-lock-change` to continue across a lock change, for example a plugin build upgrade. The `resume` record and the new `result.json` then carry the original `locked_config_digest`, the current `resumed_under_digest`, and `lock_changed: true`.
+Explicit `--resume` accepts all lock configuration differences after validating the current configuration normally. No model-name normalization or suffix/provider equivalence rules apply. Both sealed and unsealed continuations write `result.json.resume` and a `kind: "resume"` activity record with the original header's `locked_config_digest`, the current `resumed_under_digest`, and `lock_changed` (whether the digests differ). Unsealed continuations have no archived filenames. Automatic `--resume-suite` stays digest-matched.
 
-The command exits 2 and does not write `result.json` when the activity log is missing (`activity_log_missing`), the locked configuration digest does not match without `--accept-lock-change` (`locked_config_mismatch`), or the environment is still running this Attempt (`attempt_still_busy`). A settled Attempt keeps its recovery bundle only with `--keep-recovery-state` (or the automatic `agent_invoke_failed` exception); otherwise `activity.jsonl` and `checkpoints/` are pruned and `--resume` reports `activity_log_missing`.
+Both records include a redacted `lock_diff` array: each entry has `op` (`add`, `remove`, or `replace`), a JSON Pointer `path`, `before` for removals/replacements, and `after` for additions/replacements. Dictionaries are compared recursively; changed arrays are recorded at the array path. Only the top-level `digest` is excluded. The original `lock.json` and header digest stay unchanged, so each diff compares against the original lock, not the previous resume. If that file is missing, unreadable, or invalid, continuation is still allowed: `lock_diff` is `null`, with `lock_diff_error` set to `lock_summary_missing`, `lock_summary_unreadable`, or `lock_summary_invalid`, respectively. No separate diff JSON file is written.
+
+The command exits 2 without writing a new `result.json` when the activity header is missing or belongs to another task (`activity_log_missing`), or the environment is still running this Attempt (`attempt_still_busy`). The busy check happens before any resume record or archival. A corrupt activity log remains `ERROR` (`activity_log_corrupt`), not a successful continuation. A settled Attempt keeps its recovery bundle only with `--keep-recovery-state` (or the automatic `agent_invoke_failed` exception); otherwise `activity.jsonl` and `checkpoints/` are pruned and `--resume` reports `activity_log_missing`.
 
 ## Fork a retained checkpoint
 

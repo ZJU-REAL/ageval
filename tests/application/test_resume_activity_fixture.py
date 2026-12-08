@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 from pathlib import Path
+
+import pytest
 
 from ageval.application.composition import build_lock_command
 from ageval.application.run import run_attempt
@@ -104,6 +107,8 @@ def test_corrupt_activity_archives_and_reseals(tmp_path: Path, monkeypatch) -> N
     assert code == 2
     assert result.error is not None
     assert result.error["title"] == "activity_log_corrupt"
+    assert result.as_dict()["resume"]["lock_diff_error"] == "lock_summary_missing"
+    assert not (attempt / "lock.json").exists()
     again, settled = asyncio.run(
         run_attempt(dataset, TASK, profiles_path=profiles, resume_attempt_id=ATTEMPT_ID)
     )
@@ -113,3 +118,43 @@ def test_corrupt_activity_archives_and_reseals(tmp_path: Path, monkeypatch) -> N
     # The prior verdict is archived in place; a fresh result.json is sealed.
     assert (attempt / "result.sealed-1.json").is_file()
     assert (attempt / "result.json").is_file()
+
+
+def test_busy_resume_with_changed_lock_preserves_prior_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "ci-loopback-placeholder")
+    dataset, profiles = _dataset(tmp_path)
+    locked = build_lock_command().lock(dataset, TASK, profiles_path=profiles)
+    attempt = default_runs_root(dataset) / ATTEMPT_ID
+    log = ActivityLog.open(attempt / "activity.jsonl")
+    write_attempt_header(
+        log,
+        run_id="run_fixture",
+        trial_id="trial_fixture",
+        attempt_id=ATTEMPT_ID,
+        task_id=TASK,
+        attempt_index=0,
+        suite_run_id=None,
+        digest=locked.lock.digest,
+        environment_kind="local",
+        nonce="nce_fixture",
+    )
+    (attempt / "lock.json").write_text(json.dumps(locked.summary()), encoding="utf-8")
+    (attempt / "result.json").write_text('{"status":"FAIL"}', encoding="utf-8")
+    (attempt / "trajectory.jsonl").write_text("{}\n", encoding="utf-8")
+    before = {path.name: path.read_bytes() for path in attempt.iterdir() if path.is_file()}
+    profiles.write_text(profiles.read_text().replace("id: mock", "id: another-alias"))
+
+    async def busy(ctx: object) -> str:
+        return "busy"
+
+    monkeypatch.setattr("ageval.application.run.classify_environment", busy)
+    code, result = asyncio.run(
+        run_attempt(dataset, TASK, profiles_path=profiles, resume_attempt_id=ATTEMPT_ID)
+    )
+    assert code == 2
+    assert result.error is not None
+    assert result.error["title"] == "attempt_still_busy"
+    assert {name: (attempt / name).read_bytes() for name in before} == before
+    assert not list(attempt.glob("*.sealed-*"))

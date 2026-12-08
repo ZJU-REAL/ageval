@@ -6,12 +6,15 @@ no orchestration: the phase order lives in ``ageval.attempt``.
 
 from __future__ import annotations
 
+import json
+import logging
 import tempfile
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ageval.application.lock_diff import lock_diff
 from ageval.application.phase_timing import timing_from_facts
 from ageval.attempt import run_attempt as run_attempt_pipeline
 from ageval.attempt.ctx import AttemptCtx, PhaseObserver
@@ -38,6 +41,7 @@ from ageval.evaluation.bind import AttemptResult, bind_result
 from ageval.evidence.attempt_record import archive_sealed_verdict, read_attempt_result
 from ageval.evidence.checkpoints import prune_recovery_bundle, prune_recovery_state
 from ageval.evidence.locators import default_runs_root
+from ageval.evidence.redaction import redact_and_assert
 from ageval.evidence.store import (
     ACTIVITY_LOG_REL,
     AGENT_BOX_REL,
@@ -87,6 +91,8 @@ class SuspendedAttempt:
 EXIT_PASS = 0
 EXIT_FAIL = 1
 EXIT_ERROR = 2
+
+logger = logging.getLogger(__name__)
 
 
 async def probe_attempt(
@@ -178,7 +184,6 @@ async def run_attempt(
     suite_run_id: str | None = None,
     recover_unsealed: bool = False,
     resume_recorded_invoke_error: bool = False,
-    accept_lock_change: bool = False,
     fork: Any = None,
     replay: Any = None,
 ) -> tuple[int, AttemptResult | SuspendedAttempt]:
@@ -283,7 +288,6 @@ async def run_attempt(
         suite_run_id=suite_run_id,
         recover_unsealed=recover_unsealed,
         resume_recorded_invoke_error=resume_recorded_invoke_error,
-        accept_lock_change=accept_lock_change,
     )
     if resumed.refused is not None:
         return resumed.refused
@@ -312,7 +316,7 @@ async def run_attempt(
     )
     if resumed.activity is not None:
         evidence.sync_invocation_counters()
-    if not (evidence.root / "lock.json").is_file():
+    if resumed.activity is None:
         evidence.write_lock_summary(locked.summary())
     if fork_plan is not None:
         from ageval.application.fork import copy_fork_prefix
@@ -339,13 +343,14 @@ async def run_attempt(
     if resumed.activity is not None:
         bind_sentinels(activity, evidence.sentinels)
     if activity.corrupt:
-        _archive_prior_verdict(evidence, activity, resumed, lock.digest)
+        resume_doc = _record_resume(evidence, activity, resumed, locked.summary())
         return _seal_recovery_error(
             evidence,
             kind=str(lock.environment),
             phase="run",
             title="activity_log_corrupt",
             message=activity.corrupt,
+            resume=resume_doc,
         )
 
     registry = ensure_bootstrapped()
@@ -457,7 +462,7 @@ async def run_attempt(
 
     # Archive any prior settled verdict before continuing, so the re-seal writes
     # a fresh result.json while the earlier settlement stays readable.
-    resume_doc = _archive_prior_verdict(evidence, activity, resumed, lock.digest)
+    resume_doc = _record_resume(evidence, activity, resumed, locked.summary())
     try:
         await run_attempt_pipeline(ctx)
     finally:
@@ -578,35 +583,49 @@ def _keeps_recoverable_invoke_bundle(attempt_dir: Path) -> bool:
     return result is not None and is_recoverable_agent_invoke_result(result)
 
 
-def _archive_prior_verdict(
+def _record_resume(
     evidence: AttemptEvidenceStore,
     activity: Any,
     resumed: _ResumePlan,
-    lock_digest: str,
+    lock_doc: Mapping[str, object],
 ) -> dict[str, Any] | None:
-    """Archive a settled verdict before continuing; return the resume provenance.
-
-    Returns None for an unsealed resume (nothing to archive). The resume activity
-    record is appended only when the log is intact; a corrupt log still archives
-    the prior files but cannot carry a new record.
-    """
-    prior = resumed.prior_result
-    if prior is None:
+    if resumed.activity is None:
         return None
-    archived = archive_sealed_verdict(evidence.root)
     header = resumed.header
     original = str(header.payload.get("locked_config_digest") or "") if header is not None else ""
     doc: dict[str, Any] = {
-        "previous_status": str(prior.get("status") or ""),
-        "archived_result": archived["archived_result"],
-        "archived_trajectory": archived["archived_trajectory"],
         "locked_config_digest": original,
-        "resumed_under_digest": lock_digest,
-        "lock_changed": bool(original) and original != lock_digest,
+        "resumed_under_digest": lock_doc["digest"],
+        "lock_changed": bool(original) and original != lock_doc["digest"],
+        "lock_diff": None,
     }
+    try:
+        old_lock = json.loads((evidence.root / "lock.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        doc["lock_diff_error"] = "lock_summary_missing"
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        doc["lock_diff_error"] = "lock_summary_invalid"
+    except OSError:
+        doc["lock_diff_error"] = "lock_summary_unreadable"
+    else:
+        if isinstance(old_lock, dict):
+            doc["lock_diff"] = lock_diff(old_lock, lock_doc)
+        else:
+            doc["lock_diff_error"] = "lock_summary_invalid"
+    doc = redact_and_assert(doc, extra_sentinels=evidence.sentinels)
+    prior = resumed.prior_result
+    if prior is not None:
+        archived = archive_sealed_verdict(evidence.root)
+        doc.update(
+            previous_status=str(prior.get("status") or ""),
+            archived_result=archived["archived_result"],
+            archived_trajectory=archived["archived_trajectory"],
+        )
+    if doc["lock_changed"]:
+        logger.warning("Resuming with a changed lock; differences are recorded in result.resume")
     if not activity.corrupt:
         activity.append(
-            request_id=f"resume_{archived['index']}",
+            request_id=f"resume_{len(activity.records) + 1}",
             kind="resume",
             status="completed",
             payload=doc,
@@ -634,7 +653,6 @@ def _locate_resume(
     suite_run_id: str | None,
     recover_unsealed: bool,
     resume_recorded_invoke_error: bool = False,
-    accept_lock_change: bool = False,
 ) -> _ResumePlan:
     if resume_attempt_id:
         attempt_dir = default_runs_root(dataset_root) / resume_attempt_id
@@ -666,19 +684,6 @@ def _locate_resume(
                     evidence_path=f".ageval/runs/{resume_attempt_id}",
                     title="activity_log_missing",
                     message="activity.jsonl has no attempt header",
-                )
-            )
-        if (
-            header is not None
-            and header.payload.get("locked_config_digest") != lock_digest
-            and not accept_lock_change
-        ):
-            return _ResumePlan(
-                refused=_refused_plain(
-                    kind=str(header.payload.get("environment_kind") or "local"),
-                    evidence_path=f".ageval/runs/{resume_attempt_id}",
-                    title="locked_config_mismatch",
-                    message="locked_config_digest does not match this resume",
                 )
             )
         if header is not None and header.payload.get("task_id") not in {None, task_id}:
@@ -788,6 +793,7 @@ def _seal_recovery_error(
     phase: str,
     title: str,
     message: str,
+    resume: Mapping[str, object] | None = None,
 ) -> tuple[int, AttemptResult]:
     from ageval.evaluation.error_record import error_record
 
@@ -796,6 +802,7 @@ def _seal_recovery_error(
         kind=kind,
         evidence_path=evidence.locator,
         error=error_record(phase=phase, title=title, message=message),
+        resume=resume,
     )
     evidence.write_summary({"result": result.as_dict(), "facts": []})
     _write_result(evidence, result)

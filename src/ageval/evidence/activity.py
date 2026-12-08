@@ -190,9 +190,6 @@ _REQUIRED: dict[tuple[str, str], frozenset[str]] = {
     ("phase", "completed"): frozenset({"phase", "elapsed_ms", "limit_reached", "checkpoint_seq"}),
     ("resume", "completed"): frozenset(
         {
-            "previous_status",
-            "archived_result",
-            "archived_trajectory",
             "locked_config_digest",
             "resumed_under_digest",
             "lock_changed",

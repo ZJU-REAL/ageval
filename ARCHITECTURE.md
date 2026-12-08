@@ -101,7 +101,8 @@ ageval/                              # GitHub: ZJU-REAL/ageval
 │   ├── application/
 │   │   ├── composition.py           # Sole production wiring; CLI imports build_* only from here
 │   │   ├── lock.py                  # load_and_lock + capability/inject dependency graph
-│   │   ├── run.py                   # mint identity → ctx → run_attempt
+│   │   ├── run.py                   # mint/reuse identity → resume provenance → ctx → run_attempt
+│   │   ├── lock_diff.py             # Generic recursive diff against the original lock summary
 │   │   ├── regrade.py               # mint new Attempt → run_regrade (skips run phase)
 │   │   ├── campaign.py
 │   │   ├── suite/                   # suite_run, compose, refresh, fingerprint, suite_metrics, summary document
@@ -193,7 +194,7 @@ ageval/                              # GitHub: ZJU-REAL/ageval
 
 Hub Agent Performance is a **derived view** over public listed or consented `job_overlay.agent_ref` rows rather than a separate Core entity. Public Leaderboard listing is controlled by the Registry flag `board_listed` (distinct from package/result `visibility`). The `/leaderboard` plaza indexes Dataset Leaderboard, Agent Performance, and Model Performance via `GET /v1/results/suites?board=1` and `GET /v1/results/performances`.
 
-During a production Attempt, `application/run.py` mints run identity once and invokes `attempt.run_attempt`. `application/regrade.py` mints a new Attempt and invokes `attempt.run_regrade`, which provisions the scoring environment and runs `evaluate` from archived artifact snapshots without executing `run.py`. Resource `cleanup` always runs in `finally`. The parent Agent Service and `limits` share a unified quota state: the service admits `run`-phase invocations, serializes calls within a single session in arrival order, and overlaps distinct sessions up to `limits.agent_concurrency` (default 1). At the end of `run`, `seal_run` cancels queued solver calls and drains in-flight solver executions before `mark_writers_stopped`. Evaluate-phase `judge` sessions execute serially without consuming solver invocation quotas.
+During a production Attempt, `application/run.py` mints run identity once, or reuses it for continuation, and invokes `attempt.run_attempt`. Explicit `--resume` accepts all lock differences after normal config validation and task/activity/busy guards, checking busy before archival or resume recording. `application/lock_diff.py` owns the generic recursive dictionary diff against the original lock: arrays at their changed path, only top-level `digest` excluded, no model/provider equivalence rules. `run.py` records redacted provenance for sealed and unsealed continuations without changing the original lock or header digest; automatic suite continuation stays digest-matched. `application/regrade.py` mints a new Attempt and invokes `attempt.run_regrade`, which provisions the scoring environment and runs `evaluate` from archived artifact snapshots without executing `run.py`. Resource `cleanup` always runs in `finally`. The parent Agent Service and `limits` share a unified quota state: the service admits `run`-phase invocations, serializes calls within a single session in arrival order, and overlaps distinct sessions up to `limits.agent_concurrency` (default 1). At the end of `run`, `seal_run` cancels queued solver calls and drains in-flight solver executions before `mark_writers_stopped`. Evaluate-phase `judge` sessions execute serially without consuming solver invocation quotas.
 
 ### Generated artifacts (not source-edited)
 

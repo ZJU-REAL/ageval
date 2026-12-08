@@ -47,9 +47,7 @@ def _seal(
     return attempt_dir
 
 
-def _locate(
-    root: Path, attempt: str, *, lock_digest: str = _DIGEST, accept_lock_change: bool = False
-) -> _ResumePlan:
+def _locate(root: Path, attempt: str, *, lock_digest: str = _DIGEST) -> _ResumePlan:
     return _locate_resume(
         root,
         lock_digest=lock_digest,
@@ -58,7 +56,6 @@ def _locate(
         resume_attempt_id=attempt,
         suite_run_id=None,
         recover_unsealed=False,
-        accept_lock_change=accept_lock_change,
     )
 
 
@@ -83,18 +80,9 @@ def test_settled_without_activity_is_missing(tmp_path: Path) -> None:
     assert error["title"] == "activity_log_missing"
 
 
-def test_digest_mismatch_refused_without_flag(tmp_path: Path) -> None:
+def test_digest_mismatch_accepted_without_flag(tmp_path: Path) -> None:
     _seal(tmp_path, attempt="att_dig", digest="old-digest")
     plan = _locate(tmp_path, "att_dig", lock_digest="new-digest")
-    assert plan.refused is not None
-    error = plan.refused[1].error
-    assert error is not None
-    assert error["title"] == "locked_config_mismatch"
-
-
-def test_digest_mismatch_accepted_with_flag(tmp_path: Path) -> None:
-    _seal(tmp_path, attempt="att_dig", digest="old-digest")
-    plan = _locate(tmp_path, "att_dig", lock_digest="new-digest", accept_lock_change=True)
     assert plan.refused is None
     assert plan.attempt_id == "att_dig"
     assert plan.header.payload["locked_config_digest"] == "old-digest"

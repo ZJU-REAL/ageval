@@ -24,7 +24,6 @@ logger = logging.getLogger(__name__)
 _NO_SEAL = frozenset(
     {
         "attempt_still_busy",
-        "locked_config_mismatch",
         "activity_log_missing",
     }
 )
