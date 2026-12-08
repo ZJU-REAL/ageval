@@ -795,13 +795,22 @@ class DockerHost(BaseEnvironment):
         the host process can write again. The whole workspace tree is made
         host-writable: setup.sh may chown subdirs (e.g. ``documents/``) to the box
         uid 0755, and a top-only chmod still blocks the seed writing into them.
-        Best-effort: a non-root box user cannot chmod, but then the dir is
+        ``home`` is chmod'd and chown'd too: recovery rebuild restores
+        checkpoints into ``home/.cache`` (e.g. opencode's rg and models.json),
+        which setup.sh leaves root-owned. The restore then calls
+        ``os.chmod(dest, mode)``; a non-owner host user gets EPERM even after a
+        chmod a+rwX, so hand the home tree back to the host uid. The box runs
+        the agent as root, so a host-owned home stays readable to it.
+        Best-effort: a non-root box user cannot chmod/chown, but then the dir is
         host-owned already.
         """
         assert self._container is not None
         with contextlib.suppress(Exception):
             await self.exec(["chmod", "0777", BOX_ROOT], timeout_sec=30.0)
             await self.exec(["chmod", "-R", "a+rwX", WORKSPACE_PATH], timeout_sec=120.0)
+            await self.exec(["chmod", "-R", "a+rwX", HOME_PATH], timeout_sec=120.0)
+            uid, gid = os.getuid(), os.getgid()
+            await self.exec(["chown", "-R", f"{uid}:{gid}", HOME_PATH], timeout_sec=120.0)
 
     async def cut_over_egress(self) -> None:
         """Move the prepared box onto a private network whose only exit is the proxy.

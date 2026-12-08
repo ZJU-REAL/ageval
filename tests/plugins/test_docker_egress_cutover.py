@@ -245,6 +245,12 @@ async def test_restore_workspace_makes_subdirs_host_writable(
     monkeypatch.setattr(host, "exec", rec_exec)
     await host._restore_workspace_host_writable()
     assert any(c[:2] == ["chmod", "-R"] and "/attempt/workspace" in c for c in calls)
+    # Recovery rebuild restores checkpoints into home/.cache, whose files are
+    # root-owned after setup.sh; the host process must be able to write them.
+    assert any(c[:2] == ["chmod", "-R"] and "/attempt/home" in c for c in calls)
+    # chmod alone cannot re-apply a mode to a non-owned file (EPERM), so the
+    # home tree is chown'd to the host uid as well.
+    assert any(c[0] == "chown" and "-R" in c and "/attempt/home" in c for c in calls)
 
 
 @pytest.mark.asyncio

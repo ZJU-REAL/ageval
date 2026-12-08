@@ -12,6 +12,7 @@ Other I/O errors still abort the capture. After ``result.json`` and
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -228,10 +229,15 @@ class CheckpointStore:
             shutil.copyfile(blob, dest_path)
             mode = meta.get("mode")
             if isinstance(mode, int) and not isinstance(mode, bool):
-                os.chmod(dest_path, mode & 0o777)
+                # A restored file may be owned by the box (root), and a non-owner
+                # host user cannot chmod it. The bytes are already in place and
+                # the box runs as root, so mode/mtime are best-effort.
+                with contextlib.suppress(OSError):
+                    os.chmod(dest_path, mode & 0o777)
             mtime = meta.get("mtime_ns")
             if isinstance(mtime, int) and not isinstance(mtime, bool):
-                os.utime(dest_path, ns=(mtime, mtime))
+                with contextlib.suppress(OSError):
+                    os.utime(dest_path, ns=(mtime, mtime))
             wanted.add(rel)
         for rel, path_on_disk in _iter_files(target):
             if rel in wanted or rel in self.exclude or _excluded(rel, self.exclude):
