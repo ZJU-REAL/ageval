@@ -41,6 +41,56 @@ from ageval.model.errors import (
     http_status_is_config_error,
 )
 
+
+def _install_tcp_maxseg_clamp() -> None:
+    """Clamp TCP MSS before connect when AGEVAL_TCP_MAXSEG is set.
+
+    A PMTU blackhole (DF packets dropped, ICMP blocked) stalls multi-segment
+    POST bodies while small requests still succeed. Setting TCP_MAXSEG before
+    connect keeps each segment under the path MTU.
+    """
+    import os
+    import socket
+
+    global _MSS_CLAMP_INSTALLED
+    raw = os.environ.get("AGEVAL_TCP_MAXSEG", "").strip()
+    if not raw or _MSS_CLAMP_INSTALLED:
+        return
+    try:
+        mss = int(raw)
+    except ValueError:
+        return
+    if mss <= 0:
+        return
+
+    def clamped(address, timeout=None, source_address=None, *args, **kwargs):
+        host, port = address[0], address[1]
+        last_error: OSError | None = None
+        for family, kind, proto, _, sockaddr in socket.getaddrinfo(
+            host, port, 0, socket.SOCK_STREAM
+        ):
+            sock = socket.socket(family, kind, proto)
+            try:
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, mss)
+                if timeout is not None:
+                    sock.settimeout(timeout)
+                if source_address:
+                    sock.bind(source_address)
+                sock.connect(sockaddr)
+            except OSError as exc:
+                last_error = exc
+                sock.close()
+            else:
+                return sock
+        raise last_error or OSError("create_connection failed")
+
+    socket.create_connection = clamped  # type: ignore[assignment]
+    _MSS_CLAMP_INSTALLED = True
+
+
+_MSS_CLAMP_INSTALLED = False
+_install_tcp_maxseg_clamp()
+
 # Ephemeral OpenAI/httpx clients must be tracked per query, not process-wide.
 # A global in-flight set meant any task's recycle/start/finally would
 # ``SHUT_RDWR`` every other task's live stream (EBADF / incomplete chunked read).
