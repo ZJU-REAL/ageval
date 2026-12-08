@@ -8,9 +8,16 @@ from __future__ import annotations
 
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.emit import emit
+from ageval.config.env_refs import keep_box_raw
 from ageval.plugins.slots import CLEANUP_REPORT
 
 PHASE = "cleanup"
+
+_TRUE = frozenset({"1", "true", "yes", "on"})
+
+
+def _keep_box() -> bool:
+    return keep_box_raw().strip().lower() in _TRUE
 
 
 async def run(ctx: AttemptCtx) -> None:
@@ -19,6 +26,11 @@ async def run(ctx: AttemptCtx) -> None:
     if ctx.suspended:
         # Leave the box running so resume can attach. A checkpoint already exists.
         ctx.record_fact("environment_suspended", {"deleted": False, "kept_running": True})
+        await emit(ctx, CLEANUP_REPORT, ctx.facts_as_list())
+        return
+    if _keep_box():
+        # AGEVAL_KEEP_BOX=1: operator keeps the box for post-mortem or attach.
+        ctx.record_fact("environment_kept", {"deleted": False, "kept_running": True})
         await emit(ctx, CLEANUP_REPORT, ctx.facts_as_list())
         return
     delete = not ctx.keep_workspace

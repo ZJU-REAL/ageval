@@ -20,6 +20,7 @@ _LOCATOR_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 PREPARE_TRUST_ENV = "AGEVAL_PREPARE_TRUST"
 KEEP_RECOVERY_STATE_ENV = "AGEVAL_KEEP_RECOVERY_STATE"
+KEEP_BOX_ENV = "AGEVAL_KEEP_BOX"
 
 
 def keep_recovery_state_raw(env: Mapping[str, str] | None = None) -> str:
@@ -29,6 +30,16 @@ def keep_recovery_state_raw(env: Mapping[str, str] | None = None) -> str:
     return expand_embedded_env(
         "${AGEVAL_KEEP_RECOVERY_STATE:-}",
         location=KEEP_RECOVERY_STATE_ENV,
+    )
+
+
+def keep_box_raw(env: Mapping[str, str] | None = None) -> str:
+    """Raw ``AGEVAL_KEEP_BOX`` value. Empty means unset (delete the box)."""
+    if env is not None:
+        return env.get(KEEP_BOX_ENV, "")
+    return expand_embedded_env(
+        "${AGEVAL_KEEP_BOX:-}",
+        location=KEEP_BOX_ENV,
     )
 
 

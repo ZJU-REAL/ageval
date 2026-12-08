@@ -8,7 +8,7 @@ import pytest
 
 from ageval.attempt import run_attempt
 from ageval.attempt.ctx import AttemptCtx
-from ageval.attempt.phases import environment, run
+from ageval.attempt.phases import cleanup, environment, run
 from ageval.evidence.activity import ActivityLog
 from ageval.evidence.store import ACTIVITY_LOG_REL, AttemptEvidenceStore
 from ageval.plugins.defaults import register_defaults
@@ -80,6 +80,18 @@ async def test_preempt_skips_record_and_does_not_stop_the_box(
     assert not (tmp_path / "run" / "result.json").is_file()
     suspended = [fact for fact in ctx.phase_facts if fact.name == "environment_suspended"]
     assert suspended and suspended[0].detail["kept_running"] is True
+
+
+@pytest.mark.asyncio
+async def test_keep_box_env_skips_stop(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGEVAL_KEEP_BOX", "1")
+    ctx = _ctx(tmp_path)
+    host = _Host()
+    ctx.host = host  # type: ignore[assignment]
+    await cleanup.run(ctx)
+    assert host.stops == []
+    kept = [fact for fact in ctx.phase_facts if fact.name == "environment_kept"]
+    assert kept and kept[0].detail["kept_running"] is True
 
 
 @pytest.mark.asyncio
