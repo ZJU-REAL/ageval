@@ -313,6 +313,19 @@ def test_project_messages_leaves_local_id_when_the_assistant_has_none(tmp_path: 
     assert tool["content"] == "hi\n"
 
 
+def test_chat_messages_for_wire_drops_refusal_field() -> None:
+    recorded = {
+        "role": "assistant",
+        "content": "ok",
+        "refusal": None,
+        "annotations": [],
+        "audio": None,
+    }
+    wired = chat_messages_for_wire([recorded])
+    assert wired == [{"role": "assistant", "content": "ok"}]
+    assert "refusal" in recorded
+
+
 def test_chat_messages_for_wire_puts_tool_calls_on_the_assistant() -> None:
     recorded = {
         "role": "assistant",

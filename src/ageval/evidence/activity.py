@@ -740,12 +740,13 @@ def chat_messages_for_wire(messages: object) -> Any:
     """
     if not isinstance(messages, list):
         return messages
+    allowed = {"role", "content", "tool_calls", "tool_call_id", "name"}
     out: list[Any] = []
     for item in messages:
         if not isinstance(item, dict):
             out.append(item)
             continue
-        copied = {key: value for key, value in item.items() if key != "extra"}
+        copied = {key: value for key, value in item.items() if key in allowed}
         if copied.get("role") == "assistant":
             wire = openai_tool_calls(item.get("tool_calls"))
             if not wire:
