@@ -4,7 +4,7 @@
 #   python-registry — offline pytest tests/registry only
 #   viewer-app / hub-app — pnpm lint + build
 #   website         — pnpm build
-#   design-tokens   — web UI token machine-check (docs/design/09)
+#   design-tokens   — web UI token & chrome machine-check
 #
 # Jobs always start (required-check friendly) and no-op when their path filter
 # is false. Workflow edits re-run every job. No Docker L1 / real Agent e2e.
@@ -68,8 +68,8 @@ jobs:
             design_tokens:
               - 'website/**'
               - 'apps/**'
-              - 'docs/design/09-web-ui-design-system.md'
               - 'scripts/check_design_tokens.py'
+              - 'scripts/check_public_terms.py'
             workflow:
               - '.github/workflows/ci.yml'
 
@@ -367,3 +367,7 @@ jobs:
       - name: Check design tokens
         if: needs.changes.outputs.design_tokens == 'true' || needs.changes.outputs.workflow == 'true'
         run: python3 scripts/check_design_tokens.py
+
+      - name: Check public docs hygiene
+        if: needs.changes.outputs.design_tokens == 'true' || needs.changes.outputs.workflow == 'true'
+        run: python3 scripts/check_public_terms.py

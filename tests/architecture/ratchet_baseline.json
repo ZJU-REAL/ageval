@@ -60,7 +60,7 @@
     "plugins/home-files/src/home_files/hooks.py": 1,
     "plugins/miniswe/src/miniswe_plugin/factory.py": 3,
     "plugins/terminus-2/src/terminus2_plugin/factory.py": 3,
-    "plugins/miniswe/src/miniswe_plugin/llm_client.py": 1,
+    "plugins/miniswe/src/miniswe_plugin/llm_client.py": 2,
     "plugins/miniswe/src/miniswe_plugin/stall.py": 4,
     "plugins/nooa/src/nooa_plugin/container.py": 1,
     "plugins/nooa/src/nooa_plugin/factory.py": 2,

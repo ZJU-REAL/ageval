@@ -1,6 +1,6 @@
 <div align="center"><a name="readme-top"></a>
 
-<img src="docs/assets/hero.png" alt="ageval: Configurable and pluggable agent evaluation framework" width="100%">
+<img src="assets/hero.png" alt="ageval: Configurable and pluggable agent evaluation framework" width="100%">
 
 # ageval
 
@@ -45,7 +45,7 @@
 **ageval** keeps the task and grading fixed, and swaps the environment, harness, and model through plugins. A long-running Attempt stores its progress in an activity log and checkpoints, so an interrupted Attempt resumes from its checkpoint, a later run can start a new Attempt from the same step under another model, and recorded terminal actions can be replayed in a fresh environment. Install the CLI and skills so a coding agent can author or convert a benchmark and run evaluations end to end; publish datasets, plugins, Agent packages, and evaluation results to the Hub for reproducible comparison and reuse.
 
 <p align="center">
-  <img src="docs/assets/framework.png" alt="ageval framework: datasets and tasks, plugin composition, environments, and durable Attempt state" width="100%">
+  <img src="assets/framework.png" alt="ageval framework: datasets and tasks, plugin composition, environments, and durable Attempt state" width="100%">
   <br>
   Framework: datasets and tasks, plugin composition, environments, and durable Attempt state
 </p>
@@ -148,26 +148,26 @@ Publish datasets, plugins, Agent packages, and suite results to [ageval Hub](htt
 
 ### Screenshots
 
-<p align="center"><img src="docs/assets/demo/leaderboard.png" alt="Hub leaderboard: scores by Agent and model" width="100%"></p>
+<p align="center"><img src="assets/demo/leaderboard.png" alt="Hub leaderboard: scores by Agent and model" width="100%"></p>
 <p align="center">Leaderboard: scores by Agent and model</p>
 
-<p align="center"><img src="docs/assets/demo/viewer-trajectory.png" alt="Local viewer: replay tool calls in a trajectory" width="100%"></p>
+<p align="center"><img src="assets/demo/viewer-trajectory.png" alt="Local viewer: replay tool calls in a trajectory" width="100%"></p>
 <p align="center">Trajectory: replay tool calls in the local viewer</p>
 
 <details>
 <summary>More screenshots</summary>
 <br/>
 
-<p align="center"><img src="docs/assets/demo/agents.png" alt="Agents: packages you can pull from Hub" width="90%"></p>
+<p align="center"><img src="assets/demo/agents.png" alt="Agents: packages you can pull from Hub" width="90%"></p>
 <p align="center">Agents: packages you can pull from Hub</p>
 
-<p align="center"><img src="docs/assets/demo/plugins-marketplace.png" alt="Plugin marketplace: environment and agent runtime plugins" width="90%"></p>
+<p align="center"><img src="assets/demo/plugins-marketplace.png" alt="Plugin marketplace: environment and agent runtime plugins" width="90%"></p>
 <p align="center">Plugin marketplace: environment and agent runtime plugins</p>
 
-<p align="center"><img src="docs/assets/demo/leaderboard-pareto.png" alt="Pareto: pass rate vs time" width="90%"></p>
+<p align="center"><img src="assets/demo/leaderboard-pareto.png" alt="Pareto: pass rate vs time" width="90%"></p>
 <p align="center">Pareto: pass rate vs time</p>
 
-<p align="center"><img src="docs/assets/demo/viewer-checks.png" alt="Verifier: deterministic script checks" width="90%"></p>
+<p align="center"><img src="assets/demo/viewer-checks.png" alt="Verifier: deterministic script checks" width="90%"></p>
 <p align="center">Verifier: deterministic script checks</p>
 
 </details>
@@ -225,7 +225,7 @@ Checkpoints are removed after the Attempt settles. Pass `--keep-recovery-state` 
 ageval Core coordinates a fixed pipeline: `lock → environment → run → evaluate → record`, with resource `cleanup` in `finally`. During `ageval lock`, Core binds the environment plugin and per-role executor plugins and validates their contracts. At runtime, Core enforces `limits` (wall-clock timeouts, invocation quotas, and concurrency caps) prior to execution and archives structured evidence (`lock.json`, `result.json`, `trajectory.jsonl`, `summary.json`, and `task-artifacts/`). An interrupted Attempt retains its completed steps and workspace, and can resume from the checkpoint.
 
 <p align="center">
-  <img src="docs/assets/core-base.png" alt="ageval Core base overview" width="100%">
+  <img src="assets/core-base.png" alt="ageval Core base overview" width="100%">
 </p>
 
 ### Plugins
@@ -250,7 +250,7 @@ slots:
 ```
 
 <p align="center">
-  <img src="docs/assets/ageval-plugin-graph.png" alt="Plugin mechanism: dependency graph drives Core dispatch" width="100%">
+  <img src="assets/ageval-plugin-graph.png" alt="Plugin mechanism: dependency graph drives Core dispatch" width="100%">
 </p>
 
 <div align="right">

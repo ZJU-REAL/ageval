@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "src"
+
+_DOCKER_EXEC = re.compile(r"""docker\s+exec|['"]docker['"],\s*['"]exec['"]""")
+_ENV_KIND_BRANCH = re.compile(r"""\bkind\s*==\s*['"](?:docker|e2b|daytona|ssh|local)['"]""")
+_DOCKER_EXEC_ALLOWLIST = frozenset(
+    {
+        "src/ageval/plugins/contrib/ssh/host.py",
+    }
+)
 
 
 def test_src_does_not_import_tests() -> None:
@@ -31,3 +40,26 @@ def test_provider_helper_not_imported_from_src() -> None:
     for path in (SRC / "ageval").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert "provider_probe_child" not in text
+
+
+def test_docker_exec_stays_in_docker_and_ssh_plugins() -> None:
+    offenders: list[str] = []
+    for path in (SRC / "ageval").rglob("*.py"):
+        rel = path.relative_to(REPO).as_posix()
+        if rel.startswith("src/ageval/plugins/contrib/docker/") or rel in _DOCKER_EXEC_ALLOWLIST:
+            continue
+        if _DOCKER_EXEC.search(path.read_text(encoding="utf-8")):
+            offenders.append(rel)
+    assert offenders == []
+
+
+def test_no_environment_kind_branching_outside_contrib_plugins() -> None:
+    offenders: list[str] = []
+    for path in (SRC / "ageval").rglob("*.py"):
+        rel = path.relative_to(REPO).as_posix()
+        if rel.startswith("src/ageval/plugins/contrib/"):
+            continue
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if _ENV_KIND_BRANCH.search(line):
+                offenders.append(f"{rel}:{i}:{line.strip()}")
+    assert offenders == []

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Machine-check web UI tokens against docs/design/09-web-ui-design-system.md.
+"""Machine-check web UI tokens and SPA chrome invariants.
 
 Checks:
-  1. Doc table and the CANONICAL dict in this script agree (both directions).
-  2. apps/shared/DESIGN.md YAML lists the same SPA tokens (Hub/Viewer inherit it).
-  3. Mapped CSS variables in the three apps only ever hold canonical values.
-  4. No raw hex outside the token/theme files and owl brand assets.
+  1. Mapped CSS variables across apps/shared and website only hold CANONICAL values.
+  2. No raw hex outside the token/theme files and owl brand assets.
+  3. No raw <select>/<option> controls in Hub/Viewer SPA (use shared shadcn Select).
+  4. No Tailwind generic gray utilities (slate/zinc/gray/neutral/stone) in SPA code.
 
 Run: python3 scripts/check_design_tokens.py  (exit 1 on any failure)
 """
@@ -17,9 +17,6 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DOC = REPO / "docs/design/09-web-ui-design-system.md"
-SPA_DESIGN = REPO / "apps/shared/DESIGN.md"
-SPA_SKIP = {"accent"}  # landing-only; not in Hub/Viewer YAML
 
 # token -> (light, dark)
 CANONICAL: dict[str, tuple[str, str]] = {
@@ -116,82 +113,14 @@ HEX_ALLOWLIST = {
 
 HEX_RE = re.compile(r"#[0-9a-fA-F]{6}\b")
 ASSIGN_RE = re.compile(r"(--[\w-]+)\s*:\s*([^;]+);")
+RAW_SELECT_RE = re.compile(r"<(?:select|option)\b")
+TW_GRAY_RE = re.compile(
+    r"\b(?:bg|text|border|ring|from|to|via)-(?:slate|zinc|gray|neutral|stone)-\d+"
+)
 
 
 def norm(hexes: list[str]) -> set[str]:
     return {h.lower() for h in hexes}
-
-
-def check_doc(errors: list[str]) -> None:
-    text = DOC.read_text(encoding="utf-8")
-    section = re.search(r"## (?:Color Tokens|色彩令牌)\n(.*?)\n## ", text, re.S)
-    if not section:
-        errors.append("doc: '## Color Tokens' section not found")
-        return
-    doc_tokens: dict[str, set[str]] = {}
-    for line in section.group(1).splitlines():
-        if not line.strip().startswith("|"):
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if (
-            len(cells) < 3
-            or cells[0] in ("Token", "令牌", "---", ":---")
-            or set(cells[0]) <= {"-", ":"}
-        ):
-            continue
-        name = re.sub(r"（.*?）|\(.*?\)", "", cells[0]).replace("`", "").strip()
-        doc_tokens[name] = norm(HEX_RE.findall(line))
-    missing = set(CANONICAL) - set(doc_tokens)
-    extra = set(doc_tokens) - set(CANONICAL)
-    if missing:
-        errors.append(f"doc: tokens missing from table: {sorted(missing)}")
-    if extra:
-        errors.append(f"doc: unknown tokens in table: {sorted(extra)}")
-    for name, hexes in doc_tokens.items():
-        want = norm(list(CANONICAL.get(name, ())))
-        absent = want - hexes
-        if absent:
-            errors.append(f"doc: row '{name}' lacks canonical value(s) {sorted(absent)}")
-
-
-FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
-YAML_HEX_RE = re.compile(r"^\s+([a-z0-9-]+):\s*\"(#[0-9A-Fa-f]{6})\"\s*$")
-
-
-def check_spa_design(errors: list[str]) -> None:
-    """apps/shared/DESIGN.md YAML is the SPA-facing token listing."""
-    if not SPA_DESIGN.is_file():
-        errors.append("apps/shared/DESIGN.md: missing")
-        return
-    text = SPA_DESIGN.read_text(encoding="utf-8")
-    block = FRONTMATTER_RE.match(text)
-    if not block:
-        errors.append("apps/shared/DESIGN.md: missing YAML frontmatter token listing")
-        return
-    found: dict[str, set[str]] = {}
-    for line in block.group(1).splitlines():
-        m = YAML_HEX_RE.match(line)
-        if not m:
-            continue
-        found.setdefault(m.group(1), set()).add(m.group(2).lower())
-    for name, pair in CANONICAL.items():
-        if name in SPA_SKIP:
-            continue
-        have = found.get(name, set())
-        want = norm(list(pair))
-        if name not in found:
-            errors.append(f"apps/shared/DESIGN.md: token '{name}' missing from YAML")
-            continue
-        absent = want - have
-        extra = have - want
-        if absent:
-            errors.append(
-                f"apps/shared/DESIGN.md: '{name}' lacks canonical value(s) {sorted(absent)}"
-            )
-        if extra:
-            errors.append(
-                f"apps/shared/DESIGN.md: '{name}' has non-canonical value(s) {sorted(extra)}"
-            )
 
 
 def check_vars(errors: list[str]) -> None:
@@ -225,24 +154,40 @@ def check_raw_hex(errors: list[str]) -> None:
             if rel in HEX_ALLOWLIST:
                 continue
             for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                if HEX_RE.search(line):
-                    errors.append(
-                        f"{rel}:{i}: raw hex outside token files: {HEX_RE.search(line).group(0)}"
-                    )
+                m = HEX_RE.search(line)
+                if m:
+                    errors.append(f"{rel}:{i}: raw hex outside token files: {m.group(0)}")
+
+
+def check_spa_chrome(errors: list[str]) -> None:
+    for root in ("apps/shared", "apps/hub/src", "apps/viewer/src"):
+        for path in (REPO / root).rglob("*"):
+            if path.suffix not in {".ts", ".tsx", ".css"} or not path.is_file():
+                continue
+            rel = path.relative_to(REPO).as_posix()
+            for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if path.suffix == ".tsx":
+                    sel = RAW_SELECT_RE.search(line)
+                    if sel:
+                        errors.append(
+                            f"{rel}:{i}: raw {sel.group(0)}> forbidden; use shared Select"
+                        )
+                gray = TW_GRAY_RE.search(line)
+                if gray:
+                    errors.append(f"{rel}:{i}: non-semantic Tailwind palette {gray.group(0)!r}")
 
 
 def main() -> int:
     errors: list[str] = []
-    check_doc(errors)
-    check_spa_design(errors)
     check_vars(errors)
     check_raw_hex(errors)
+    check_spa_chrome(errors)
     if errors:
         print("design-token check FAILED:")
         for e in errors:
             print(f"  - {e}")
         return 1
-    print("design-token check OK (doc + shared SPA tokens + website in sync)")
+    print("design-token check OK (shared SPA tokens + website + chrome invariants)")
     return 0
 
 

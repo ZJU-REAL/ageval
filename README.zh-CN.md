@@ -1,6 +1,6 @@
 <div align="center"><a name="readme-top"></a>
 
-<img src="docs/assets/hero.zh-CN.png" alt="ageval：可配置可插拔的智能体评测统一框架" width="100%">
+<img src="assets/hero.zh-CN.png" alt="ageval：可配置可插拔的智能体评测统一框架" width="100%">
 
 # ageval
 
@@ -45,7 +45,7 @@
 **ageval** 将任务与评分写定，并通过插件切换环境、harness 与模型。长程任务以活动日志和检查点保存执行进度，支持中断之后按断点恢复运行、从同一进度更换模型，以及在干净环境中重放终端动作。安装 CLI 和 skill 后，coding agent 可自行编写或转换 benchmark 并执行评测；评测结果、dataset、插件与 Agent 包均可发布至 Hub 共享与复用。
 
 <p align="center">
-  <img src="docs/assets/framework.png" alt="ageval 框架：任务与数据、插件组合、执行环境，以及可恢复的 Attempt 状态" width="100%">
+  <img src="assets/framework.png" alt="ageval 框架：任务与数据、插件组合、执行环境，以及可恢复的 Attempt 状态" width="100%">
   <br>
   框架说明：任务与数据、插件组合、执行环境，以及可恢复的 Attempt 状态
 </p>
@@ -148,26 +148,26 @@ uv run ageval view examples/datasets/minimal-demo --no-browser
 
 ### 截图
 
-<p align="center"><img src="docs/assets/demo/leaderboard.png" alt="Hub Leaderboard：不同 Agent 与模型下的评测成绩" width="100%"></p>
+<p align="center"><img src="assets/demo/leaderboard.png" alt="Hub Leaderboard：不同 Agent 与模型下的评测成绩" width="100%"></p>
 <p align="center">Leaderboard：不同 Agent 与模型下的评测成绩</p>
 
-<p align="center"><img src="docs/assets/demo/viewer-trajectory.png" alt="本地查看器：回放轨迹中的工具调用" width="100%"></p>
+<p align="center"><img src="assets/demo/viewer-trajectory.png" alt="本地查看器：回放轨迹中的工具调用" width="100%"></p>
 <p align="center">轨迹：本地查看器回放工具调用</p>
 
 <details>
 <summary>更多截图</summary>
 <br/>
 
-<p align="center"><img src="docs/assets/demo/agents.png" alt="Agent：Hub 上可拉取的 Agent 包" width="90%"></p>
+<p align="center"><img src="assets/demo/agents.png" alt="Agent：Hub 上可拉取的 Agent 包" width="90%"></p>
 <p align="center">Agent：Hub 上可拉取的 Agent 包</p>
 
-<p align="center"><img src="docs/assets/demo/plugins-marketplace.png" alt="插件市场：环境与 Agent 运行时插件" width="90%"></p>
+<p align="center"><img src="assets/demo/plugins-marketplace.png" alt="插件市场：环境与 Agent 运行时插件" width="90%"></p>
 <p align="center">插件市场：环境与 Agent 运行时插件</p>
 
-<p align="center"><img src="docs/assets/demo/leaderboard-pareto.png" alt="Pareto：通过率相对耗时" width="90%"></p>
+<p align="center"><img src="assets/demo/leaderboard-pareto.png" alt="Pareto：通过率相对耗时" width="90%"></p>
 <p align="center">Pareto：通过率相对耗时</p>
 
-<p align="center"><img src="docs/assets/demo/viewer-checks.png" alt="Verifier：确定性脚本 checks" width="90%"></p>
+<p align="center"><img src="assets/demo/viewer-checks.png" alt="Verifier：确定性脚本 checks" width="90%"></p>
 <p align="center">Verifier：确定性脚本 checks</p>
 
 </details>
@@ -225,7 +225,7 @@ sequenceDiagram
 ageval Core 统一管理固定阶段流水线：`lock → environment → run → evaluate → record`，并在 `finally` 中无条件执行环境清理（`cleanup`）。在 `ageval lock` 阶段，系统解析环境插件与各角色的 executor 插件并校验契约；在运行阶段，Core 在调用前强制执行 `limits` 资源与配额上限，并将配置绑定、评分结果、交互轨迹与产物快照归档至 evidence 目录（`lock.json`、`result.json`、`trajectory.jsonl`、`summary.json` 及 `task-artifacts/`）。中断的运行保留已完成步骤与工作区，可按断点恢复。
 
 <p align="center">
-  <img src="docs/assets/core-base.zh-CN.png" alt="ageval Core 基座总览" width="100%">
+  <img src="assets/core-base.zh-CN.png" alt="ageval Core 基座总览" width="100%">
 </p>
 
 ### 插件接入
@@ -250,7 +250,7 @@ slots:
 ```
 
 <p align="center">
-  <img src="docs/assets/ageval-plugin-graph-zh.png" alt="插件机制：依赖图驱动 Core 调度" width="100%">
+  <img src="assets/ageval-plugin-graph-zh.png" alt="插件机制：依赖图驱动 Core 调度" width="100%">
 </p>
 
 <div align="right">

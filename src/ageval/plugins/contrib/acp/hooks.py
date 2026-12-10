@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import shlex
 from typing import Any
 
+from ageval.config.env_refs import acp_probe_concurrency_raw
 from ageval.environments.protocol import HOME_PATH, EnvironmentFailure
 from ageval.plugins.contrib.acp.child_env import entry_credentials_missing
 from ageval.plugins.contrib.acp.home import home_env
@@ -57,7 +57,7 @@ def _probe_gate() -> asyncio.Semaphore:
     loop = asyncio.get_running_loop()
     gate = getattr(loop, "_ageval_acp_probe_gate", None)
     if gate is None:
-        raw = os.environ.get("AGEVAL_ACP_PROBE_CONCURRENCY", "")
+        raw = acp_probe_concurrency_raw()
         try:
             n = int(raw) if raw else _PROBE_CONCURRENCY_DEFAULT
         except ValueError:

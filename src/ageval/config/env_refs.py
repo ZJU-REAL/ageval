@@ -21,6 +21,17 @@ _LOCATOR_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 PREPARE_TRUST_ENV = "AGEVAL_PREPARE_TRUST"
 KEEP_RECOVERY_STATE_ENV = "AGEVAL_KEEP_RECOVERY_STATE"
 KEEP_BOX_ENV = "AGEVAL_KEEP_BOX"
+ACP_PROBE_CONCURRENCY_ENV = "AGEVAL_ACP_PROBE_CONCURRENCY"
+
+
+def acp_probe_concurrency_raw(env: Mapping[str, str] | None = None) -> str:
+    """Raw ``AGEVAL_ACP_PROBE_CONCURRENCY`` value. Empty means unset."""
+    if env is not None:
+        return env.get(ACP_PROBE_CONCURRENCY_ENV, "")
+    return expand_embedded_env(
+        "${AGEVAL_ACP_PROBE_CONCURRENCY:-}",
+        location=ACP_PROBE_CONCURRENCY_ENV,
+    )
 
 
 def keep_recovery_state_raw(env: Mapping[str, str] | None = None) -> str:
