@@ -17,7 +17,7 @@ import yaml
 
 from ageval.config.dataset import DATASET_FORMAT, list_tasks, load_dataset_manifest
 from ageval.config.errors import ConfigError
-from ageval.config.harbor_layout import HarborRoot, open_harbor_root
+from ageval.harbor.layout import HarborRoot, open_harbor_root
 from ageval.registry.ref import parse_package_ref
 from ageval.registry.resolve import resolve_dataset_root
 

@@ -270,6 +270,12 @@ class AttemptCtx:
         """Singular scoring box. Named maps use ``evaluate_hosts`` instead."""
         return self.evaluate_host if self.evaluate_host is not None else self.host
 
+    async def ensure_named_host(self, name: str) -> EnvironmentProvider:
+        """Lazily start one named scoring host (used by runtime eval worker)."""
+        from ageval.attempt.phases.evaluate import ensure_named_host as _ensure
+
+        return await _ensure(self, name)
+
     # --- facts ---------------------------------------------------------------
 
     def record_fact(self, name: str, detail: dict[str, Any] | None = None) -> None:

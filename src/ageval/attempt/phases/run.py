@@ -13,10 +13,11 @@ from typing import Any
 from ageval.attempt.artifact_harvest import harvest_workspace_artifacts
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.emit import emit
+from ageval.attempt.recover import mark_attempt_preempted
 from ageval.evaluation.error_record import RecordedError, message_from_envelope
 from ageval.model.errors import FATAL_INVOKE_TITLE
 from ageval.plugins.slots import AFTER_RUN, BEFORE_RUN
-from ageval.runtime.preempt import AttemptSuspended, mark_attempt_preempted, preempt_blocks_task
+from ageval.runtime.preempt import AttemptSuspended, preempt_blocks_task
 
 PHASE = "run"
 

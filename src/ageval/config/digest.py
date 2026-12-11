@@ -5,9 +5,19 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from ageval.config.errors import ERROR_PATH_OUTSIDE_PACKAGE, ConfigError
+
+
+def file_sha256(path: Path) -> str:
+    """Return lowercase 64-char hex SHA-256 of raw file bytes."""
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def canonical_json_bytes(payload: Mapping[str, Any]) -> bytes:

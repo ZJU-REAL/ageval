@@ -9,12 +9,10 @@ from ageval.config.dataset import (
     resolve_task,
 )
 from ageval.config.errors import ConfigError
-from ageval.config.load_and_lock import ConfigCore
 from ageval.config.model import LockedTaskConfig, LockSummary
 from ageval.config.shared import validate_shared_layout
 
 __all__ = [
-    "ConfigCore",
     "ConfigError",
     "DatasetManifest",
     "LockSummary",

@@ -43,7 +43,7 @@ def test_cli_does_not_import_task_packages() -> None:
 
 def test_config_does_not_import_cli() -> None:
     """Domain Config must not depend on the CLI framework."""
-    import ageval.config.load_and_lock as core
+    import ageval.application.load_and_lock as core
 
     source = Path(core.__file__).read_text(encoding="utf-8")
     assert "typer" not in source

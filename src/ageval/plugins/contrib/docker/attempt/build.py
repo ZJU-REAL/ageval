@@ -76,9 +76,8 @@ def official_attempt_dir() -> Path:
 
 
 def prepare_official_build_env() -> tuple[str, str]:
-    return (os.environ.get("AGEVAL_APT_MIRROR") or "").strip(), (
-        os.environ.get("AGEVAL_PIP_INDEX") or ""
-    ).strip()
+    env = os.environ
+    return (env.get("AGEVAL_APT_MIRROR") or "").strip(), (env.get("AGEVAL_PIP_INDEX") or "").strip()
 
 
 def official_build_input_digest(
@@ -116,10 +115,10 @@ def official_buildx_command(
 
 def _load_host_env() -> None:
     try:
-        from ageval.application.host_env import load_host_env_files
+        from ageval.config.dotenv import load_host_env_into
     except ImportError:
         return
-    load_host_env_files(package_root=Path.cwd())
+    load_host_env_into(os.environ, package_root=Path.cwd())
 
 
 def build_official_image(

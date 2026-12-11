@@ -41,8 +41,12 @@ def test_bind_to_target_absent_from_core_and_dsh_nooa() -> None:
 
 
 def test_agent_binding_does_not_borrow_host_path() -> None:
-    text = (REPO / "src" / "ageval" / "runtime" / "agent_binding.py").read_text(encoding="utf-8")
-    assert "host_path" not in text
+    for rel in (
+        Path("src") / "ageval" / "runtime" / "agent_binding.py",
+        Path("src") / "ageval" / "plugins" / "agent_binding.py",
+    ):
+        text = (REPO / rel).read_text(encoding="utf-8")
+        assert "host_path" not in text, rel
 
 
 def test_dsh_nooa_parent_does_not_import_vendor_sdk() -> None:

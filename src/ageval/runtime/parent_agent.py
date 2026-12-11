@@ -30,8 +30,16 @@ from ageval.model.errors import (
     fatal_invoke_failure,
     is_fatal_invoke_payload,
 )
-from ageval.plugins.protocol import ExtensionGraph
-from ageval.plugins.slots import (
+from ageval.runtime.agent_binding import AgentBinderProtocol, UnknownProfileError
+from ageval.runtime.agent_service_evidence import (
+    seal_failure,
+    seal_invoke_result,
+    write_invoke_request,
+)
+from ageval.runtime.chains import ChainGraph, run_handlers
+from ageval.runtime.clocks import clock_default
+from ageval.runtime.offline import is_offline_agent
+from ageval.runtime.slots import (
     AFTER_AGENT_CLOSE,
     AFTER_AGENT_INVOKE,
     AFTER_AGENT_OPEN,
@@ -40,14 +48,6 @@ from ageval.plugins.slots import (
     BEFORE_AGENT_OPEN,
     NORMALIZE_AGENT_RESULT,
 )
-from ageval.runtime.agent_binding import AgentBinder, UnknownProfileError
-from ageval.runtime.agent_service_evidence import (
-    seal_failure,
-    seal_invoke_result,
-    write_invoke_request,
-)
-from ageval.runtime.clocks import clock_default
-from ageval.runtime.offline import is_offline_agent
 from ageval.runtime.upstream_stall import UpstreamStall, bind_stall, budget_seconds, reset_stall
 
 
@@ -127,7 +127,7 @@ class SessionBinding:
     model: str
     executor_kind: str
     executor: Any
-    graph: ExtensionGraph
+    graph: ChainGraph
     actor_id: str | None = None
     closed: bool = False
     last_handle: InvocationHandle | None = None
@@ -161,7 +161,7 @@ class ParentAgentService:
     """Process-local parent authority for one Attempt's Agent invocations."""
 
     attempt_id: str  # Runtime-owned; never taken from the worker
-    binder: AgentBinder
+    binder: AgentBinderProtocol
     agent_invocation_limit: int
     agent_concurrency: int = 1
     invoke_quota: AgentInvocationQuota | None = None
@@ -454,7 +454,7 @@ class ParentAgentService:
             self._note_close_failure("after_agent_close", session_id, exc)
         return {"ok": True}
 
-    def session_graph(self, session_id: str) -> ExtensionGraph | None:
+    def session_graph(self, session_id: str) -> ChainGraph | None:
         """The graph pinned to an open session (evidence / inspection)."""
         with self._lock:
             binding = self._sessions.get(session_id)
@@ -1345,9 +1345,11 @@ class ParentAgentService:
             row = {}
         if isinstance(row, Mapping):
             options = executor_plugin_options(row)
-        from ageval.plugins.options import stall_budget_raw
-
-        raw = stall_budget_raw(self.binder, row if isinstance(row, Mapping) else {}, options)
+        stall_fn = getattr(self.binder, "stall_budget_raw", None)
+        if callable(stall_fn):
+            raw = stall_fn(row if isinstance(row, Mapping) else {}, options)
+        else:
+            raw = options.get("upstream_stall_seconds")
         phase = "evaluate" if self._run_sealed else "run"
         return UpstreamStall(
             budget_seconds=budget_seconds(raw),
@@ -1510,8 +1512,6 @@ class ParentAgentService:
 
     def _chain(self, binding: SessionBinding, slot: str, value: Any) -> Any:
         """Run one locked chain slot on this synchronous invoke path."""
-        from ageval.attempt.emit import run_handlers
-
         handlers = binding.graph.chain(slot) if binding.graph is not None else []
         if not handlers:
             return value

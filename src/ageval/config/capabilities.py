@@ -1,8 +1,7 @@
-"""Declaration-only capability catalog.
+"""Declaration-only capability catalog protocol.
 
 Config asks "is this declaration recognizable?" — never "is the adapter ready?".
-Which box kinds and Agent backends exist is the plugin registry's answer, not a
-hardcoded list here.
+Concrete implementations live in ``ageval.plugins.capabilities``.
 """
 
 from __future__ import annotations
@@ -22,19 +21,6 @@ class CapabilityCatalog(Protocol):
         """Return True if the ACP entry id exists in the static entry registry."""
         ...
 
-
-class DeclarationCapabilityCatalog:
-    """v1 catalog: recognizes declared formats and ACP entry ids."""
-
-    FORMATS: frozenset[str] = frozenset({"ageval.task/1"})
-
-    def supports_format(self, format_id: str) -> bool:
-        return format_id in self.FORMATS
-
-    def supports_acp_entry(self, entry_id: str) -> bool:
-        from ageval.plugins.contrib.acp.registry import peek_acp_entries
-
-        table = peek_acp_entries()
-        if not table:
-            return False
-        return entry_id in table
+    def ensure_acp_registry(self) -> None:
+        """Validate the merged ACP entry table, raising ConfigError on corruption."""
+        ...

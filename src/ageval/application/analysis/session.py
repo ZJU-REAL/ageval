@@ -23,12 +23,12 @@ from ageval.config.env_refs import is_http_url
 from ageval.config.errors import ConfigError
 from ageval.config.profiles import model_id
 from ageval.environments.protocol import BoxSpec, EnvironmentFailure
+from ageval.plugins.agent_binding import AgentBinder
 from ageval.plugins.binding import bind_winner
 from ageval.plugins.bootstrap import ensure_bootstrapped
 from ageval.plugins.errors import ExtensionRegistryError
 from ageval.plugins.services import ServiceTable
 from ageval.plugins.slots import ENVIRONMENT
-from ageval.runtime.agent_binding import AgentBinder
 
 _HTTP_EXECUTORS = frozenset({"openai-http", "anthropic-http"})
 

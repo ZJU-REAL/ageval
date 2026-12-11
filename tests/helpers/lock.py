@@ -5,12 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ageval.config.capabilities import DeclarationCapabilityCatalog
+from ageval.application.load_and_lock import ConfigCore
 from ageval.config.dataset import load_dataset_manifest
-from ageval.config.load_and_lock import ConfigCore
 from ageval.config.model import LockedTaskConfig
 from ageval.config.package_fs import LocalPackageReader
 from ageval.config.profiles import JobDocument, parse_job_mapping, resolve_job_document
+from ageval.plugins.capabilities import DeclarationCapabilityCatalog
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURES = REPO / "tests" / "fixtures" / "datasets"

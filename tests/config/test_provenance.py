@@ -8,13 +8,13 @@ from pathlib import Path
 import pytest
 from tests.helpers.lock import CONFIG_MIN, lock_with_profiles
 
-from ageval.config.capabilities import DeclarationCapabilityCatalog
+from ageval.application.load_and_lock import ConfigCore
 from ageval.config.dataset import load_dataset_manifest
 from ageval.config.errors import ConfigError
-from ageval.config.load_and_lock import ConfigCore
 from ageval.config.model import thaw
 from ageval.config.package_fs import LocalPackageReader
 from ageval.config.provenance import merge_provenance, validate_provenance
+from ageval.plugins.capabilities import DeclarationCapabilityCatalog
 
 MINIMAL = CONFIG_MIN / "tasks" / "minimal"
 HTTP_PROFILES = {"solver": {"executor": "openai-http", "model": {"id": "gpt-4.1-mini"}}}

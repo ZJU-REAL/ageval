@@ -165,7 +165,7 @@ def _source_from_marker(root: Path) -> dict[str, str] | None:
 
 def _source_root_ok(root: Path, layout: str) -> bool:
     if layout == "harbor":
-        from ageval.config.harbor_layout import is_harbor_tree
+        from ageval.harbor.layout import is_harbor_tree
 
         return is_harbor_tree(root)
     return (root / "ageval.yaml").is_file()

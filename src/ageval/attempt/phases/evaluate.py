@@ -30,9 +30,15 @@ from ageval.environments.protocol import (
 from ageval.evidence.store import EVALUATE_BOX_REL, TASK_ARTIFACTS_REL, evaluate_box_rel
 from ageval.plugins.binding import bind_winner
 from ageval.plugins.slots import AFTER_EVALUATE, BEFORE_EVALUATE, ENVIRONMENT, EVALUATION_RUNTIME
+from ageval.runtime.task_launch import (
+    UNKNOWN_EVALUATE_ENVIRONMENT,
+    named_evaluate_environments,
+)
+from ageval.runtime.task_launch import (
+    workspace_tree_snapshots as _workspace_tree_snapshots,
+)
 
 PHASE = "evaluate"
-UNKNOWN_EVALUATE_ENVIRONMENT = "unknown_evaluate_environment"
 
 
 async def run(ctx: AttemptCtx) -> None:
@@ -62,19 +68,6 @@ async def run(ctx: AttemptCtx) -> None:
     after = await emit(ctx, AFTER_EVALUATE, result)
     if isinstance(after, dict) and str(after.get("status") or "") != status_before:
         raise RuntimeError("after_evaluate must not change the evaluation status")
-
-
-def named_evaluate_environments(ctx: AttemptCtx) -> dict[str, dict[str, str]]:
-    lock = getattr(ctx, "lock", None)
-    refs = thaw(getattr(lock, "resolved_references", None) or {})
-    raw = refs.get("evaluation_environments") or {}
-    if not isinstance(raw, dict):
-        return {}
-    out: dict[str, dict[str, str]] = {}
-    for name, recipe in raw.items():
-        if isinstance(name, str) and isinstance(recipe, dict):
-            out[name] = {str(key): str(value) for key, value in recipe.items()}
-    return out
 
 
 async def ensure_named_host(ctx: AttemptCtx, name: str) -> EnvironmentProvider:
@@ -404,29 +397,3 @@ async def _upload_package_paths(ctx: AttemptCtx, host: EnvironmentProvider) -> N
             )
         await host.upload(source, dest)
         ctx.record_fact("package_uploaded", {"source": source_rel, "dest": dest})
-
-
-def _workspace_tree_snapshots(ctx: AttemptCtx, staged: Path) -> list[Path]:
-    lock = getattr(ctx, "lock", None)
-    if lock is None:
-        return []
-    refs = thaw(getattr(lock, "resolved_references", None) or {})
-    artifacts = {
-        str(row.get("id")): row
-        for row in (refs.get("artifacts") or [])
-        if isinstance(row, dict) and row.get("id")
-    }
-    out: list[Path] = []
-    for inp in refs.get("evaluation_inputs") or []:
-        if not isinstance(inp, dict):
-            continue
-        if str(inp.get("target") or "") != "workspace":
-            continue
-        aid = str(inp.get("artifact") or "")
-        row = artifacts.get(aid) or {}
-        if str(row.get("kind") or "") != "tree":
-            continue
-        snapshot = staged / aid
-        if snapshot.is_dir():
-            out.append(snapshot)
-    return out

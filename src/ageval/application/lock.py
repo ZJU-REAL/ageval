@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ageval.application.load_and_lock import ConfigCore
 from ageval.config.capabilities import CapabilityCatalog
 from ageval.config.dataset import (
     DatasetManifest,
@@ -16,7 +17,6 @@ from ageval.config.dataset import (
     resolve_task,
 )
 from ageval.config.errors import ERROR_INVALID_OVERRIDE, ConfigError
-from ageval.config.load_and_lock import ConfigCore
 from ageval.config.model import LockedTaskConfig, locked_to_summary
 from ageval.config.profiles import JobDocument, resolve_job_document
 
@@ -65,7 +65,7 @@ class LockCommand:
     ) -> LockResult:
         """Lock one member and return the config plus its dataset context."""
         from ageval.application.host_env import load_host_env_files
-        from ageval.config.harbor_layout import (
+        from ageval.harbor.layout import (
             LAYOUT_HARBOR,
             compute_harbor_eval_digest,
             open_harbor_root,
@@ -166,7 +166,7 @@ class LockCommand:
         ).summary()
 
     def tasks(self, dataset_root: Path | str, *, layout: str = "ageval") -> list[str]:
-        from ageval.config.harbor_layout import LAYOUT_HARBOR, open_harbor_root, require_layout
+        from ageval.harbor.layout import LAYOUT_HARBOR, open_harbor_root, require_layout
 
         layout = require_layout(layout)
         root = Path(dataset_root).expanduser().resolve(strict=False)

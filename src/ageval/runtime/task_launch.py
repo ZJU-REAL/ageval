@@ -20,12 +20,12 @@ import shutil
 import struct
 import sys
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, cast
 
-from ageval.attempt.ctx import AttemptCtx
 from ageval.config.model import thaw
-from ageval.environments.protocol import EVALUATION_PATH, WORKSPACE_PATH
+from ageval.environments.protocol import EVALUATION_PATH, WORKSPACE_PATH, EnvironmentFailure
 from ageval.evidence.store import TASK_ARTIFACTS_REL
 from ageval.runtime.offline import DEFAULT_OFFLINE_ENV, is_offline_agent
 
@@ -33,13 +33,72 @@ WORKER_MODULE = "ageval.runtime.task_worker"
 EVAL_WORKER_MODULE = "ageval.runtime.eval_worker"
 # Evaluate-phase clock. Distinct from the run worker's task_run_timeout envelope.
 EVALUATE_TIMEOUT = "evaluate_timeout"
+UNKNOWN_EVALUATE_ENVIRONMENT = "unknown_evaluate_environment"
 # stderr is diagnostics; keep the tail that fits in one evidence fact.
 _STDERR_TAIL_BYTES = 4000
 # Re-read the phase clock often enough that a stall freeze extends this wait.
 _PHASE_CLOCK_POLL_SECONDS = 0.25
 
 
-async def launch_task_worker(ctx: AttemptCtx) -> dict[str, Any]:
+class TaskLaunchContext(Protocol):
+    """Minimal Attempt context surface needed to launch task/eval workers."""
+
+    run_id: str
+    trial_id: str
+    attempt_id: str
+    lock: Any
+    host: Any
+    evidence: Any
+    task_root: Path
+    dataset_root: Path
+    seed_dir: Path | None
+    agent_service: Any
+
+    def remaining_seconds(self) -> float | None: ...
+
+    def record_fact(self, name: str, detail: Any = None) -> None: ...
+
+
+def named_evaluate_environments(ctx: Any) -> dict[str, dict[str, str]]:
+    lock = getattr(ctx, "lock", None)
+    refs = thaw(getattr(lock, "resolved_references", None) or {})
+    raw = refs.get("evaluation_environments") or {}
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, dict[str, str]] = {}
+    for name, recipe in raw.items():
+        if isinstance(name, str) and isinstance(recipe, dict):
+            out[name] = {str(key): str(value) for key, value in recipe.items()}
+    return out
+
+
+def workspace_tree_snapshots(ctx: Any, staged: Path) -> list[Path]:
+    lock = getattr(ctx, "lock", None)
+    if lock is None:
+        return []
+    refs = thaw(getattr(lock, "resolved_references", None) or {})
+    artifacts = {
+        str(row.get("id")): row
+        for row in (refs.get("artifacts") or [])
+        if isinstance(row, dict) and row.get("id")
+    }
+    out: list[Path] = []
+    for inp in refs.get("evaluation_inputs") or []:
+        if not isinstance(inp, dict):
+            continue
+        if str(inp.get("target") or "") != "workspace":
+            continue
+        aid = str(inp.get("artifact") or "")
+        row = artifacts.get(aid) or {}
+        if str(row.get("kind") or "") != "tree":
+            continue
+        snapshot = staged / aid
+        if snapshot.is_dir():
+            out.append(snapshot)
+    return out
+
+
+async def launch_task_worker(ctx: TaskLaunchContext) -> dict[str, Any]:
     """Run the task entrypoint and return its result envelope."""
     workspace = _worker_workspace(ctx)
     artifacts = ctx.evidence.path("task-artifacts")
@@ -95,7 +154,7 @@ async def launch_eval_worker(ctx: Any) -> dict[str, Any]:
     return await _serve_eval_worker(process, ctx, timeout=ctx.remaining_seconds())
 
 
-def _launch_message(ctx: AttemptCtx) -> dict[str, Any]:
+def _launch_message(ctx: TaskLaunchContext) -> dict[str, Any]:
     references = thaw(ctx.lock.resolved_references)
     return {
         "task_root": str(ctx.task_root),
@@ -108,7 +167,7 @@ def _launch_message(ctx: AttemptCtx) -> dict[str, Any]:
     }
 
 
-def _worker_workspace(ctx: AttemptCtx) -> Path:
+def _worker_workspace(ctx: TaskLaunchContext) -> Path:
     """The directory ``run.py`` sees as the workspace.
 
     Seed is uploaded into the box. When this machine can see that directory
@@ -140,13 +199,9 @@ def _copy_seed(source: Path, dest: Path) -> None:
 
 def _eval_workspace(ctx: Any) -> Path:
     """Scoring-host workspace when the parent can see the bind-mount."""
-    from ageval.attempt.phases.evaluate import named_evaluate_environments
-
     if named_evaluate_environments(ctx):
         staged = ctx.evidence.path(TASK_ARTIFACTS_REL)
-        from ageval.attempt.phases.evaluate import _workspace_tree_snapshots
-
-        snapshots = _workspace_tree_snapshots(ctx, staged)
+        snapshots = workspace_tree_snapshots(ctx, staged)
         if snapshots:
             return snapshots[0]
         staged.mkdir(parents=True, exist_ok=True)
@@ -165,8 +220,6 @@ def _eval_gold_dir(ctx: Any) -> Path:
     src = getattr(ctx, "evaluation_src", None)
     if src is not None and Path(src).is_dir():
         return Path(src)
-    from ageval.attempt.phases.evaluate import named_evaluate_environments
-
     if named_evaluate_environments(ctx):
         empty = ctx.evidence.path("evaluation")
         empty.mkdir(parents=True, exist_ok=True)
@@ -208,7 +261,7 @@ def _eval_worker_env(
     return env
 
 
-def _worker_env(ctx: AttemptCtx, *, workspace: Path, artifacts: Path) -> dict[str, str]:
+def _worker_env(ctx: TaskLaunchContext, *, workspace: Path, artifacts: Path) -> dict[str, str]:
     """Least privilege: where to write, whom to call, and nothing else."""
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -284,13 +337,35 @@ def _resolve_scoring_env(raw: object) -> dict[str, str]:
     return out
 
 
-async def _handle_eval_exec(ctx: Any, frame: dict[str, Any]) -> dict[str, Any]:
-    from ageval.attempt.phases.evaluate import (
-        UNKNOWN_EVALUATE_ENVIRONMENT,
-        ensure_named_host,
-        named_evaluate_environments,
-    )
+async def _resolve_named_host(
+    ctx: Any,
+    name: str,
+    recipes: dict[str, dict[str, str]],
+    *,
+    remaining: float | None,
+) -> Any:
+    if name not in recipes:
+        raise RuntimeError(UNKNOWN_EVALUATE_ENVIRONMENT)
+    ensure_host = getattr(ctx, "ensure_named_host", None)
+    if callable(ensure_host):
+        resolver = cast(Callable[[str], Awaitable[Any]], ensure_host)
+        if remaining is not None:
+            return await asyncio.wait_for(resolver(name), timeout=max(0.1, remaining))
+        return await resolver(name)
+    ready = getattr(ctx, "ready_evaluate_names", None) or set()
+    started = getattr(ctx, "started_evaluate_names", None) or set()
+    hosts = getattr(ctx, "evaluate_hosts", None) or {}
+    if name in ready and name in hosts:
+        return hosts[name]
+    if name in started:
+        raise EnvironmentFailure(
+            "evaluate_host_not_ready",
+            f"scoring environment {name!r} failed to become ready; refusing to reuse it",
+        )
+    raise RuntimeError(UNKNOWN_EVALUATE_ENVIRONMENT)
 
+
+async def _handle_eval_exec(ctx: Any, frame: dict[str, Any]) -> dict[str, Any]:
     req_id = frame.get("id")
     name = str(frame.get("environment") or "")
     argv = frame.get("argv")
@@ -304,12 +379,7 @@ async def _handle_eval_exec(ctx: Any, frame: dict[str, Any]) -> dict[str, Any]:
     try:
         recipes = named_evaluate_environments(ctx)
         if recipes:
-            if remaining is not None:
-                host = await asyncio.wait_for(
-                    ensure_named_host(ctx, name), timeout=max(0.1, remaining)
-                )
-            else:
-                host = await ensure_named_host(ctx, name)
+            host = await _resolve_named_host(ctx, name, recipes, remaining=remaining)
         else:
             # No named map: exec the singular scoring host (run box, or isolated one).
             host = getattr(ctx, "scoring_host", None)
@@ -533,7 +603,7 @@ def _parse(stdout: bytes) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {"ok": False, "error": "task_worker_bad_result"}
 
 
-def _record_artifacts(ctx: AttemptCtx, envelope: dict[str, Any]) -> None:
+def _record_artifacts(ctx: TaskLaunchContext, envelope: dict[str, Any]) -> None:
     """Keep artifact names in evidence; the bytes stay where they were written."""
     published = envelope.get("published")
     if not isinstance(published, dict):

@@ -15,7 +15,9 @@ def test_cli_does_not_import_docker_sdk() -> None:
 
 
 def test_provider_docker_no_benchmark_branches() -> None:
-    pkg = ROOT / "src" / "ageval" / "adapters" / "provider_docker"
-    text = "\n".join(p.read_text(encoding="utf-8") for p in sorted(pkg.rglob("*.py")))
+    pkg = ROOT / "src" / "ageval" / "plugins" / "contrib" / "docker"
+    py_files = sorted(pkg.rglob("*.py"))
+    assert len(py_files) >= 1, f"expected at least 1 python file under {pkg}"
+    text = "\n".join(p.read_text(encoding="utf-8") for p in py_files)
     for banned in ("terminal-bench", "TerminalBench", "multiagentbench", "tau2"):
         assert banned not in text

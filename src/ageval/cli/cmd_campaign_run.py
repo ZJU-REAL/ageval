@@ -409,10 +409,9 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(code=2) from exc
         if probe:
             from ageval.config.errors import ConfigError
-            from ageval.config.harbor_layout import task_for_probe
 
             try:
-                probe_task = task_for_probe(package, layout, task_values)
+                probe_task = _suite.task_for_probe(package, layout, task_values)
             except ConfigError as exc:
                 typer.echo(str(exc), err=True)
                 raise typer.Exit(code=2) from exc
@@ -438,7 +437,7 @@ def register(app: typer.Typer) -> None:
                 pointer, value = parse_set_override(raw)
                 overrides[pointer] = value
 
-            from ageval.config.harbor_layout import LAYOUT_HARBOR, require_layout
+            from ageval.harbor.layout import LAYOUT_HARBOR, require_layout
 
             chosen_layout = require_layout(layout)
             if oracle and chosen_layout != LAYOUT_HARBOR:

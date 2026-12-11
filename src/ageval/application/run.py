@@ -49,13 +49,13 @@ from ageval.evidence.store import (
 )
 from ageval.evidence.trajectory import TRAJECTORY_FILENAME
 from ageval.model.errors import is_recoverable_agent_invoke_result
+from ageval.plugins.agent_binding import AgentBinder
 from ageval.plugins.binding import bind_winner
 from ageval.plugins.bootstrap import ensure_bootstrapped
 from ageval.plugins.image_layers import layers_for_graph
 from ageval.plugins.protocol import ExtensionGraph
 from ageval.plugins.services import ServiceTable
 from ageval.plugins.slots import ENVIRONMENT
-from ageval.runtime.agent_binding import AgentBinder
 from ageval.runtime.agent_service_protocol import AgentServiceServer
 from ageval.runtime.cancellation import CancellationSignal
 from ageval.runtime.identity import IdentityFactory
@@ -950,7 +950,7 @@ def _apply_harbor_box_options(
         options["workdir"] = workdir.strip()
     env = options.get("main_environment")
     if isinstance(env, dict) and env:
-        from ageval.config.harbor_layout import expand_harbor_env
+        from ageval.harbor.layout import expand_harbor_env
 
         options["main_environment"] = expand_harbor_env({str(k): str(v) for k, v in env.items()})
 

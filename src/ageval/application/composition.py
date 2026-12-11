@@ -10,10 +10,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from ageval.application.load_and_lock import ConfigCore
 from ageval.application.lock import LockCommand
-from ageval.config.capabilities import DeclarationCapabilityCatalog
-from ageval.config.load_and_lock import ConfigCore
 from ageval.config.package_fs import LocalPackageReader
+from ageval.plugins.capabilities import DeclarationCapabilityCatalog
 
 
 def build_config_core() -> ConfigCore:

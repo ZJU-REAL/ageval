@@ -38,13 +38,13 @@ from ageval.evaluation.bind import bind_result
 from ageval.evaluation.error_record import error_record
 from ageval.evidence.locators import resolve_attempt_run_dir
 from ageval.evidence.store import AGENT_BOX_REL, TASK_ARTIFACTS_REL, VERIFIER_COLLECT_REL
+from ageval.plugins.agent_binding import AgentBinder
 from ageval.plugins.binding import bind_winner
 from ageval.plugins.bootstrap import ensure_bootstrapped
 from ageval.plugins.image_layers import layers_for_graph
 from ageval.plugins.services import ServiceTable
 from ageval.plugins.slots import ENVIRONMENT
 from ageval.registry.resolve import resolve_dataset_root
-from ageval.runtime.agent_binding import AgentBinder
 from ageval.runtime.cancellation import CancellationSignal
 from ageval.runtime.identity import IdentityFactory
 

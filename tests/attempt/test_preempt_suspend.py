@@ -9,6 +9,7 @@ import pytest
 from ageval.attempt import run_attempt
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.phases import cleanup, environment, run
+from ageval.attempt.recover import mark_attempt_preempted
 from ageval.evidence.activity import ActivityLog
 from ageval.evidence.store import ACTIVITY_LOG_REL, AttemptEvidenceStore
 from ageval.plugins.defaults import register_defaults
@@ -17,7 +18,7 @@ from ageval.plugins.registry import ExtensionRegistry
 from ageval.plugins.resolve import resolve
 from ageval.plugins.services import ServiceTable
 from ageval.runtime.cancellation import CancellationSignal
-from ageval.runtime.preempt import AttemptSuspended, mark_attempt_preempted
+from ageval.runtime.preempt import AttemptSuspended
 
 
 def _ctx(tmp_path: Any) -> AttemptCtx:

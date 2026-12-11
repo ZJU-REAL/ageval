@@ -21,14 +21,7 @@ import hashlib
 from pathlib import Path
 
 from ageval.config.dataset import member_paths_for_digest
-
-
-def file_sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
+from ageval.config.digest import file_sha256
 
 
 def compute_package_digest(dataset_root: Path) -> str:

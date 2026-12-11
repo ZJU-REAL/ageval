@@ -62,7 +62,7 @@ def commands_for(root: Path, *, task_id: str | None = None) -> dict[str, str]:
 
 def _harbor_kind(root: Path) -> str | None:
     """``task`` or ``task-set`` when view can open this directory as Harbor."""
-    from ageval.config.harbor_layout import open_harbor_root
+    from ageval.harbor.layout import open_harbor_root
 
     try:
         return open_harbor_root(root).kind
@@ -848,7 +848,7 @@ def list_jobs(dataset_root: Path | str) -> dict[str, Any]:
     dataset_id = man.dataset_id if man is not None else None
     version = man.version if man is not None else None
     if dataset_id is None:
-        from ageval.config.harbor_layout import open_harbor_root
+        from ageval.harbor.layout import open_harbor_root
 
         with contextlib.suppress(ConfigError):
             opened = open_harbor_root(root)

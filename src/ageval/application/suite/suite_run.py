@@ -97,6 +97,19 @@ def validate_task_budget(max_tasks: int | None, *, replace_slot: bool = False) -
         )
 
 
+def task_for_probe(package: str, layout: str, task_ids: list[str]) -> str:
+    """The one task ``--probe`` locks. Harbor single-task directories omit ``--task``."""
+    from ageval.harbor.layout import LAYOUT_HARBOR, require_layout, resolve_harbor_probe_task
+
+    chosen = require_layout(layout)
+    if chosen != LAYOUT_HARBOR:
+        if len(task_ids) != 1:
+            raise ConfigError("invalid_override", "probe requires --task", location="--task")
+        return task_ids[0]
+    root = resolve_dataset_root(package, layout=chosen)
+    return resolve_harbor_probe_task(root, task_ids)
+
+
 def plan_suite_run(
     dataset_ref: str | Path,
     *,
@@ -118,7 +131,7 @@ def plan_suite_run(
     suite_run_id:
         When resuming, reuse an existing suite run id.
     """
-    from ageval.config.harbor_layout import (
+    from ageval.harbor.layout import (
         LAYOUT_HARBOR,
         filter_harbor_tasks,
         open_harbor_root,

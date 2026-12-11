@@ -210,6 +210,6 @@ def _git_cache_root_ok(entry: Path) -> bool:
     """A git cache hit is an ageval package or a Harbor task / task-set."""
     if (entry / "ageval.yaml").is_file():
         return True
-    from ageval.config.harbor_layout import is_harbor_tree
+    from ageval.harbor.layout import is_harbor_tree
 
     return is_harbor_tree(entry)

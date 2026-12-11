@@ -11,7 +11,6 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 PREEMPT_SCHEMA = "ageval.suite.preempt/1"
 PREEMPT_FILENAME = "preempt.requested"
@@ -121,60 +120,3 @@ def _task_ids(raw: object) -> list[str]:
         if text and text not in seen:
             seen.append(text)
     return seen
-
-
-def mark_attempt_preempted(ctx: Any) -> None:
-    """Close a cut-off turn, checkpoint, and remember that the box stays up.
-
-    A completed model turn stays in the log. An open streamed turn is aborted
-    so resume sends it again. No ``result.json`` is written here.
-    """
-    ctx.suspended = True
-    log = getattr(ctx, "activity", None)
-    if log is not None:
-        # Abort a cut-off model turn. Leave the invoke in-flight so resume
-        # sends that turn again instead of replaying an empty success.
-        _reconcile_open_steps(ctx, log)
-        if not log.has_completed_phase("preempted"):
-            elapsed = ctx.active_elapsed_ms() if hasattr(ctx, "active_elapsed_ms") else 0.0
-            limit = ctx.limit_name() if hasattr(ctx, "limit_name") else None
-            log.append(
-                request_id="phase_preempted",
-                kind="phase",
-                status="completed",
-                payload={
-                    "phase": "preempted",
-                    "elapsed_ms": elapsed,
-                    "limit_reached": limit,
-                    "checkpoint_seq": None,
-                },
-                prepare=_checkpoint_prepare(ctx),
-            )
-    record = getattr(ctx, "record_fact", None)
-    if callable(record):
-        record("attempt_preempted", {"kept_environment": True})
-
-
-def _checkpoint_prepare(ctx: Any):
-    from ageval.attempt.recover import capture_box
-
-    def prepare(seq: int) -> dict[str, int | None]:
-        return {"checkpoint_seq": capture_box(ctx, seq)}
-
-    return prepare
-
-
-def _reconcile_open_steps(ctx: Any, log: Any) -> None:
-    from ageval.evidence.activity import ActivityScope, reconcile_inflight_tail
-
-    seen: set[tuple[str, str]] = set()
-    for record in list(log.records):
-        if record.kind not in {"model_turn", "tool_call"} or record.status != "in_flight":
-            continue
-        session_id = str(record.payload.get("session_id") or "")
-        invoke_id = str(record.payload.get("invoke_request_id") or "")
-        if not session_id or (session_id, invoke_id) in seen:
-            continue
-        seen.add((session_id, invoke_id))
-        scope = ActivityScope(log, session_id=session_id, invoke_request_id=invoke_id)
-        reconcile_inflight_tail(scope, prepare=_checkpoint_prepare(ctx))

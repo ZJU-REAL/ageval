@@ -105,7 +105,7 @@ def register(app: typer.Typer) -> None:
         """List member task ids under a Dataset (fail closed on empty or id mismatch)."""
         from ageval.config.dataset import list_tasks, load_dataset_manifest
         from ageval.config.errors import ConfigError
-        from ageval.config.harbor_layout import LAYOUT_HARBOR, open_harbor_root, require_layout
+        from ageval.harbor.layout import LAYOUT_HARBOR, open_harbor_root, require_layout
 
         try:
             chosen = require_layout(layout)
@@ -235,7 +235,7 @@ def register(app: typer.Typer) -> None:
         ] = "ageval",
     ) -> None:
         """Resolve a Dataset member and print a deterministic JSON summary."""
-        from ageval.config.harbor_layout import LAYOUT_AGEVAL, require_layout
+        from ageval.harbor.layout import LAYOUT_AGEVAL, require_layout
 
         try:
             chosen = require_layout(layout)

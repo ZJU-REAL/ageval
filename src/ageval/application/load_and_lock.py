@@ -1,12 +1,9 @@
 """Config Core façade: load, merge, validate, canonicalize, digest, freeze.
 
-This module is the only normative reader of a member ``task.yaml``. It never
-imports or executes package-local Python and never starts an Attempt.
-
-What the task ships decides what runs: ``run.py``, ``evaluator.py``,
-``environment/Dockerfile`` and ``environment/setup.sh`` are picked up by
-presence, so a minimal ``task.yaml`` is two lines plus the fields that really
-vary.
+This module is the only normative reader of a member ``task.yaml`` (or Harbor
+``task.toml``). It composes config validation, Harbor intake, agent overlay
+resolution, and plugin extension binding without ever executing package-local
+Python or starting an Attempt.
 """
 
 from __future__ import annotations
@@ -16,10 +13,15 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from ageval.agents.refs import package_root_from_agent_ref
 from ageval.config.capabilities import CapabilityCatalog
+from ageval.config.checks import reject_env_interpolation
 from ageval.config.constants import DEFAULTS
+from ageval.config.dataset import load_dataset_manifest
 from ageval.config.digest import digest_payload
+from ageval.config.env_refs import expand_profile_env_refs
 from ageval.config.errors import (
+    ERROR_INVALID_OVERRIDE,
     ERROR_INVALID_PACKAGE,
     ERROR_INVALID_SCHEMA,
     ConfigError,
@@ -30,10 +32,12 @@ from ageval.config.model import (
     ResolutionRecord,
     freeze,
 )
+from ageval.config.overlay_files import assert_overlays_at_lock, overlay_root_for_binding
 from ageval.config.overrides import apply_json_pointer, is_allowlisted_override_pointer
 from ageval.config.ports import PackageReader
 from ageval.config.profiles import (
     JobDocument,
+    _assert_nested_model,
     apply_profile_override,
     assert_slots_have_no_inline_binding,
     is_profile_override_pointer,
@@ -41,40 +45,28 @@ from ageval.config.profiles import (
     project_job_overlay,
 )
 from ageval.config.provenance import merge_provenance, validate_provenance
+from ageval.config.shared import infer_dataset_root_from_task, validate_shared_layout
 from ageval.config.validate import (
     collect_resolved_references,
     validate_document,
     validate_top_level_layout,
 )
 from ageval.config.yaml_io import parse_yaml
+from ageval.harbor.layout import LAYOUT_HARBOR, require_layout
+from ageval.harbor.spec import load_harbor_spec
+from ageval.model.errors import ModelConfigError
+from ageval.model.pin import rewrite_profile_effort_max
+from ageval.plugins import lock_bind
+from ageval.plugins.bootstrap import ensure_bootstrapped
+from ageval.plugins.capabilities import referenced_acp_user_entries
+from ageval.plugins.contrib.acp.lock_overlay import validate_opencode_permission_schema
+from ageval.plugins.errors import ExtensionRegistryError, PluginContractError
+from ageval.plugins.model_contract import assert_executor_model
+from ageval.plugins.options import assert_profile_options
+from ageval.plugins.plugin_requires import PluginRequiresError
+from ageval.plugins.protocol import intent_from_profile
+from ageval.plugins.resolve import resolve as resolve_extensions
 from ageval.plugins.slots import ENVIRONMENT
-
-
-def referenced_acp_user_entries(profiles: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
-    """Lock snapshots for home-file entries a profile names. Packaged ids are omitted."""
-    from ageval.config.profiles import acp_entry_from_profile, plugin_row_options
-    from ageval.plugins.contrib.acp.registry import AcpRegistryError, get_entry
-
-    ids: set[str] = set()
-    for row in profiles:
-        if not isinstance(row, Mapping):
-            continue
-        named = acp_entry_from_profile(row)
-        if named:
-            ids.add(named)
-        oneshot = plugin_row_options(row, "acp-oneshot").get("entry")
-        if isinstance(oneshot, str) and oneshot.strip():
-            ids.add(oneshot.strip())
-    snaps: dict[str, Any] = {}
-    for entry_id in sorted(ids):
-        try:
-            desc = get_entry(entry_id)
-        except AcpRegistryError as exc:
-            raise ConfigError(exc.error_code, exc.message, location=exc.location) from exc
-        if desc is None or desc.source != "user":
-            continue
-        snaps[entry_id] = desc.as_lock_snapshot()
-    return snaps or None
 
 
 class ConfigCore:
@@ -98,31 +90,13 @@ class ConfigCore:
         force_build: bool = False,
         layout: str = "ageval",
     ) -> LockedTaskConfig:
-        """Read, merge, validate, canonicalize, digest, and freeze one task.
-
-        Parameters
-        ----------
-        task_root:
-            Member task directory (contains ``task.yaml``).
-        task_id:
-            Must equal ``task.yaml`` ``task_id``.
-        job:
-            Dataset-root job document: the ``environment`` winner plus the agent
-            profiles that bind the role slots this task declares.
-        selected_profile:
-            ``--profile`` key: bind every declared role to that profile.
-        overrides:
-            JSON Pointer → value. ``/agent_profiles/<role>/…`` pointers apply to
-            the job document before the slot merge; the rest are parameter leaves.
-        """
-        from ageval.config.harbor_layout import LAYOUT_HARBOR, load_harbor_spec, require_layout
-
+        """Read, merge, validate, canonicalize, digest, and freeze one task."""
         layout = require_layout(layout)
         root = self._resolve_root(task_root)
-        harbor_refs: dict[str, Any] | None = None
+        harbor_refs: dict[str, object] | None = None
         if layout == LAYOUT_HARBOR:
             spec = load_harbor_spec(root, task_id)
-            raw = spec.document
+            raw: dict[str, object] = spec.document
             harbor_refs = spec.refs
             resolution = [
                 ResolutionEntry(source="task.toml", pointer="/", note="harbor task document"),
@@ -175,10 +149,13 @@ class ConfigCore:
             capabilities=capabilities,
             require_task_scripts=layout != LAYOUT_HARBOR,
         )
-        resolved_refs = collect_resolved_references(self._reader, merged, root)
+        resolved_refs: dict[str, object] = dict(
+            collect_resolved_references(self._reader, merged, root)
+        )
         if harbor_refs is not None:
             resolved_refs.update(harbor_refs)
-            if (merged.get("parameters") or {}).get("docker_image"):
+            params_obj = merged.get("parameters")
+            if isinstance(params_obj, dict) and params_obj.get("docker_image"):
                 resolved_refs.pop("environment_dockerfile", None)
             if resolved_refs.get("evaluation_environments"):
                 if job_doc.environment != "docker":
@@ -198,25 +175,36 @@ class ConfigCore:
         )
 
         provenance = self._effective_provenance(merged, dataset_provenance, resolution)
-        profiles_rows = list(merged["agent_profiles"])
+        raw_profiles = merged["agent_profiles"]
+        profiles_rows: list[Any] = list(raw_profiles) if isinstance(raw_profiles, list) else []
         _rewrite_effort_max(profiles_rows)
-        role_ids = [str(row.get("id")) for row in profiles_rows if row.get("id") is not None]
+        role_ids = [
+            str(row.get("id"))
+            for row in profiles_rows
+            if isinstance(row, dict) and row.get("id") is not None
+        ]
         job_overlay = project_job_overlay(
-            {rid: row for rid, row in ((str(r.get("id")), r) for r in profiles_rows)},
+            {
+                rid: row
+                for rid, row in (
+                    (str(r.get("id")), r) for r in profiles_rows if isinstance(r, dict)
+                )
+            },
             environment=job_doc.environment,
             environment_options=job_doc.environment_options,
             evaluate_host=job_doc.evaluate_host,
             role_ids=role_ids,
         )
-        from ageval.plugins.contrib.acp.lock_overlay import validate_opencode_permission_schema
-
         # Before the environment starts. A v2-only OpenCode pin must not lock
         # a disposable run that would then write a rejected permission object.
         validate_opencode_permission_schema(job_overlay)
+        req_obj = merged.get("requires")
         extension_bindings = self._resolve_extension_bindings(
             profiles_rows,
             environment=job_doc.environment,
-            requires=_required_capabilities(merged.get("requires") or {}, resolved_refs),
+            requires=_required_capabilities(
+                req_obj if isinstance(req_obj, Mapping) else {}, resolved_refs
+            ),
             environment_options=job_doc.environment_options,
         )
         if extension_bindings:
@@ -229,29 +217,50 @@ class ConfigCore:
             )
 
         user_entries = referenced_acp_user_entries(profiles_rows)
-        fields: dict[str, Any] = {
-            "format": str(merged["format"]),
-            "dataset_id": dataset_id,
-            "dataset_version": dataset_version,
-            "task_id": str(merged["task_id"]),
-            "environment": job_doc.environment,
-            "profile": selected_profile,
-            "agent_profiles": tuple(freeze(row) for row in profiles_rows),
-            "parameters": freeze(merged.get("parameters") or {}),
-            "requires": freeze(merged.get("requires") or {}),
-            "limits": freeze(merged["limits"]),
-            "artifacts": freeze(merged["artifacts"]),
-            "evaluation": freeze(merged["evaluation"]),
-            "resolution": ResolutionRecord(entries=tuple(resolution)),
-            "resolved_references": freeze(resolved_refs),
-            "provenance": freeze(provenance) if provenance is not None else None,
-            "job_overlay": freeze(job_overlay),
-            "extension_bindings": freeze(extension_bindings) if extension_bindings else None,
-            "force_build": force_build,
-            **({"acp_user_entries": freeze(user_entries)} if user_entries is not None else {}),
-        }
-        provisional = LockedTaskConfig(digest="", **fields)
-        return LockedTaskConfig(digest=digest_payload(provisional.canonical_payload()), **fields)
+        provisional = LockedTaskConfig(
+            digest="",
+            format=str(merged["format"]),
+            dataset_id=dataset_id,
+            dataset_version=dataset_version,
+            task_id=str(merged["task_id"]),
+            environment=job_doc.environment,
+            profile=selected_profile,
+            agent_profiles=tuple(freeze(row) for row in profiles_rows),
+            parameters=freeze(merged.get("parameters") or {}),
+            requires=freeze(merged.get("requires") or {}),
+            limits=freeze(merged["limits"]),
+            artifacts=freeze(merged["artifacts"]),
+            evaluation=freeze(merged["evaluation"]),
+            resolution=ResolutionRecord(entries=tuple(resolution)),
+            resolved_references=freeze(resolved_refs),
+            provenance=freeze(provenance) if provenance is not None else None,
+            job_overlay=freeze(job_overlay),
+            extension_bindings=freeze(extension_bindings) if extension_bindings else None,
+            force_build=force_build,
+            acp_user_entries=freeze(user_entries) if user_entries is not None else None,
+        )
+        return LockedTaskConfig(
+            digest=digest_payload(provisional.canonical_payload()),
+            format=provisional.format,
+            dataset_id=provisional.dataset_id,
+            dataset_version=provisional.dataset_version,
+            task_id=provisional.task_id,
+            environment=provisional.environment,
+            profile=provisional.profile,
+            agent_profiles=provisional.agent_profiles,
+            parameters=provisional.parameters,
+            requires=provisional.requires,
+            limits=provisional.limits,
+            artifacts=provisional.artifacts,
+            evaluation=provisional.evaluation,
+            resolution=provisional.resolution,
+            resolved_references=provisional.resolved_references,
+            provenance=provisional.provenance,
+            job_overlay=provisional.job_overlay,
+            extension_bindings=provisional.extension_bindings,
+            force_build=provisional.force_build,
+            acp_user_entries=provisional.acp_user_entries,
+        )
 
     # --- steps ---------------------------------------------------------------
 
@@ -266,18 +275,13 @@ class ConfigCore:
             ) from exc
 
     def _validate_dataset_shared(self, root: Path) -> None:
-        from ageval.config.dataset import load_dataset_manifest
-        from ageval.config.shared import infer_dataset_root_from_task, validate_shared_layout
-
         dataset_root = infer_dataset_root_from_task(root)
         if dataset_root is None:
             return
         manifest = load_dataset_manifest(dataset_root)
         validate_shared_layout(dataset_root, tasks_root=manifest.tasks_root)
 
-    def _read_task_document(self, root: Path) -> dict[str, Any]:
-        from ageval.config.checks import reject_env_interpolation
-
+    def _read_task_document(self, root: Path) -> dict[str, object]:
         if not self._reader.exists(root, "task.yaml"):
             raise ConfigError(
                 ERROR_INVALID_PACKAGE,
@@ -293,13 +297,13 @@ class ConfigCore:
                 location="task.yaml",
             ) from exc
         reject_env_interpolation(text, what="task.yaml", location="task.yaml")
-        return parse_yaml(text)
+        return dict(parse_yaml(text))
 
     @staticmethod
     def _apply_defaults(
-        raw: dict[str, Any],
+        raw: dict[str, object],
         resolution: list[ResolutionEntry],
-    ) -> dict[str, Any]:
+    ) -> dict[str, object]:
         merged = copy.deepcopy(raw)
         for key, default_value in DEFAULTS.items():
             if merged.get(key) is None:
@@ -308,9 +312,11 @@ class ConfigCore:
                     ResolutionEntry(source="default", pointer=f"/{key}", note="explicit default")
                 )
             elif isinstance(default_value, dict) and isinstance(merged.get(key), dict):
+                section = merged[key]
+                assert isinstance(section, dict)
                 for d_key, d_val in default_value.items():
-                    if d_key not in merged[key]:
-                        merged[key][d_key] = copy.deepcopy(d_val)
+                    if d_key not in section:
+                        section[d_key] = copy.deepcopy(d_val)
                         resolution.append(
                             ResolutionEntry(
                                 source="default",
@@ -331,8 +337,6 @@ class ConfigCore:
         for pointer, value in (overrides or {}).items():
             pointer_s = str(pointer)
             if not is_allowlisted_override_pointer(pointer_s):
-                from ageval.config.errors import ERROR_INVALID_OVERRIDE
-
                 raise ConfigError(
                     ERROR_INVALID_OVERRIDE,
                     f"pointer not allowlisted for override: {pointer_s}",
@@ -353,46 +357,39 @@ class ConfigCore:
 
     @staticmethod
     def _assert_overlays(job: JobDocument, *, task_root: Path) -> None:
-        """A declared overlay must exist and must not carry a secret.
-
-        Checked at lock time, because a run that discovers a missing overlay
-        halfway through has already started a box for nothing.
-        """
-        from ageval.config.overlay_files import assert_overlays_at_lock, overlay_root_for_binding
-        from ageval.config.shared import infer_dataset_root_from_task
-
+        """A declared overlay must exist and must not carry a secret."""
         dataset_root = infer_dataset_root_from_task(task_root)
         for role_id, row in job.profiles.items():
             assert_overlays_at_lock(
-                overlay_root_for_binding(row, dataset_root),
+                overlay_root_for_binding(
+                    row, dataset_root, resolve_agent_root=package_root_from_agent_ref
+                ),
                 row,
                 location=f"/agent_profiles/{role_id}/overlays",
             )
 
     @staticmethod
     def _expand_profile_env_refs(job: JobDocument) -> None:
-        from ageval.config.env_refs import expand_profile_env_refs
-
         for role_id, row in job.profiles.items():
             expand_profile_env_refs(row, location=f"/agent_profiles/{role_id}")
 
     @staticmethod
     def _effective_provenance(
-        merged: dict[str, Any],
+        merged: dict[str, object],
         dataset_provenance: Mapping[str, object] | None,
         resolution: list[ResolutionEntry],
-    ) -> dict[str, Any] | None:
+    ) -> dict[str, object] | None:
         task_prov_raw = merged.get("provenance")
-        task_prov: dict[str, Any] | None = None
+        task_prov: dict[str, object] | None = None
         if task_prov_raw is not None:
-            task_prov = validate_provenance(task_prov_raw, location="/provenance")
+            task_prov = dict(validate_provenance(task_prov_raw, location="/provenance"))
             resolution.append(
                 ResolutionEntry(source="task.yaml", pointer="/provenance", note="task provenance")
             )
-        dataset_prov: dict[str, Any] | None = None
+        dataset_prov: dict[str, object] | None = None
         if dataset_provenance is not None:
-            dataset_prov = validate_provenance(
-                dict(dataset_provenance), location="dataset:/provenance"
+            dataset_prov = dict(
+                validate_provenance(dict(dataset_provenance), location="dataset:/provenance")
             )
             if task_prov is None:
                 resolution.append(
@@ -402,7 +399,8 @@ class ConfigCore:
                         note="dataset default provenance",
                     )
                 )
-        return merge_provenance(dataset=dataset_prov, task=task_prov)
+        combined = merge_provenance(dataset=dataset_prov, task=task_prov)
+        return dict(combined) if combined is not None else None
 
     @staticmethod
     def _resolve_extension_bindings(
@@ -411,28 +409,14 @@ class ConfigCore:
         environment: str,
         requires: Mapping[str, Any],
         environment_options: Mapping[str, Any] | None = None,
-    ) -> dict[str, dict[str, Any]] | None:
-        """Resolve the slot / service / inject graph per profile. Fails closed.
-
-        A task with no role slot still gets one resolve: it needs a box, and the
-        capabilities it requires must be checked before anything starts.
-        """
-        from ageval.plugins.bootstrap import ensure_bootstrapped
-        from ageval.plugins.errors import ExtensionRegistryError, PluginContractError
-        from ageval.plugins.lock_bind import extension_graph_to_lock
-        from ageval.plugins.model_contract import assert_executor_model
-        from ageval.plugins.options import assert_profile_options
-        from ageval.plugins.plugin_requires import PluginRequiresError
-        from ageval.plugins.protocol import intent_from_profile
-        from ageval.plugins.resolve import resolve as resolve_extensions
-
+    ) -> dict[str, dict[str, object]] | None:
+        """Resolve the slot / service / inject graph per profile. Fails closed."""
         try:
             registry = ensure_bootstrapped()
         except PluginRequiresError as exc:
             raise ConfigError(exc.kind, str(exc), location="/agent_profiles") from exc
-        from ageval.config.profiles import _assert_nested_model
 
-        out: dict[str, dict[str, Any]] = {}
+        out: dict[str, dict[str, object]] = {}
         rows = list(profiles_rows) or [{}]
         for profile in rows:
             pid = str(profile.get("id") or "").strip()
@@ -448,7 +432,6 @@ class ConfigCore:
             try:
                 graph = resolve_extensions(intent, registry, materialize=True)
             except PluginContractError:
-                # Subclass of ExtensionRegistryError. Leave it unwrapped.
                 raise
             except ExtensionRegistryError as exc:
                 where = f"/agent_profiles/{pid}/extension_bindings" if pid else "/requires"
@@ -459,19 +442,14 @@ class ConfigCore:
                     else f"the box this job selected cannot run this task: {exc}",
                     location=where,
                 ) from exc
-            # Model contract before the lock fragment exists. A reject here
-            # does not write a lock and does not enter upstream stall.
             assert_executor_model(profile, graph, registry)
             assert_profile_options(profile, graph, registry, location=where)
-            out[pid] = extension_graph_to_lock(graph)
+            out[pid] = dict(lock_bind.extension_graph_to_lock(graph))
         return out or None
 
 
 def _rewrite_effort_max(profiles_rows: list[Any]) -> None:
     """Store the pin's highest effort tier when a profile wrote ``max``."""
-    from ageval.model.errors import ModelConfigError
-    from ageval.model.pin import rewrite_profile_effort_max
-
     for row in profiles_rows:
         if not isinstance(row, dict):
             continue
@@ -487,7 +465,7 @@ _ISOLATED_EVALUATE_KINDS = frozenset({"docker"})
 _EGRESS_KINDS = frozenset({"docker"})
 
 
-def _apply_evaluate_job(job: JobDocument, resolved_refs: dict[str, Any]) -> None:
+def _apply_evaluate_job(job: JobDocument, resolved_refs: dict[str, object]) -> None:
     """Fail closed on isolated / egress; ignore evaluate recipes when omitted."""
     isolated = bool(job.evaluate_host.get("isolated"))
     named = resolved_refs.get("evaluation_environments")
@@ -566,12 +544,7 @@ def _required_capabilities(
     requires: Mapping[str, Any],
     resolved_refs: Mapping[str, Any],
 ) -> dict[str, tuple[str, ...]]:
-    """Capabilities the box must deliver, from the task and from what it ships.
-
-    A task that ships ``environment/compose.yaml`` needs ``compose`` whether or
-    not it said so, and a kind that cannot compose must fail the lock rather
-    than start a box it cannot finish.
-    """
+    """Capabilities the box must deliver, from the task and from what it ships."""
     wanted: dict[str, list[str]] = {}
     for service, names in requires.items():
         if isinstance(names, (list, tuple)):

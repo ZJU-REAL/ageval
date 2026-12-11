@@ -13,8 +13,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from ageval.plugins.protocol import HandlerRef, NextFn
+from ageval.plugins.protocol import HandlerRef
 from ageval.plugins.slots import is_fail_open, is_slot
+from ageval.runtime.chains import run_chain, run_handlers
 
 
 async def emit(ctx: Any, slot: str, value: Any = None) -> Any:
@@ -53,42 +54,4 @@ async def _run_fail_open(
         return value
 
 
-async def run_chain(graph: Any, slot: str, value: Any, *, ctx: Any = None) -> Any:
-    """Run one chain slot from an already-resolved graph.
-
-    Used by hosts that hold the graph directly (Agent Service session path)
-    rather than an ``AttemptCtx``.
-    """
-    handlers = graph.chain(slot) if graph is not None else []
-    return await run_handlers(handlers, value, ctx=ctx)
-
-
-async def run_handlers(
-    handlers: Sequence[HandlerRef],
-    value: Any,
-    *,
-    ctx: Any = None,
-) -> Any:
-    """Execute an ordered handler list as onion middleware."""
-    if not handlers:
-        return value
-
-    async def _tail(v: Any) -> Any:
-        return v
-
-    next_fn: NextFn = _tail
-    for href in reversed(list(handlers)):
-        next_fn = _wrap(href, next_fn, ctx=ctx)
-    return await next_fn(value)
-
-
-def _wrap(href: HandlerRef, nxt: NextFn, *, ctx: Any) -> NextFn:
-    handler = href.handler
-
-    async def _call(value: Any) -> Any:
-        result = handler(ctx, value, nxt)
-        if hasattr(result, "__await__"):
-            return await result
-        return result
-
-    return _call
+__all__ = ["emit", "run_chain", "run_handlers"]

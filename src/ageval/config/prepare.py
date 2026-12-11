@@ -21,6 +21,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from ageval.config.dataset import DatasetAsset, load_dataset_manifest
+from ageval.config.digest import file_sha256
 from ageval.config.errors import ConfigError
 
 ERROR_ASSET_DOWNLOAD_FAILED = "asset_download_failed"
@@ -54,14 +55,6 @@ class PrepareReport:
 class _Acc:
     downloaded: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
-
-
-def file_sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def is_trusted_dataset(dataset_id: str, root: Path) -> bool:

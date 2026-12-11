@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -242,19 +242,27 @@ def scan_overlay_files(files: Iterable[Path], *, location: str) -> None:
 def overlay_root_for_binding(
     binding: Mapping[str, Any],
     dataset_root: Path | None,
+    *,
+    resolve_agent_root: Callable[[str], Path] | None = None,
 ) -> Path | None:
     """Agent package when ``agent_ref`` is set, else the Dataset root."""
     ref = binding.get("agent_ref")
     if isinstance(ref, str) and ref.strip():
-        from ageval.agents.refs import package_root_from_agent_ref
-
-        return package_root_from_agent_ref(ref.strip())
+        if resolve_agent_root is None:
+            raise ConfigError(
+                ERROR_INVALID_SCHEMA,
+                "agent_ref overlay requires an agent package root resolver",
+                location="/agent_ref",
+            )
+        return resolve_agent_root(ref.strip())
     return dataset_root
 
 
 def assert_job_overlay_files(
     dataset_root: Path,
     overlay: Mapping[str, Any] | None,
+    *,
+    resolve_agent_root: Callable[[str], Path] | None = None,
 ) -> None:
     """Scan ``job_overlay.bindings.*.overlays`` before upload-suite."""
     if not isinstance(overlay, Mapping):
@@ -267,7 +275,7 @@ def assert_job_overlay_files(
             continue
         rid = str(role_id).strip() or str(role_id)
         assert_overlays_at_lock(
-            overlay_root_for_binding(raw, dataset_root),
+            overlay_root_for_binding(raw, dataset_root, resolve_agent_root=resolve_agent_root),
             raw,
             location=f"/job_overlay/bindings/{rid}/overlays",
         )

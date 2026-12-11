@@ -11,12 +11,13 @@ from collections.abc import Sequence
 from typing import Any
 
 from ageval.config.profiles import model_id
+from ageval.plugins.agent_binding import AgentBinder
 from ageval.plugins.agent_result import AgentResult
 from ageval.plugins.protocol import ExtensionGraph, WinnerRef
 from ageval.plugins.registry import ExtensionRegistry
 from ageval.plugins.services import ServiceTable
 from ageval.plugins.slots import EXECUTOR
-from ageval.runtime.agent_binding import AgentBinder, BoundAgent
+from ageval.runtime.agent_binding import BoundAgent
 
 
 class ScriptedExecutor:

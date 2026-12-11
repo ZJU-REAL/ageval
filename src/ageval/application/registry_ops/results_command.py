@@ -463,9 +463,10 @@ class ResultsCommands:
         config_proj = _config_fields_from_summary(summary)
         overlay = config_proj.get("job_overlay")
         if isinstance(overlay, dict):
+            from ageval.agents.refs import package_root_from_agent_ref
             from ageval.config.overlay_files import assert_job_overlay_files
 
-            assert_job_overlay_files(root, overlay)
+            assert_job_overlay_files(root, overlay, resolve_agent_root=package_root_from_agent_ref)
 
         archive_bytes, blob_digest, size = build_suite_archive(suite_dir, suite_run_id=suite_run_id)
         client = self._client_factory(

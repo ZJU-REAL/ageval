@@ -10,12 +10,11 @@ from pathlib import Path
 import pytest
 from tests.helpers.lock import CONFIG_MIN, job_document, lock_task
 
-from ageval.config.capabilities import DeclarationCapabilityCatalog
 from ageval.config.errors import ConfigError
-from ageval.config.load_and_lock import referenced_acp_user_entries
 from ageval.config.model import locked_to_summary, thaw
 from ageval.config.profiles import JobDocument
 from ageval.environments.protocol import EnvironmentFailure
+from ageval.plugins.capabilities import DeclarationCapabilityCatalog, referenced_acp_user_entries
 from ageval.plugins.contrib.acp.home import _copy_keyless_auth
 from ageval.plugins.contrib.acp.registry import (
     AcpRegistryError,

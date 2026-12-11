@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ageval.config.capabilities import DeclarationCapabilityCatalog
-from ageval.config.load_and_lock import ConfigCore
+from ageval.application.load_and_lock import ConfigCore
 from ageval.config.model import thaw
 from ageval.config.package_fs import LocalPackageReader
 from ageval.config.profiles import parse_job_mapping
+from ageval.plugins.capabilities import DeclarationCapabilityCatalog
 
 TASK_YAML = """format: ageval.task/1
 task_id: t
