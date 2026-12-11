@@ -1,14 +1,29 @@
-import { Building2, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Building2, Plus } from "lucide-react";
 
-import { EmptyState, LoadingState } from "@ageval/shared/components/empty-state";
-import { DisabledTip, HoverTip } from "@ageval/shared/components/hover-tip";
 import { OfficialMark } from "@/components/official-mark";
 import { PageHead } from "@/components/page-head";
 import { SignInButton } from "@/components/sign-in-button";
+import {
+  latestPackageByDataset,
+  listOrgs,
+  listPackages,
+  RegistryHttpError,
+  type OrgRow,
+  type PackageRelease,
+} from "@/lib/api";
+import { getToken } from "@/lib/auth";
+import {
+  EmptyState,
+  LoadingState,
+} from "@ageval/shared/components/empty-state";
+import { HoverTip } from "@ageval/shared/components/hover-tip";
+import {
+  sortRows,
+  useTableSort,
+} from "@ageval/shared/components/sortable-head";
 import { Button } from "@ageval/shared/components/ui/button";
-import { FloatingField } from "@ageval/shared/components/ui/floating-field";
 import { Input } from "@ageval/shared/components/ui/input";
 import {
   Table,
@@ -18,21 +33,13 @@ import {
   TableHeader,
   TableRow,
 } from "@ageval/shared/components/ui/table";
-import {
-  createOrg,
-  joinOrgWithInvite,
-  listOrgs,
-  latestPackageByDataset,
-  listPackages,
-  type OrgRow,
-  type PackageRelease,
-  RegistryHttpError,
-} from "@/lib/api";
-import { getToken } from "@/lib/auth";
-import { sortRows, useTableSort } from "@ageval/shared/components/sortable-head";
 import { TableColumnPicker } from "@ageval/shared/components/ui/table-column-picker";
 import { useTableColumns } from "@ageval/shared/hooks/use-table-columns";
-import { toastError } from "@/lib/toast-error";
+
+import {
+  CreateOrgDialog,
+  JoinOrgDialog,
+} from "./organization/org-list-dialogs";
 
 const ORG_OPTIONAL_COLUMNS = [
   { id: "org_id", label: "ID" },
@@ -47,6 +54,15 @@ const ORG_OPTIONAL_DEFAULT: typeof ORG_OPTIONAL_IDS = [
   "agents",
 ];
 
+function countByOrg(rows: PackageRelease[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const row of latestPackageByDataset(rows)) {
+    if (!row.org_id) continue;
+    counts.set(row.org_id, (counts.get(row.org_id) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export function OrganizationsPage() {
   const navigate = useNavigate();
   const token = getToken();
@@ -56,6 +72,7 @@ export function OrganizationsPage() {
   const [agents, setAgents] = useState<PackageRelease[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadTick, setReloadTick] = useState(0);
   const [query, setQuery] = useState("");
   const [columns, setColumns] = useTableColumns(
     "ageval.hub.columns.organizations",
@@ -65,45 +82,7 @@ export function OrganizationsPage() {
   const sort = useTableSort();
 
   const [joinOpen, setJoinOpen] = useState(false);
-  const [inviteKey, setInviteKey] = useState("");
-  const [joinBusy, setJoinBusy] = useState(false);
-
   const [createOpen, setCreateOpen] = useState(false);
-  const [orgName, setOrgName] = useState("");
-  const [orgDisplayName, setOrgDisplayName] = useState("");
-  const [orgDescription, setOrgDescription] = useState("");
-  const [createBusy, setCreateBusy] = useState(false);
-
-  const orgNameOk = /^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$/.test(
-    orgName.trim().toLowerCase(),
-  );
-
-  function reload() {
-    if (!token) return;
-    setLoading(true);
-    Promise.all([
-      listOrgs(token),
-      listPackages(token, { packageKind: "dataset" }),
-      listPackages(token, { packageKind: "plugin" }),
-      listPackages(token, { packageKind: "agent" }),
-    ])
-      .then(([orgRows, datasetRows, pluginRows, agentRows]) => {
-        setOrgs(orgRows);
-        setDatasets(datasetRows);
-        setPlugins(pluginRows);
-        setAgents(agentRows);
-        setError(null);
-      })
-      .catch((err: unknown) => {
-        if (err instanceof RegistryHttpError) {
-          setError(`${err.code}: ${err.message}`);
-        } else {
-          setError(err instanceof Error ? err.message : String(err));
-        }
-        setOrgs([]);
-      })
-      .finally(() => setLoading(false));
-  }
 
   useEffect(() => {
     if (!token) {
@@ -142,34 +121,11 @@ export function OrganizationsPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, reloadTick]);
 
-  const datasetCountByOrg = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const row of latestPackageByDataset(datasets)) {
-      if (!row.org_id) continue;
-      counts.set(row.org_id, (counts.get(row.org_id) ?? 0) + 1);
-    }
-    return counts;
-  }, [datasets]);
-
-  const pluginCountByOrg = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const row of latestPackageByDataset(plugins)) {
-      if (!row.org_id) continue;
-      counts.set(row.org_id, (counts.get(row.org_id) ?? 0) + 1);
-    }
-    return counts;
-  }, [plugins]);
-
-  const agentCountByOrg = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const row of latestPackageByDataset(agents)) {
-      if (!row.org_id) continue;
-      counts.set(row.org_id, (counts.get(row.org_id) ?? 0) + 1);
-    }
-    return counts;
-  }, [agents]);
+  const datasetCountByOrg = useMemo(() => countByOrg(datasets), [datasets]);
+  const pluginCountByOrg = useMemo(() => countByOrg(plugins), [plugins]);
+  const agentCountByOrg = useMemo(() => countByOrg(agents), [agents]);
 
   useEffect(() => {
     if (
@@ -223,58 +179,6 @@ export function OrganizationsPage() {
     agentCountByOrg,
   ]);
 
-  async function submitCreate() {
-    if (!token) return;
-    const name = orgName.trim().toLowerCase();
-    if (!/^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$/.test(name)) {
-      toastError("Slug must be lowercase [a-z0-9][a-z0-9_-]*");
-      return;
-    }
-    setCreateBusy(true);
-    try {
-      const created = await createOrg(
-        {
-          name,
-          display_name: orgDisplayName.trim() || name,
-          description: orgDescription.trim(),
-        },
-        token,
-      );
-      setCreateOpen(false);
-      setOrgName("");
-      setOrgDisplayName("");
-      setOrgDescription("");
-      navigate(`/organizations/${encodeURIComponent(created.org_id || name)}`);
-    } catch (err: unknown) {
-      toastError(err);
-    } finally {
-      setCreateBusy(false);
-    }
-  }
-
-  async function submitJoin() {
-    if (!token) return;
-    const key = inviteKey.trim();
-    if (!key) {
-      toastError("Invite key is required");
-      return;
-    }
-    setJoinBusy(true);
-    try {
-      const joined = await joinOrgWithInvite(key, token);
-      setJoinOpen(false);
-      setInviteKey("");
-      reload();
-      if (joined.org_id) {
-        navigate(`/organizations/${encodeURIComponent(joined.org_id)}`);
-      }
-    } catch (err: unknown) {
-      toastError(err);
-    } finally {
-      setJoinBusy(false);
-    }
-  }
-
   return (
     <>
       <PageHead
@@ -313,26 +217,22 @@ export function OrganizationsPage() {
               ariaLabel="Optional organization columns"
             />
             <HoverTip content="Join with invite key">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon"
-              className="shrink-0"
-              aria-label="Join organization with invite key"
-              onClick={() => {
-                setJoinOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="shrink-0"
+                aria-label="Join organization with invite key"
+                onClick={() => setJoinOpen(true)}
+              >
+                <Plus className="h-4 w-4" />
+              </Button>
             </HoverTip>
             <Button
               type="button"
               size="sm"
               className="shrink-0"
-              onClick={() => {
-                setCreateOpen(true);
-              }}
+              onClick={() => setCreateOpen(true)}
             >
               New org
             </Button>
@@ -363,7 +263,6 @@ export function OrganizationsPage() {
               />
             )
           ) : (
-            <>
             <div className="blob-panel overflow-hidden">
               <Table>
                 <TableHeader>
@@ -425,7 +324,7 @@ export function OrganizationsPage() {
                         </TableCell>
                       ) : null}
                       <TableCell className="text-body capitalize">
-                        {org.role || "—"}
+                        {org.role || "-"}
                       </TableCell>
                       {columns.includes("datasets") ? (
                         <TableCell className="tabular-nums text-body">
@@ -447,7 +346,6 @@ export function OrganizationsPage() {
                 </TableBody>
               </Table>
             </div>
-            </>
           )}
           <p className="text-xs text-mute mt-3 tabular-nums">
             {filtered.length} organization
@@ -456,172 +354,23 @@ export function OrganizationsPage() {
         </>
       )}
 
-      {createOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="create-org-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !createBusy) setCreateOpen(false);
-          }}
-        >
-          <div className="w-full max-w-md rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
-            <div>
-              <h2
-                id="create-org-title"
-                className="text-lg font-semibold tracking-tight text-ink"
-              >
-                Create organization
-              </h2>
-              <p className="text-sm text-mute mt-1">
-                You become the owner. Packages publish under this slug.
-              </p>
-            </div>
-            <div>
-              <label
-                htmlFor="org-name-input"
-                className="text-sm font-medium text-ink"
-              >
-                Slug
-              </label>
-              <Input
-                id="org-name-input"
-                value={orgName}
-                onChange={(e) => setOrgName(e.target.value)}
-                placeholder="my-lab"
-                className="mt-1.5 text-sm"
-                autoFocus
-                disabled={createBusy}
-                maxLength={64}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void submitCreate();
-                }}
-              />
-              <p className="mt-1 text-xs text-mute">
-                Lowercase letters, digits, hyphen, underscore.
-              </p>
-            </div>
-            <div>
-              <label
-                htmlFor="org-display-input"
-                className="text-sm font-medium text-ink"
-              >
-                Display name
-              </label>
-              <Input
-                id="org-display-input"
-                value={orgDisplayName}
-                onChange={(e) => setOrgDisplayName(e.target.value)}
-                placeholder="Optional — defaults to the slug"
-                className="mt-1.5 text-sm"
-                disabled={createBusy}
-                maxLength={80}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void submitCreate();
-                }}
-              />
-            </div>
-            <FloatingField
-              multiline
-              id="org-description-input"
-              label="Description"
-              value={orgDescription}
-              onChange={(e) => setOrgDescription(e.target.value)}
-              disabled={createBusy}
-              maxLength={500}
-            />
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={createBusy}
-                onClick={() => setCreateOpen(false)}
-              >
-                Cancel
-              </Button>
-              <DisabledTip
-                content={
-                  createBusy || orgNameOk || !orgName.trim()
-                    ? undefined
-                    : "Slug must be lowercase letters, digits, hyphen, underscore."
-                }
-              >
-                <Button
-                  type="button"
-                  disabled={createBusy || !orgNameOk}
-                  onClick={() => void submitCreate()}
-                >
-                  {createBusy ? "Creating…" : "Create"}
-                </Button>
-              </DisabledTip>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <CreateOrgDialog
+        open={createOpen}
+        token={token}
+        onClose={() => setCreateOpen(false)}
+      />
 
-      {joinOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="join-org-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !joinBusy) setJoinOpen(false);
-          }}
-        >
-          <div className="w-full max-w-md rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
-            <div>
-              <h2
-                id="join-org-title"
-                className="text-lg font-semibold tracking-tight text-ink"
-              >
-                Join organization
-              </h2>
-              <p className="text-sm text-mute mt-1">
-                Paste an invite key from an org owner. You will join as a member.
-              </p>
-            </div>
-            <div>
-              <label
-                htmlFor="invite-key-input"
-                className="text-sm font-medium text-ink"
-              >
-                Invite key
-              </label>
-              <Input
-                id="invite-key-input"
-                value={inviteKey}
-                onChange={(e) => setInviteKey(e.target.value)}
-                placeholder="ageval-inv_…"
-                className="mt-1.5 text-sm"
-                autoFocus
-                disabled={joinBusy}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") void submitJoin();
-                }}
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={joinBusy}
-                onClick={() => setJoinOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={joinBusy || !inviteKey.trim()}
-                onClick={() => void submitJoin()}
-              >
-                {joinBusy ? "Joining…" : "Join"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <JoinOrgDialog
+        open={joinOpen}
+        token={token}
+        onClose={() => setJoinOpen(false)}
+        onJoined={(orgId) => {
+          setReloadTick((n) => n + 1);
+          if (orgId) {
+            navigate(`/organizations/${encodeURIComponent(orgId)}`);
+          }
+        }}
+      />
     </>
   );
 }

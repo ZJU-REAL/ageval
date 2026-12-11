@@ -1,116 +1,57 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-
 import { Settings } from "lucide-react";
 
 import { BindingPreview } from "@/components/binding-preview";
-import { LoadingState } from "@ageval/shared/components/empty-state";
-import { BrandMark } from "@ageval/shared/components/brand-mark";
 import { BuiltinMark } from "@/components/builtin-mark";
-import { MarketplaceCounts } from "@/components/marketplace-counts";
-import { CatalogHead } from "@/components/page-head";
-import { PackageStarButton } from "@/components/star-toggle";
-import { CommandStrip } from "@ageval/shared/components/command-strip";
 import { DisplayNameEditor } from "@/components/display-name-editor";
 import { EntityMarkControl } from "@/components/entity-mark-control";
-import { entityHintFromPackage, markFromPackage } from "@ageval/shared/lib/brand-marks";
-import { INTERNAL_LINK_CLASS } from "@ageval/shared/lib/links";
-import { modelCatalogHref } from "@/lib/links";
-import { OfficialMark } from "@/components/official-mark";
 import { FileSplitPanel } from "@/components/file-split-panel";
-import { PackageOwnerOps } from "@/components/package-owner-ops";
-import { suiteDetailPath } from "@/components/suite-inspector";
-import { InlineMarkdown } from "@ageval/shared/components/markdown";
-import { Chip } from "@/components/ui/chip";
+import { MarketplaceCounts } from "@/components/marketplace-counts";
 import { ModelDirectory } from "@/components/model-directory";
-import { ModelLabel } from "@ageval/shared/components/model-label";
-import { Button } from "@ageval/shared/components/ui/button";
-import { Modal } from "@ageval/shared/components/ui/confirm-dialog";
-import { UnderlineTabs } from "@ageval/shared/components/underline-tabs";
-import { Input } from "@ageval/shared/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@ageval/shared/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@ageval/shared/components/ui/table";
-import {
-  decodeDatasetId,
-  decodeFileContent,
-  encodeDatasetId,
-  getBuiltinPackageFile,
-  getOrg,
-  getPackageByDigest,
-  getPackageFile,
-  isBuiltinPackage,
-  isDraftRelease,
-  listBuiltinPackageFiles,
-  listPackageFiles,
-  listPackageVersions,
-  listPackageVersionsWithPerformances,
-  setPerformanceCollect,
-  splitPackageId,
-  updatePackageDisplayName,
-  type AgentPerformance,
-  type AgentPreview,
-  type PackageRelease,
-  type PerformanceCollect,
-  type PerformanceCollectMode,
-  RegistryHttpError,
-} from "@/lib/api";
-import {
-  comparePerformances,
-  groupAgentPerformances,
-  performanceColumnValue,
-} from "@/lib/agent-performances";
-import { sortRows, useTableSort } from "@ageval/shared/components/sortable-head";
-import { toast } from "@ageval/shared/components/ui/toast";
-import { toastError } from "@/lib/toast-error";
+import { OfficialMark } from "@/components/official-mark";
+import { PackageOwnerOps } from "@/components/package-owner-ops";
+import { CatalogHead } from "@/components/page-head";
+import { PackageStarButton } from "@/components/star-toggle";
+import { Chip } from "@/components/ui/chip";
 import {
   bindingModel,
   formatAgentRunCommand,
   registeredModels,
 } from "@/lib/agent-models";
-import { performanceCanonical } from "@/lib/model-appearances";
-import { joinOverlay, loadModelPin } from "@ageval/shared/lib/model-pin";
+import {
+  decodeDatasetId,
+  encodeDatasetId,
+  isDraftRelease,
+  listPackageVersions,
+  splitPackageId,
+  updatePackageDisplayName,
+} from "@/lib/api";
 import { getToken } from "@/lib/auth";
-import { buildNestedTree, type TreeNode } from "@ageval/shared/lib/file-tree";
-import { ScoreBar, ScoreRing } from "@ageval/shared/components/score-ring";
-import { formatScore } from "@ageval/shared/lib/utils";
+import { performanceCanonical } from "@/lib/model-appearances";
+import { BrandMark } from "@ageval/shared/components/brand-mark";
+import { CommandStrip } from "@ageval/shared/components/command-strip";
+import { LoadingState } from "@ageval/shared/components/empty-state";
+import { InlineMarkdown } from "@ageval/shared/components/markdown";
+import { Button } from "@ageval/shared/components/ui/button";
+import { Input } from "@ageval/shared/components/ui/input";
+import { UnderlineTabs } from "@ageval/shared/components/underline-tabs";
+import {
+  entityHintFromPackage,
+  markFromPackage,
+} from "@ageval/shared/lib/brand-marks";
+import { INTERNAL_LINK_CLASS } from "@ageval/shared/lib/links";
+import { joinOverlay, loadModelPin } from "@ageval/shared/lib/model-pin";
+
+import { AgentPerformanceTab } from "./agent/agent-performance-tab";
+import { PerformanceCollectModal } from "./agent/performance-collect-modal";
+import { useAgentDetail } from "./agent/use-agent-detail";
 
 type AgentTab = "overview" | "performance" | "files";
 
 function parseAgentTab(raw: string | null): AgentTab {
   if (raw === "performance" || raw === "files") return raw;
   return "overview";
-}
-
-function collectDraftFromMode(mode: PerformanceCollectMode): {
-  auto: boolean;
-  range: "official" | "official_and_personal";
-} {
-  if (mode === "off") return { auto: false, range: "official" };
-  if (mode === "official_and_personal") {
-    return { auto: true, range: "official_and_personal" };
-  }
-  return { auto: true, range: "official" };
-}
-
-function modeFromCollectDraft(draft: {
-  auto: boolean;
-  range: "official" | "official_and_personal";
-}): PerformanceCollectMode {
-  if (!draft.auto) return "off";
-  return draft.range;
 }
 
 export function AgentDetailPage() {
@@ -122,179 +63,29 @@ export function AgentDetailPage() {
   const token = getToken();
   const navigate = useNavigate();
   const [reloadAt, setReloadAt] = useState(0);
-
-  const [release, setRelease] = useState<PackageRelease | null>(null);
-  const [preview, setPreview] = useState<AgentPreview | null>(null);
-  const [tree, setTree] = useState<TreeNode[]>([]);
-  const [filePaths, setFilePaths] = useState<string[]>([]);
-  const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [fileContent, setFileContent] = useState<string | null>(null);
-  const [fileNote, setFileNote] = useState<string | null>(null);
-  const [treeLoading, setTreeLoading] = useState(true);
-  const [fileLoading, setFileLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [canEditName, setCanEditName] = useState(false);
-  const [performances, setPerformances] = useState<AgentPerformance[]>([]);
-  const [collect, setCollect] = useState<PerformanceCollect | null>(null);
   const [collectOpen, setCollectOpen] = useState(false);
-  const [collectDraft, setCollectDraft] = useState({
-    auto: true,
-    range: "official" as "official" | "official_and_personal",
-  });
-  const [collectBusy, setCollectBusy] = useState(false);
   const [modelQuery, setModelQuery] = useState("");
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      setLoading(true);
-      setTreeLoading(true);
-      setError(null);
-      try {
-        const listed = await listPackageVersionsWithPerformances(agentId, token, {
-          packageKind: "agent",
-        });
-        const versions = listed.items;
-        if (!versions.length) {
-          throw new RegistryHttpError(404, "not_found", "agent not found");
-        }
-        setPerformances(listed.performances);
-        setCollect(listed.performanceCollect);
-        const latest = [...versions].sort(
-          (a, b) => (b.created_at ?? 0) - (a.created_at ?? 0),
-        )[0];
-        if (cancelled) return;
-
-        if (isBuiltinPackage(latest)) {
-          setRelease(latest);
-          setPreview(latest.agent_preview || null);
-          setCanEditName(false);
-          const files = await listBuiltinPackageFiles(agentId, token, {
-            packageKind: "agent",
-          });
-          if (cancelled) return;
-          const nested = buildNestedTree(files.items);
-          setTree(nested);
-          setFilePaths(files.items.filter((e) => e.type !== "dir").map((e) => e.path));
-          const prefer =
-            files.items.find((e) => e.path === "agent.yaml") ||
-            files.items.find((e) => e.path === "README.md") ||
-            files.items.find((e) => e.type !== "dir");
-          if (prefer) setSelectedPath(prefer.path);
-          return;
-        }
-
-        let meta: PackageRelease = latest;
-        try {
-          meta = await getPackageByDigest(agentId, latest.package_digest, token);
-        } catch {
-          /* list meta is enough for non-preview fields */
-        }
-        if (cancelled) return;
-
-        if (meta.package_kind && meta.package_kind !== "agent") {
-          throw new RegistryHttpError(
-            404,
-            "not_found",
-            "not an agent package (use Datasets / Plugins for other kinds)",
-          );
-        }
-
-        setRelease(meta);
-        setPreview(meta.agent_preview || null);
-        if (token && meta.org_id) {
-          try {
-            const org = await getOrg(meta.org_id, token);
-            if (!cancelled) {
-              setCanEditName((org.role || "").toLowerCase() === "owner");
-            }
-          } catch {
-            if (!cancelled) setCanEditName(false);
-          }
-        } else if (!cancelled) {
-          setCanEditName(false);
-        }
-
-        const files = await listPackageFiles(agentId, latest.package_digest, token);
-        if (cancelled) return;
-        const nested = buildNestedTree(files.items);
-        setTree(nested);
-        setFilePaths(files.items.filter((e) => e.type !== "dir").map((e) => e.path));
-        const prefer =
-          files.items.find((e) => e.path === "agent.yaml") ||
-          files.items.find((e) => e.path === "README.md") ||
-          files.items.find((e) => e.type !== "dir");
-        if (prefer) setSelectedPath(prefer.path);
-      } catch (err) {
-        if (cancelled) return;
-        if (err instanceof RegistryHttpError) {
-          setError(`${err.code}: ${err.message}`);
-        } else {
-          setError(err instanceof Error ? err.message : String(err));
-        }
-        setRelease(null);
-        setPreview(null);
-        setTree([]);
-        setFilePaths([]);
-        setPerformances([]);
-        setCollect(null);
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-          setTreeLoading(false);
-        }
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [agentId, token, reloadAt]);
-
-  const packageDigest = release?.package_digest;
-  const builtin = isBuiltinPackage(release);
-
-  useEffect(() => {
-    if (!selectedPath || (!builtin && !packageDigest)) {
-      setFileContent(null);
-      setFileNote(null);
-      return;
-    }
-    let cancelled = false;
-    setFileLoading(true);
-    setFileNote(null);
-    const pending = builtin
-      ? getBuiltinPackageFile(agentId, selectedPath, token, {
-          packageKind: "agent",
-        })
-      : getPackageFile(agentId, packageDigest || "", selectedPath, token);
-    pending
-      .then((f) => {
-        if (cancelled) return;
-        try {
-          setFileContent(decodeFileContent(f));
-        } catch {
-          setFileContent(null);
-          setFileNote("Could not decode file content.");
-        }
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setFileContent(null);
-        if (err instanceof RegistryHttpError) {
-          setFileNote(`${err.code}: ${err.message}`);
-        } else {
-          setFileNote(err instanceof Error ? err.message : String(err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setFileLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [agentId, packageDigest, selectedPath, token, builtin]);
+  const {
+    release,
+    setRelease,
+    preview,
+    tree,
+    filePaths,
+    selectedPath,
+    setSelectedPath,
+    fileContent,
+    fileNote,
+    treeLoading,
+    fileLoading,
+    error,
+    loading,
+    canEditName,
+    performances,
+    collect,
+    setCollect,
+    builtin,
+  } = useAgentDetail(agentId, token, reloadAt);
 
   const installCmd = useMemo(() => {
     if (!release) return `ageval agent install ${agentId}@<version>`;
@@ -313,8 +104,8 @@ export function AgentDetailPage() {
   );
 
   const formatBadge =
-    preview?.format || (release?.package_kind === "agent" ? "ageval.agent/1" : null);
-
+    preview?.format ||
+    (release?.package_kind === "agent" ? "ageval.agent/1" : null);
   const packageParts = useMemo(() => splitPackageId(agentId), [agentId]);
 
   const binding = (preview?.binding || {}) as Record<string, unknown>;
@@ -352,8 +143,12 @@ export function AgentDetailPage() {
   const directoryRows = useMemo(() => {
     const pin = loadModelPin();
     return shownModels.map((model) => {
-      const related = performances.filter((row) => (row.model || "").trim() === model);
-      const stored = related.map((row) => performanceCanonical(row)).find(Boolean);
+      const related = performances.filter(
+        (row) => (row.model || "").trim() === model,
+      );
+      const stored = related
+        .map((row) => performanceCanonical(row))
+        .find(Boolean);
       return {
         overlay: model,
         canonical: stored || joinOverlay(model, pin).canonical,
@@ -365,12 +160,6 @@ export function AgentDetailPage() {
       };
     });
   }, [shownModels, performances, selectedModel, defaultModel, agentHref]);
-  const visiblePerformances = useMemo(() => {
-    if (!selectedModel) return performances;
-    return performances.filter(
-      (row) => (row.model || "").trim() === selectedModel,
-    );
-  }, [performances, selectedModel]);
 
   function setTab(next: AgentTab) {
     const n = new URLSearchParams(searchParams);
@@ -387,70 +176,6 @@ export function AgentDetailPage() {
       declared;
     setSelectedPath(resolved);
     setTab("files");
-  }
-
-  const performanceGroups = useMemo(
-    () =>
-      groupAgentPerformances(visiblePerformances, {
-        builtin,
-        selectedModel,
-      }),
-    [visiblePerformances, builtin, selectedModel],
-  );
-  const performanceSort = useTableSort("pass_rate", "desc");
-  const sortedPerformanceGroups = useMemo(
-    () =>
-      performanceGroups.map((group) => ({
-        ...group,
-        rows: sortRows(
-          group.rows,
-          performanceSort.sortKey,
-          performanceSort.sortDir,
-          performanceColumnValue,
-          comparePerformances,
-        ),
-      })),
-    [
-      performanceGroups,
-      performanceSort.sortKey,
-      performanceSort.sortDir,
-    ],
-  );
-
-  function openCollect() {
-    const mode = collect?.mode || "official";
-    setCollectDraft(collectDraftFromMode(mode));
-    setCollectOpen(true);
-  }
-
-  function openPerformance(row: AgentPerformance) {
-    if (!row.dataset_id || !row.suite_run_id) return;
-    navigate(
-      suiteDetailPath(row.dataset_id, row.suite_run_id, {
-        agent: agentId,
-        role: row.role,
-      }),
-    );
-  }
-
-  async function saveCollect() {
-    if (!token) return;
-    setCollectBusy(true);
-    try {
-      const next = await setPerformanceCollect(
-        agentId,
-        modeFromCollectDraft(collectDraft),
-        token,
-      );
-      setCollect(next);
-      setCollectOpen(false);
-      setReloadAt((n) => n + 1);
-      toast("Performance collection saved");
-    } catch (err) {
-      toastError(err);
-    } finally {
-      setCollectBusy(false);
-    }
   }
 
   return (
@@ -509,9 +234,15 @@ export function AgentDetailPage() {
                 ) : null
               }
               onSave={async (next) => {
-                const updated = await updatePackageDisplayName(agentId, next, token);
+                const updated = await updatePackageDisplayName(
+                  agentId,
+                  next,
+                  token,
+                );
                 setRelease((prev) =>
-                  prev ? { ...prev, display_name: updated.display_name || next } : prev,
+                  prev
+                    ? { ...prev, display_name: updated.display_name || next }
+                    : prev,
                 );
               }}
             />
@@ -562,7 +293,7 @@ export function AgentDetailPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={openCollect}
+                onClick={() => setCollectOpen(true)}
               >
                 <Settings className="h-4 w-4" aria-hidden />
                 Collect
@@ -648,7 +379,7 @@ export function AgentDetailPage() {
               </p>
             ) : shownModels.length === 0 ? (
               <p className="text-sm text-mute">
-                No models match “{modelQuery.trim()}”.
+                No models match &ldquo;{modelQuery.trim()}&rdquo;.
               </p>
             ) : (
               <ModelDirectory rows={directoryRows} />
@@ -662,8 +393,8 @@ export function AgentDetailPage() {
               {builtin ? (
                 <>
                   Ships with ageval; no install. Bind a run with{" "}
-                  <span>--agent</span>. Optional <span>--model</span>{" "}
-                  overrides this run&apos;s model.
+                  <span>--agent</span>. Optional <span>--model</span> overrides
+                  this run&apos;s model.
                 </>
               ) : (
                 <>
@@ -705,114 +436,20 @@ export function AgentDetailPage() {
           ) : null}
 
           {pageTab === "performance" ? (
-            <section className="space-y-3">
-              <p className="text-xs text-mute">
-                {builtin
-                  ? "Leaderboard suites collected onto this card (official plaza by default; a Maintainer can change the range). Observational metrics only — PASS stays on the independent evaluator."
-                  : "Official public complete release-bound suites with this Agent org’s consent (direct attach or an approved Performance request). Observational metrics only — PASS stays on the independent evaluator."}
-                {sortedPerformanceGroups.length > 0
-                  ? " · click headers to sort"
-                  : null}
-              </p>
-              {sortedPerformanceGroups.length === 0 ? (
-                <p className="text-sm text-mute">
-                  {selectedModel
-                    ? builtin
-                      ? "No collected Performance for this model yet."
-                      : "No consented Performance for this model yet."
-                    : builtin
-                      ? "No collected Performance yet. Upload a public complete suite on an official Dataset that ran this harness, or attach with Maintainer approval."
-                      : (
-                        <>
-                          No Hub Performance yet. Attach a published{" "}
-                          <span>org/name@version</span> as this
-                          Agent’s org owner, or approve a Performance request.
-                        </>
-                      )}
-                </p>
-              ) : (
-                sortedPerformanceGroups.map((group) => (
-                  <div key={group.key} className="space-y-2">
-                    {group.heading ? (
-                      <h3 className="text-xs text-mute">{group.heading}</h3>
-                    ) : null}
-                    <div className="blob-panel overflow-hidden">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>
-                              {performanceSort.head("dataset_id", "Dataset")}
-                            </TableHead>
-                            <TableHead>
-                              {performanceSort.head("role", "Role")}
-                            </TableHead>
-                            <TableHead>
-                              {performanceSort.head("model", "Model")}
-                            </TableHead>
-                            <TableHead>
-                              {performanceSort.head("pass_rate", "Pass rate")}
-                            </TableHead>
-                            <TableHead>
-                              {performanceSort.head("mean_score", "Mean score")}
-                            </TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {group.rows.map((row) => {
-                            const key = `${row.suite_run_id}:${row.role}`;
-                            return (
-                              <TableRow
-                                key={key}
-                                className="cursor-pointer"
-                                onClick={() => openPerformance(row)}
-                              >
-                                <TableCell>
-                                  <Link
-                                    to={`/datasets/${encodeDatasetId(row.dataset_id)}?tab=leaderboard`}
-                                    className={INTERNAL_LINK_CLASS}
-                                    onClick={(event) => event.stopPropagation()}
-                                  >
-                                    {row.dataset_id}
-                                  </Link>
-                                </TableCell>
-                                <TableCell>
-                                  {row.role}
-                                </TableCell>
-                                <TableCell className="max-w-[12rem] overflow-hidden">
-                                  <ModelLabel
-                                    value={row.model}
-                                    empty="—"
-                                    to={modelCatalogHref(row.model)}
-                                  />
-                                </TableCell>
-                                <TableCell className="tabular-nums">
-                                  <ScoreRing value={row.pass_rate}>
-                                    {formatScore(row.pass_rate)}
-                                  </ScoreRing>
-                                </TableCell>
-                                <TableCell className="tabular-nums">
-                                  <ScoreBar value={row.mean_score}>
-                                    {formatScore(row.mean_score)}
-                                  </ScoreBar>
-                                </TableCell>
-                              </TableRow>
-                            );
-                          })}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </div>
-                ))
-              )}
-            </section>
+            <AgentPerformanceTab
+              agentId={agentId}
+              builtin={builtin}
+              selectedModel={selectedModel}
+              performances={performances}
+            />
           ) : null}
 
           {pageTab === "files" ? (
             <section className="space-y-2">
               <p className="text-xs text-mute">
                 Read-only preview of this package, including any bundled{" "}
-                <span>overlays/</span> files. Locator names
-                only, never secret values.
+                <span>overlays/</span> files. Locator names only, never secret
+                values.
               </p>
               <div className="blob-panel overflow-hidden">
                 <FileSplitPanel
@@ -830,68 +467,17 @@ export function AgentDetailPage() {
         </div>
       )}
 
-      <Modal
+      <PerformanceCollectModal
         open={collectOpen}
-        title="Performance collection"
-        description="Choose whether this builtin agent auto-collects Dataset Leaderboard Performance. Off means only Maintainer attach or an approved request."
+        agentId={agentId}
+        token={token}
+        initialMode={collect?.mode || "official"}
         onClose={() => setCollectOpen(false)}
-      >
-        <div className="space-y-4">
-          <label className="flex items-center gap-2 text-sm text-ink">
-            <input
-              type="checkbox"
-              checked={collectDraft.auto}
-              onChange={(event) =>
-                setCollectDraft((prev) => ({ ...prev, auto: event.target.checked }))
-              }
-            />
-            Auto-collect from Dataset Leaderboards
-          </label>
-          <div className="space-y-1.5">
-            <p className="text-xs text-mute">Range</p>
-            <Select
-              value={collectDraft.range}
-              onValueChange={(value) =>
-                setCollectDraft((prev) => ({
-                  ...prev,
-                  range: value as "official" | "official_and_personal",
-                }))
-              }
-              disabled={!collectDraft.auto}
-            >
-              <SelectTrigger aria-label="Collection range" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="official" mono={false}>
-                  Official datasets
-                </SelectItem>
-                <SelectItem value="official_and_personal" mono={false}>
-                  Official and personal
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setCollectOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              disabled={collectBusy}
-              onClick={() => void saveCollect()}
-            >
-              Save
-            </Button>
-          </div>
-        </div>
-      </Modal>
+        onSaved={(next) => {
+          setCollect(next);
+          setReloadAt((n) => n + 1);
+        }}
+      />
     </>
   );
 }
