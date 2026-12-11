@@ -16,6 +16,11 @@ _REASONING_OPTION_IDS = frozenset(
     {"thought_level", "reasoning_effort", "reasoning", "thinking", "effort"}
 )
 
+# Non-off effort tiers in descending strength; used only when ``max`` is
+# requested against an entry whose selector tops out below ``max`` (e.g.
+# ``pi-acp`` exposes ``off``..``xhigh``).
+_REASONING_TIERS_DESCENDING = ("max", "xhigh", "high", "medium", "low", "minimal")
+
 
 def field(obj: Any, *names: str) -> Any:
     """Read a snake_case or camelCase attribute / mapping key."""
@@ -127,6 +132,21 @@ async def bind_model(
     return "entry-default", initial
 
 
+def _resolve_effort_value(desired: str, values: list[str]) -> str | None:
+    """Resolve ``desired`` against advertised effort values.
+
+    Concrete tiers require an exact match. ``max`` prefers an exact ``max``
+    option and otherwise selects the highest non-off tier the entry advertises.
+    """
+    if desired in values:
+        return desired
+    if desired == "max":
+        for tier in _REASONING_TIERS_DESCENDING:
+            if tier in values:
+                return tier
+    return None
+
+
 async def bind_reasoning_effort(
     conn: Any,
     *,
@@ -145,11 +165,16 @@ async def bind_reasoning_effort(
     values = select_option_values(opt)
     if current is not None and desired == str(current):
         return desired
-    if not config_id or desired not in values:
+    target = _resolve_effort_value(desired, values)
+    if not target:
+        raise RuntimeError("acp_reasoning_effort_unavailable")
+    if current is not None and target == str(current):
+        return target
+    if not config_id:
         raise RuntimeError("acp_reasoning_effort_unavailable")
     await conn.set_config_option(
         config_id=str(config_id),
         session_id=session_id,
-        value=desired,
+        value=target,
     )
-    return desired
+    return target

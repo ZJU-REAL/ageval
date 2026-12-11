@@ -4,7 +4,8 @@ ACP entries read config from the isolated Attempt HOME, not the operator
 host. After lock, provider / model / locator / optional base_url are known;
 ``after_environment_ready`` writes the engine's own file so docker, local,
 and other kinds bind the same id. Host ``~/.pi`` / ``~/.config`` is never
-copied. Locator *values* never enter the file.
+copied. Secret ``api_key`` locator *values* never enter the file; non-secret
+``base_url`` locators resolve at overlay write-time.
 
 OpenCode's ``permission`` object is the exception to "same file everywhere".
 A disposable evaluation container has no operator to answer an internal
@@ -45,6 +46,13 @@ def _row_model_id(row: Mapping[str, Any]) -> str:
     from ageval.config.profiles import model_id
 
     return model_id(row.get("model"))
+
+
+def _row_reasoning_enabled(row: Mapping[str, Any]) -> bool:
+    from ageval.config.profiles import reasoning_effort_from_profile
+
+    effort = reasoning_effort_from_profile(row).strip().lower()
+    return bool(effort) and effort not in {"off", "none"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,11 +136,14 @@ def _opencode_env_ref(locator: str | None) -> str | None:
     return f"{{env:{locator}}}"
 
 
-def _codex_base_url(raw: Any) -> str | None:
-    """Literal URL, or a locator name resolved from the environment.
+def _resolved_base_url(raw: Any) -> str | None:
+    """Literal URL, or a non-secret locator name resolved from the environment.
 
-    Codex config.toml has no env indirection for ``base_url``. An unset
-    locator omits the key. Pi and OpenCode keep their own locator syntax.
+    ``pi``, ``codex``, and ``opencode`` Attempt-HOME overlays do not receive
+    arbitrary custom ``base_url`` locator env vars (and ``pi`` / ``codex`` do
+    not interpolate env refs in ``baseUrl`` / ``base_url``). An unset locator
+    omits the key; ``api_key`` stays a secret env locator and is never resolved
+    here.
     """
     from ageval.config.locator import parse_locked_base_url, resolve_if_set
 
@@ -140,29 +151,6 @@ def _codex_base_url(raw: Any) -> str | None:
     if loc is None:
         return None
     return resolve_if_set(loc)
-
-
-def _is_http_url(raw: Any) -> bool:
-    text = str(raw or "").strip().lower()
-    return text.startswith("http://") or text.startswith("https://")
-
-
-def _pi_base_url(raw: Any) -> str | None:
-    if raw is None or str(raw).strip() == "":
-        return None
-    if _is_http_url(raw):
-        return str(raw).strip()
-    loc = _locator_name(raw)
-    return f"${{{loc}}}" if loc else None
-
-
-def _opencode_base_url(raw: Any) -> str | None:
-    if raw is None or str(raw).strip() == "":
-        return None
-    if _is_http_url(raw):
-        return str(raw).strip()
-    loc = _locator_name(raw)
-    return _opencode_env_ref(loc)
 
 
 def build_pi_overlays(rows: list[Mapping[str, Any]]) -> list[OverlayFile]:
@@ -186,13 +174,20 @@ def build_pi_overlays(rows: list[Mapping[str, Any]]) -> list[OverlayFile]:
         api_ref = _pi_api_key_ref(_locator_name(row.get("api_key")))
         if api_ref:
             bucket["apiKey"] = api_ref
-        base = _pi_base_url(row.get("base_url"))
+        base = _resolved_base_url(row.get("base_url"))
         if base:
             bucket["baseUrl"] = base
             bucket["api"] = "openai-completions"
-        models: list[dict[str, str]] = bucket["models"]
-        if not any(item.get("id") == model_id for item in models):
-            models.append({"id": model_id, "name": model_id})
+        models: list[dict[str, str | bool]] = bucket["models"]
+        reasoning_enabled = _row_reasoning_enabled(row)
+        existing = next((item for item in models if item.get("id") == model_id), None)
+        if existing is None:
+            entry: dict[str, str | bool] = {"id": model_id, "name": model_id}
+            if reasoning_enabled:
+                entry["reasoning"] = True
+            models.append(entry)
+        elif reasoning_enabled:
+            existing["reasoning"] = True
     files: list[OverlayFile] = []
     if providers:
         files.append(
@@ -317,7 +312,7 @@ def build_opencode_overlays(
         if isinstance(models, dict) and model_id not in models:
             models[model_id] = {"name": model_id}
         api_ref = _opencode_env_ref(_locator_name(row.get("api_key")))
-        base = _opencode_base_url(row.get("base_url"))
+        base = _resolved_base_url(row.get("base_url"))
         options = dict(bucket.get("options") or {})
         if api_ref:
             options["apiKey"] = api_ref
@@ -396,7 +391,7 @@ def build_codex_overlays(rows: list[Mapping[str, Any]]) -> list[OverlayFile]:
         loc = _locator_name(row.get("api_key"))
         if loc:
             env_key = loc
-        resolved = _codex_base_url(row.get("base_url"))
+        resolved = _resolved_base_url(row.get("base_url"))
         if resolved:
             base_url = resolved
     if model is None:

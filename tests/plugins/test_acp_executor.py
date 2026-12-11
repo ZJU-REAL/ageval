@@ -387,6 +387,51 @@ def test_bind_skips_reasoning_when_unset() -> None:
     assert ex._actual_reasoning_effort is None
 
 
+def test_bind_reasoning_max_resolves_highest_advertised_tier() -> None:
+    ex = _executor(entry_id="pi", model="m1", reasoning_effort="max")
+    conn = _FakeConn()
+    ex._conn = conn
+    ex._acp_session_id = "sess"
+    asyncio.run(
+        _bind(
+            ex,
+            _session(
+                _model_opt("m1"),
+                _thought_opt("off", "minimal", "low", "medium", "high", "xhigh", current="medium"),
+            ),
+        )
+    )
+    assert [c["config_id"] for c in conn.calls] == ["model", "thought_level"]
+    assert conn.calls[1]["value"] == "xhigh"
+    assert ex._actual_reasoning_effort == "xhigh"
+
+
+def test_bind_reasoning_max_prefers_exact_and_fails_closed_when_only_off() -> None:
+    ex = _executor(entry_id="pi", model="entry-default", reasoning_effort="max")
+    conn = _FakeConn()
+    ex._conn = conn
+    ex._acp_session_id = "sess"
+    asyncio.run(
+        _bind(
+            ex,
+            _session(_model_opt("m1", current="m1"), _thought_opt("off", "high", "max")),
+        )
+    )
+    assert conn.calls == [{"config_id": "thought_level", "session_id": "sess", "value": "max"}]
+    assert ex._actual_reasoning_effort == "max"
+
+    ex_off = _executor(entry_id="pi", model="entry-default", reasoning_effort="max")
+    ex_off._conn = _FakeConn()
+    ex_off._acp_session_id = "sess"
+    with pytest.raises(RuntimeError, match="acp_reasoning_effort_unavailable"):
+        asyncio.run(
+            _bind(
+                ex_off,
+                _session(_model_opt("m1", current="m1"), _thought_opt("off", current="off")),
+            )
+        )
+
+
 async def _bind(ex: AcpExecutor, session: SimpleNamespace) -> None:
     latest = await ex._bind_model(session)
     await ex._bind_reasoning_effort(latest)

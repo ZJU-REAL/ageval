@@ -36,11 +36,19 @@ def test_split_model_first_slash() -> None:
 
 
 def _job(
-    *, entry: str, model: str, api_key: str = "ZHIPU_API_KEY", base_url: str | None = None
+    *,
+    entry: str,
+    model: str,
+    api_key: str = "ZHIPU_API_KEY",
+    base_url: str | None = None,
+    reasoning_effort: str | None = None,
 ) -> dict[str, Any]:
+    model_doc: dict[str, Any] = {"id": model}
+    if reasoning_effort is not None:
+        model_doc["reasoning"] = {"effort": reasoning_effort}
     row: dict[str, Any] = {
         "executor": "acp",
-        "model": {"id": model},
+        "model": model_doc,
         "api_key": api_key,
         "options": {"entry": entry},
         "extensions": [{"plugin": "acp"}, {"plugin": "docker"}],
@@ -83,6 +91,108 @@ def test_pi_overlay_custom_base_url() -> None:
     assert providers["baseUrl"] == "https://open.bigmodel.cn/api/coding/paas/v4"
     assert providers["api"] == "openai-completions"
     assert providers["apiKey"] == "$litellm_api_key"
+
+
+def test_pi_overlay_resolves_locator_base_url_without_leaking_api_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("litellm_base_url", "https://gateway.example/v1")
+    monkeypatch.setenv("litellm_api_key", "sk-secret-never-in-overlay")
+    for raw_base_url in ("litellm_base_url", "${litellm_base_url}"):
+        files = overlays_for_entry(
+            "pi",
+            _job(
+                entry="pi",
+                model="litellm/glm-5.3",
+                api_key="litellm_api_key",
+                base_url=raw_base_url,
+            ),
+        )
+        payload = next(item.payload for item in files if item.dest.endswith("models.json"))
+        provider = payload["providers"]["litellm"]
+        assert provider["baseUrl"] == "https://gateway.example/v1"
+        assert provider["api"] == "openai-completions"
+        assert provider["apiKey"] == "$litellm_api_key"
+        assert "sk-secret-never-in-overlay" not in json.dumps(payload)
+
+
+def test_pi_overlay_omits_unset_locator_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("litellm_base_url", raising=False)
+    files = overlays_for_entry(
+        "pi",
+        _job(
+            entry="pi",
+            model="litellm/glm-5.3",
+            api_key="litellm_api_key",
+            base_url="litellm_base_url",
+        ),
+    )
+    provider = next(item.payload for item in files if item.dest.endswith("models.json"))[
+        "providers"
+    ]["litellm"]
+    assert "baseUrl" not in provider
+    assert "api" not in provider
+    assert provider["apiKey"] == "$litellm_api_key"
+
+
+def test_pi_overlay_emits_reasoning_when_effort_configured() -> None:
+    files = overlays_for_entry(
+        "pi",
+        _job(
+            entry="pi",
+            model="litellm/glm-5.3",
+            api_key="litellm_api_key",
+            reasoning_effort="max",
+        ),
+    )
+    models = next(item.payload for item in files if item.dest.endswith("models.json"))["providers"][
+        "litellm"
+    ]["models"]
+    assert models == [{"id": "glm-5.3", "name": "glm-5.3", "reasoning": True}]
+
+    off_files = overlays_for_entry(
+        "pi",
+        _job(entry="pi", model="litellm/glm-5.3", reasoning_effort="off"),
+    )
+    off_models = next(item.payload for item in off_files if item.dest.endswith("models.json"))[
+        "providers"
+    ]["litellm"]["models"]
+    assert off_models == [{"id": "glm-5.3", "name": "glm-5.3"}]
+
+    merged = overlays_for_entry(
+        "pi",
+        {
+            "agent_profiles": {
+                "a": {"model": {"id": "litellm/glm-5.3"}, "options": {"entry": "pi"}},
+                "b": {
+                    "model": {"id": "litellm/glm-5.3", "reasoning": {"effort": "high"}},
+                    "options": {"entry": "pi"},
+                },
+            }
+        },
+    )
+    merged_models = next(item.payload for item in merged if item.dest.endswith("models.json"))[
+        "providers"
+    ]["litellm"]["models"]
+    assert merged_models == [{"id": "glm-5.3", "name": "glm-5.3", "reasoning": True}]
+
+
+def test_opencode_overlay_resolves_locator_base_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("litellm_base_url", "https://gateway.example/v1")
+    monkeypatch.setenv("litellm_api_key", "sk-secret-never-in-overlay")
+    files = overlays_for_entry(
+        "opencode",
+        _job(
+            entry="opencode",
+            model="litellm/glm-5.3",
+            api_key="litellm_api_key",
+            base_url="litellm_base_url",
+        ),
+    )
+    payload = files[0].payload
+    assert payload["provider"]["litellm"]["options"]["baseURL"] == "https://gateway.example/v1"
+    assert payload["provider"]["litellm"]["options"]["apiKey"] == "{env:litellm_api_key}"
+    assert "sk-secret-never-in-overlay" not in json.dumps(payload)
 
 
 def test_entry_default_writes_nothing() -> None:
