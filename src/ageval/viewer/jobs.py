@@ -1,8 +1,8 @@
 """HTTP-facing local Jobs surface: a thin forward to ``application.local_jobs``.
 
-Listing rules and row assembly live in ``application.local_jobs.listing``.
-This module keeps the public function names the HTTP server and the trials UI
-import, plus the projection helpers trials reads (re-exported from listing).
+Listing rules and row assembly live in ``application.local_jobs``. This module
+keeps the public function names the HTTP server and trials UI import, plus the
+projection helpers trials reads (re-exported from ``local_jobs.scanning``).
 """
 
 from __future__ import annotations
@@ -11,20 +11,20 @@ from pathlib import Path
 from typing import Any
 
 from ageval.application.composition import build_local_jobs_commands
-from ageval.application.local_jobs.listing import (
-    _duration_label as _duration_label,
+from ageval.application.local_jobs.scanning import (
+    duration_label as duration_label,
 )
-from ageval.application.local_jobs.listing import (
-    _environment_kind as _environment_kind,
+from ageval.application.local_jobs.scanning import (
+    environment_kind as environment_kind,
 )
-from ageval.application.local_jobs.listing import (
-    _phase_timing as _phase_timing,
+from ageval.application.local_jobs.scanning import (
+    phase_timing as phase_timing,
 )
-from ageval.application.local_jobs.listing import (
-    _started_at as _started_at,
+from ageval.application.local_jobs.scanning import (
+    started_at as started_at,
 )
-from ageval.application.local_jobs.listing import (
-    _started_from_run_dir as _started_from_run_dir,
+from ageval.application.local_jobs.scanning import (
+    started_from_run_dir as started_from_run_dir,
 )
 
 

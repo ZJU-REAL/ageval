@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import shutil
 from pathlib import Path
 from typing import Any
 
 from ageval.application.local_jobs import listing
+from ageval.application.local_jobs.scanning import read_json_object
 from ageval.config.errors import ConfigError
 from ageval.evidence.locators import (
     default_suite_runs_root,
@@ -23,16 +23,6 @@ from ageval.registry.resolve import resolve_dataset_root
 _FINISHED_PROGRESS = frozenset(
     {"complete", "completed", "finished", "done", "cancelled", "canceled"}
 )
-
-
-def _load_json_object(path: Path) -> dict[str, Any] | None:
-    if not path.is_file():
-        return None
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-        return None
-    return data if isinstance(data, dict) else None
 
 
 def _confine(root: Path, path: Path, *, location: str) -> Path:
@@ -143,7 +133,7 @@ def _suites_claiming_run(root: Path, run_id: str, *, exclude: str | None = None)
             safe_id_segment(child.name, field="job_id")
         except ConfigError:
             continue
-        summary = _load_json_object(child / "summary.json")
+        summary = read_json_object(child / "summary.json")
         if summary is None:
             continue
         if run_id in _collect_referenced_run_ids(summary):
@@ -154,7 +144,7 @@ def _suites_claiming_run(root: Path, run_id: str, *, exclude: str | None = None)
 def _suite_in_progress(suite_dir: Path) -> bool:
     if (suite_dir / "cancel.requested").is_file():
         return True
-    progress = _load_json_object(suite_dir / "progress.json")
+    progress = read_json_object(suite_dir / "progress.json")
     if progress is None:
         return False
     status = str(progress.get("status") or "").strip().lower()
@@ -284,7 +274,7 @@ class LocalJobsCommands:
         }
 
     def _preview_suite(self, root: Path, *, job_id: str, suite_dir: Path) -> dict[str, Any]:
-        summary = _load_json_object(suite_dir / "summary.json") or {}
+        summary = read_json_object(suite_dir / "summary.json") or {}
         run_ids = _collect_referenced_run_ids(summary)
         error: dict[str, str] | None = None
         warning: dict[str, str] | None = None
@@ -346,7 +336,7 @@ class LocalJobsCommands:
             )
         claimants = _suites_claiming_run(root, job_id)
         error: dict[str, str] | None = None
-        result = _load_json_object(found / "result.json") if found is not None else None
+        result = read_json_object(found / "result.json") if found is not None else None
         if result is None:
             error = {
                 "code": "job_in_progress",

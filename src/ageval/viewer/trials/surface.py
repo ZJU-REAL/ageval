@@ -11,7 +11,7 @@ from ageval.evidence.attempt_record import has_attempt_result, read_attempt_resu
 from ageval.evidence.identity import dataset_identity, dataset_ref
 from ageval.evidence.trajectory import TRAJECTORY_FILENAME
 from ageval.evidence.usage import observational_bag, terminal_extra
-from ageval.viewer.jobs import _duration_label, _environment_kind, _phase_timing, _started_at
+from ageval.viewer.jobs import duration_label, environment_kind, phase_timing, started_at
 from ageval.viewer.trials.paths import _read_json_object
 from ageval.viewer.trials.usage import (
     _format_latency_ms,
@@ -375,9 +375,9 @@ def _trial_meta_from_evidence(
     did, ver = dataset_identity(lock, location=str(evidence / "lock.json"))
     ref = dataset_ref(did, ver)
 
-    phase_timing = _phase_timing(summary) or _phase_timing(suite_row)
-    duration = _duration_label(phase_timing)
-    started = _started_at(phase_timing)
+    timing = phase_timing(summary) or phase_timing(suite_row)
+    duration = duration_label(timing)
+    started = started_at(timing)
 
     # Token breakdown from actors (observational; Harbor-style bar when present).
     token_timing = _token_bar_from_actors(surface.get("actors") or [])
@@ -406,7 +406,7 @@ def _trial_meta_from_evidence(
         ),
         "harness_kind": result.get("harness_kind") or summary.get("harness_kind"),
         "framework": surface.get("framework"),
-        "environment": _environment_kind(lock, result),
+        "environment": environment_kind(lock, result),
         "actors": surface.get("actors") or [],
         "agent_label": surface.get("agent_label"),
         "model_label": surface.get("model_label"),

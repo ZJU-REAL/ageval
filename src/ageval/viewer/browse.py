@@ -8,13 +8,23 @@ selected dataset root.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TypedDict
 
-from ageval.application.local_jobs.listing import commands_for as commands_for
+from ageval.application.local_jobs.display import commands_for as commands_for
 from ageval.config.dataset import list_tasks, load_dataset_manifest
 from ageval.config.errors import ConfigError
 from ageval.harbor.layout import open_harbor_root
 from ageval.registry.resolve import resolve_dataset_root
+
+
+class DatasetOverview(TypedDict):
+    dataset_id: str
+    version: str
+    description: str | None
+    tasks_root: str
+    task_ids: list[str]
+    task_count: int
+    root: str
 
 
 def open_dataset(dataset_ref: str | Path) -> Path:
@@ -22,7 +32,7 @@ def open_dataset(dataset_ref: str | Path) -> Path:
     return resolve_dataset_root(dataset_ref)
 
 
-def dataset_overview(root: Path) -> dict[str, Any]:
+def dataset_overview(root: Path) -> DatasetOverview:
     try:
         man = load_dataset_manifest(root)
     except ConfigError:

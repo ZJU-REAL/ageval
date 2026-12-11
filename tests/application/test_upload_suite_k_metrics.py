@@ -10,10 +10,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from ageval.application.composition import build_results_commands
-from ageval.application.registry_ops.results_command import (
-    ResultsCommands,
-    _run_ids_from_task_refs,
-)
+from ageval.application.registry_ops.results_command import ResultsCommands
+from ageval.application.registry_ops.results_inspect import run_ids_from_task_refs
 from ageval.application.suite.document import metrics_and_refs as _suite_metrics_and_refs
 
 _results = build_results_commands()
@@ -92,7 +90,7 @@ def test_run_ids_prefers_attempt_run_ids() -> None:
         },
         {"task_id": "b", "run_id": "b0"},
     ]
-    assert _run_ids_from_task_refs(refs) == ["a0", "a1", "a2", "b0"]
+    assert run_ids_from_task_refs(refs) == ["a0", "a1", "a2", "b0"]
 
 
 def test_upload_payload_includes_recomputed_pass_at_k(

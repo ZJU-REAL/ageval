@@ -209,7 +209,7 @@ def get_trial(
     }:
         sibling_ids.insert(0, rid)
     from ageval.application.suite.suite_metrics import attempt_started_at
-    from ageval.viewer.jobs import _started_from_run_dir
+    from ageval.viewer.jobs import started_from_run_dir
 
     slot_previous = [
         dict(item) for item in (suite_row.get("previous") or []) if isinstance(item, dict)
@@ -219,7 +219,7 @@ def get_trial(
             continue
         prev_id = str(item.get("run_id") or "").strip()
         if prev_id:
-            started = _started_from_run_dir(root, prev_id)
+            started = started_from_run_dir(root, prev_id)
             if started:
                 item["started_at"] = started
     slot_current = str(suite_row.get("run_id") or "") or (sibling_ids[0] if sibling_ids else rid)
@@ -231,7 +231,7 @@ def get_trial(
     if not slot_current_started:
         slot_current_started = attempt_started_at(suite_row)
     if not slot_current_started and slot_current:
-        slot_current_started = _started_from_run_dir(root, slot_current)
+        slot_current_started = started_from_run_dir(root, slot_current)
     try:
         idx = sibling_ids.index(rid)
     except ValueError:

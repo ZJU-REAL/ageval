@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ageval.application.registry_ops.results_command import _attempt_job_fields
+from ageval.application.registry_ops.results_inspect import attempt_job_fields
 
 
 def test_attempt_job_fields_reads_lock_environment(tmp_path: Path) -> None:
@@ -28,7 +28,7 @@ def test_attempt_job_fields_reads_lock_environment(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-    fields = _attempt_job_fields(run, {"kind": "e2b", "score": 1.0, "status": "PASS"})
+    fields = attempt_job_fields(run, {"kind": "e2b", "score": 1.0, "status": "PASS"})
     assert fields["environment"] == "e2b"
     assert fields["dataset_id"] == "example/minimal-demo"
     assert fields["dataset_version"] == "0.1.0"
