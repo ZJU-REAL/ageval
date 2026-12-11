@@ -196,11 +196,6 @@ class ActivityLog:
             if not (record.status == "completed" and is_fatal_invoke_payload(record.payload))
         )
 
-    def invoke_already_admitted(self, request_id: str) -> bool:
-        return any(
-            record.kind == "invoke" and record.request_id == request_id for record in self.records
-        )
-
     def phase_elapsed_ms(self, phase: str) -> float:
         """Active milliseconds already spent in ``phase``, from the log."""
         best = 0.0
@@ -232,13 +227,6 @@ class ActivityLog:
     def last_completed_env_seq(self) -> int | None:
         """Activity seq of the last line that published a checkpoint cursor."""
         return self.last_checkpoint_seq()
-
-    def inflight_tool_deadline(self) -> str | None:
-        step = self.open_inflight(kinds=frozenset({"tool_call"}))
-        if step is None:
-            return None
-        raw = step.payload.get("deadline_utc")
-        return raw if isinstance(raw, str) and raw else None
 
     def matches_inflight_tool(self, request_id: str) -> bool:
         return self.latest_status(kind="tool_call", request_id=request_id) == "in_flight"

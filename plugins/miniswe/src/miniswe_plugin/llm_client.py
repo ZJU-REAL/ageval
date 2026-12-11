@@ -13,8 +13,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from ageval.evidence.activity import chat_messages_for_wire
-from ageval.model.errors import TransportStall
+from ageval.evidence.activity_projection import chat_messages_for_wire
 from ageval.plugins import http_transport as _ht
 
 _RESERVED_KWARGS = frozenset(
@@ -34,18 +33,13 @@ def _install_tcp_maxseg_clamp() -> None:
 
 _install_tcp_maxseg_clamp()
 
-# Re-exported transport primitives used by stall.py and tests.
+# Transport primitives shared with stall.py.
 close_llm_client = _ht.close_http_client
 current_inflight_scope = _ht.current_inflight_scope
 inflight_scope = _ht.inflight_scope
 pop_in_flight_clients = _ht.pop_in_flight_clients
-raise_for_http_status = _ht.raise_for_http_status
 sanitize_responses_input = _ht.sanitize_responses_input
 unregister_in_flight_client = _ht.unregister_in_flight_client
-assemble_chat_completion_from_stream = _ht.assemble_chat_completion_from_chunks
-_iter_httpx_pools = _ht.iter_httpx_pools
-_chunk_resets_content_idle = _ht.chunk_resets_content_idle
-_TRANSPORT_STALL = TransportStall
 
 
 def register_in_flight_client(client: Any) -> None:
@@ -61,29 +55,6 @@ def recycle_llm_clients(scope: int | None = None) -> None:
     """Drop this query's in-flight sockets, then flush LiteLLM's client cache."""
     kill_in_flight_llm_clients(scope=scope)
     _ht.flush_litellm_cache(close_llm_client)
-
-
-def http_timeout_seconds(timeout: float | None) -> float:
-    return _ht.http_timeout_seconds(timeout, prefix="miniswe")
-
-
-def client_timeout(timeout: float | None) -> tuple[Any, float]:
-    return _ht.client_timeout(timeout, prefix="miniswe")
-
-
-def make_ephemeral_openai_client(
-    *, api_key: str | None, api_base: str | None, timeout: float | None
-) -> Any:
-    return _ht.make_ephemeral_openai_client(
-        api_key=api_key, api_base=api_base, timeout=timeout, prefix="miniswe"
-    )
-
-
-def uses_openai_http_client(model_name: str | None) -> bool:
-    name = (model_name or "").strip().lower()
-    if not name or name.startswith(("anthropic/", "bedrock/")):
-        return False
-    return name.startswith(("openai/", "azure/")) or "/" not in name
 
 
 def chat_model_for_openai_compat_gateway(model_name: str | None) -> str:
@@ -115,18 +86,6 @@ def chat_completions_url(api_base: str | None) -> str:
 
 def messages_url(api_base: str | None) -> str:
     return _ht.endpoint_url(api_base, "messages", label="messages_url")
-
-
-def _anthropic_tools(tools: Any) -> list[dict[str, object]] | None:
-    if not isinstance(tools, list) or not tools:
-        return None
-    return _ht.anthropic_tools(tools, include_empty_description=True) or None
-
-
-def convert_chat_messages_to_anthropic(
-    messages: Any, *, use_cache: bool = True
-) -> tuple[str | list[dict[str, Any]] | None, list[dict[str, Any]]]:
-    return _ht.convert_messages_to_anthropic(messages, use_cache=use_cache, merge_consecutive=True)
 
 
 def _chat_stream_enabled(explicit: bool | None) -> bool:
@@ -403,35 +362,3 @@ def bind_direct_responses_client(
         api_base=api_base,
         fixed={"timeout": timeout},
     )
-
-
-def bind_ephemeral_completion_client(
-    model: Any,
-    *,
-    api_key: str | None,
-    api_base: str | None,
-    timeout: float | None,
-    pass_client: bool = True,
-) -> None:
-    if not hasattr(model, "_query"):
-        return
-    orig = model._query
-
-    def _query(messages: Any, **kwargs: Any) -> Any:
-        recycle_llm_clients()
-        call_kwargs = {**kwargs, "timeout": http_timeout_seconds(timeout)}
-        if not pass_client:
-            try:
-                return orig(messages, **call_kwargs)
-            finally:
-                recycle_llm_clients()
-        client = make_ephemeral_openai_client(api_key=api_key, api_base=api_base, timeout=timeout)
-        register_in_flight_client(client)
-        try:
-            return orig(messages, client=client, **call_kwargs)
-        finally:
-            unregister_in_flight_client(client)
-            close_llm_client(client)
-            recycle_llm_clients()
-
-    model._query = _query  # type: ignore[method-assign]

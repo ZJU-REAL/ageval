@@ -192,14 +192,6 @@ class AgentIdentityDict(TypedDict):
     agent: str
 
 
-class RuntimeRefDict(TypedDict):
-    """One per-role runtime reference extracted from a ``job_overlay``."""
-
-    role: str
-    runtime_id: str
-    display_name: str
-
-
 class CanonicalLockPayload(TypedDict):
     """Canonical digest payload for ``LockedTaskConfig`` (everything except ``digest``)."""
 

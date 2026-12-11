@@ -19,8 +19,8 @@ from ageval.viewer.trials.constants import (
 from ageval.viewer.trials.paths import (
     _read_json_object,
     _safe_run_id,
-    _safe_under,
     resolve_evidence_root,
+    safe_under,
 )
 
 
@@ -314,7 +314,7 @@ def trial_file(
     rid = _safe_run_id(run_id)
     get_job(root, job_id)
     evidence = resolve_evidence_root(root, rid, task_id=task_id, require_task_match=True)
-    path = _safe_under(evidence, relpath)
+    path = safe_under(evidence, relpath)
     if not path.is_file():
         raise ConfigError(
             "unknown_task",

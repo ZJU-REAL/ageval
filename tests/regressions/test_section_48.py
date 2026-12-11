@@ -39,7 +39,7 @@ from ageval.plugins.protocol import BindingIntent, InjectRequirement
 from ageval.plugins.resolve import resolve
 from ageval.plugins.slots import ENVIRONMENT, EXECUTOR
 from ageval.runtime.clocks import ClockError, parse_clock
-from ageval.runtime.parent_agent import _result_repeatable
+from ageval.runtime.upstream_stall import result_is_repeatable as _result_repeatable
 
 _ROOT = Path(__file__).resolve().parents[2]
 _NOOA_SRC = _ROOT / "plugins" / "nooa" / "src"

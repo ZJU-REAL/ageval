@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.store import AttemptEvidenceStore, InvocationHandle
 from ageval.model.errors import fatal_invoke_failure
 from ageval.runtime.activity_bridge import InvokeActivityBridge, activity_usage
@@ -80,8 +80,6 @@ __all__ = [
 
 _LOG = logging.getLogger(__name__)
 _THREAD_LOOPS = threading.local()
-_activity_usage = activity_usage
-_result_repeatable = result_is_repeatable
 
 
 def _utc_now() -> datetime:

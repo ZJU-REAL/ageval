@@ -15,7 +15,7 @@ from ageval.environments.protocol import Placement
 from ageval.model.errors import ModelConfigError, TransportStall
 from ageval.plugins.contrib.acp.client import _AgevalAcpClient
 from ageval.plugins.contrib.acp.executor import AcpExecutor
-from ageval.runtime.parent_agent import _result_repeatable
+from ageval.runtime.upstream_stall import result_is_repeatable as _result_repeatable
 
 _EXECUTE = {
     "type": "session_update",

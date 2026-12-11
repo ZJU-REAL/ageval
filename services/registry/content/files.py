@@ -313,23 +313,6 @@ def read_member(
         return data, size, truncated
 
 
-def content_type_for_path(path: str) -> str:
-    lower = path.lower()
-    if lower.endswith((".json", ".lock")):
-        return "application/json; charset=utf-8"
-    if lower.endswith((".yaml", ".yml")):
-        return "text/yaml; charset=utf-8"
-    if lower.endswith((".md", ".markdown", ".txt", ".py", ".sh", ".toml", ".cfg", ".ini")):
-        return "text/plain; charset=utf-8"
-    if lower.endswith((".html", ".htm")):
-        return "text/html; charset=utf-8"
-    if lower.endswith((".css",)):
-        return "text/css; charset=utf-8"
-    if lower.endswith((".js", ".mjs", ".ts", ".tsx")):
-        return "text/plain; charset=utf-8"
-    return "application/octet-stream"
-
-
 def file_payload(
     path: str,
     data: bytes,

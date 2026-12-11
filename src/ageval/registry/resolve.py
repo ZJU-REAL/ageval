@@ -285,11 +285,6 @@ def resolve_dataset_root(
         raise ConfigError("invalid_package", str(exc), location=ref.display()) from exc
 
 
-def resolve_ref(raw: str | Path, **kwargs: object) -> Path:
-    """Alias used by application layer."""
-    return resolve_dataset_root(raw, **kwargs)  # type: ignore[arg-type]
-
-
 def checkout_dataset(
     raw: str | Path,
     dest: str | Path,

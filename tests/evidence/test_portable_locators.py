@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 from ageval.evidence.locators import (
-    portable_artifact_ref,
     portable_run_locator,
     resolve_run_dir,
 )
@@ -49,11 +48,6 @@ def test_store_locator_and_summary_portable(tmp_path: Path) -> None:
     assert "/Users/" not in blob
     assert "/var/folders/" not in blob
     assert str(tmp_path) not in summary["evidence_root"]
-
-
-def test_portable_artifact_ref_basename_fallback(tmp_path: Path) -> None:
-    p = Path("/var/folders/xx/ageval-artifacts-1/session-output.json")
-    assert portable_artifact_ref(p) == "session-output.json"
 
 
 def test_resolve_run_dir_portable_and_legacy(tmp_path: Path) -> None:

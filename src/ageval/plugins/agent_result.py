@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any
 
 from ageval.model.errors import (
     FATAL_INVOKE_KINDS,
@@ -69,21 +69,6 @@ class AgentResult:
     def __post_init__(self) -> None:
         if not isinstance(self.usage, Usage | UsageUnavailable):
             object.__setattr__(self, "usage", adopt_usage(self.usage))
-
-
-class AgentExecutor(Protocol):
-    kind: str
-
-    def invoke(
-        self,
-        prompt: str,
-        *,
-        timeout: float = 60.0,
-        collect_dir: str | None = None,
-        redaction_sentinels: tuple[str, ...] | list[str] | None = None,
-        tools: Sequence[Mapping[str, Any]] | None = None,
-        messages: Sequence[Mapping[str, Any]] | None = None,
-    ) -> AgentResult: ...
 
 
 def parse_validated_text_structured(text: str) -> dict[str, object] | None:

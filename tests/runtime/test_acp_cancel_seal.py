@@ -22,8 +22,8 @@ from ageval.evidence.export import export_trajectory
 from ageval.evidence.store import AttemptEvidenceStore
 from ageval.plugins.agent_result import AgentResult
 from ageval.plugins.contrib.acp.executor import AcpExecutor
-from ageval.runtime.agent_service_protocol import AgentServiceServer
 from ageval.runtime.parent_agent import ParentAgentService
+from ageval.runtime.rpc_transport import AgentServiceServer
 from ageval_sdk import Agent
 
 ATTEMPT = "attempt_" + "c" * 16

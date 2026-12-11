@@ -35,33 +35,6 @@ def infer_dataset_root_from_task(task_dir: Path) -> Path | None:
     return None
 
 
-def top_level_import_names(lib_dir: Path) -> set[str]:
-    """Top-level Python import names under a ``lib/`` directory.
-
-    Collects bare module stems (``foo.py`` → ``foo``) and package directories
-    that contain ``__init__.py`` or any nested content used as a namespace.
-    Skips ``__pycache__`` and private ``_*`` only when they are not importable
-    packages authors would deliberately share — ``_*`` names are still checked
-    if present as modules (collision risk is real).
-    """
-    if not lib_dir.is_dir():
-        return set()
-    names: set[str] = set()
-    for child in lib_dir.iterdir():
-        if child.name == "__pycache__" or child.name.endswith(".pyc"):
-            continue
-        if child.name.startswith("."):
-            continue
-        if child.is_file() and child.suffix == ".py":
-            if child.name == "__init__.py":
-                continue
-            names.add(child.stem)
-        elif child.is_dir():
-            # Treat any non-cache directory as an importable package name.
-            names.add(child.name)
-    return names
-
-
 def _task_ids_under(
     root: Path,
     tasks_root: str,

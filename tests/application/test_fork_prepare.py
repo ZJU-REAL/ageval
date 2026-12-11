@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 
 from ageval.application.fork import ForkRejection, ForkRequest, copy_fork_prefix, prepare_fork
 from ageval.cli.main import app
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 
 
 def _lock(

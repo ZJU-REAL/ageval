@@ -250,19 +250,6 @@ class ActivityScope:
         stamped["elapsed_ms"] = float(elapsed)
         return stamped
 
-    def completed_steps(self) -> list[ActivityRecord]:
-        return [
-            record
-            for record in self.log.records
-            if record.status == "completed"
-            and record.payload.get("session_id") == self.session_id
-            and (
-                record.kind == "invoke"
-                and record.request_id == self.invoke_request_id
-                or record.payload.get("invoke_request_id") == self.invoke_request_id
-            )
-        ]
-
     def inflight_step(self) -> ActivityRecord | None:
         return self.log.open_inflight(
             kinds=frozenset({"model_turn", "tool_call"}),

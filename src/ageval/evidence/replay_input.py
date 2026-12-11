@@ -14,7 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.store import ACTIVITY_LOG_REL, REPLAY_INPUT_REL
 
 REPLAY_INPUT_FORMAT = "ageval.replay.input/1"

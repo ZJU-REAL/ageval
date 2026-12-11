@@ -362,16 +362,6 @@ class PackageService:
         )
         return artifacts.read_archive_file(self.blobs, row, file_path)
 
-    def patch_display_name(
-        self, *, dataset_id: str, display_name: object, auth: TokenInfo
-    ) -> dict[str, Any]:
-        return self.patch_marketplace(
-            dataset_id=dataset_id,
-            auth=auth,
-            display_name=display_name,
-            has_display_name=True,
-        )
-
     def patch_marketplace(
         self,
         *,

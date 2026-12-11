@@ -12,7 +12,8 @@ from typing import Any, cast
 from tests.helpers.box import local_box
 
 from ageval.environments.protocol import ExecResult, ProbeStatus
-from ageval.evidence.activity import ActivityLog, ActivityScope
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_scope import ActivityScope
 from ageval.plugins.contrib.acp.activity_stream import (
     apply_update,
     note_native_session,

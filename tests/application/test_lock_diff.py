@@ -12,7 +12,7 @@ import pytest
 from ageval.application.lock_diff import lock_diff
 from ageval.application.recovery import locate_resume, record_resume
 from ageval.attempt.recover import write_attempt_header
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.store import AttemptEvidenceStore
 
 

@@ -11,7 +11,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from ageval.evidence.activity import ActivityLog, ActivityRecord
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_schema import ActivityRecord
 from ageval.evidence.checkpoints import CHECKPOINT_FORMAT
 from ageval.evidence.store import ACTIVITY_LOG_REL, CHECKPOINTS_DIR_REL
 

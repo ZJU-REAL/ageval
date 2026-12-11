@@ -11,13 +11,13 @@ import pytest
 from tests.helpers.agent_binding import ScriptedBinder, ScriptedExecutor
 
 from ageval.evidence.store import AttemptEvidenceStore
-from ageval.runtime.agent_service_protocol import AgentServiceServer, agent_service_client_call
 from ageval.runtime.clocks import clock_default
 from ageval.runtime.parent_agent import (
     AgentInvocationQuota,
     ParentAgentService,
     resolve_invoke_timeout_seconds,
 )
+from ageval.runtime.rpc_transport import AgentServiceServer, agent_service_client_call
 
 ATTEMPT = "attempt_" + "a" * 16
 

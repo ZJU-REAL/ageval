@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from ageval.evidence.activity import ActivityLog, ActivityScope
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_scope import ActivityScope
 from ageval.evidence.redaction import IncrementalTextRedactor, redact_text
 from ageval.plugins.http_activity import ModelTurnDeltaWriter
 from ageval.plugins.http_transport import redact_stream_events as _redact_stream_events

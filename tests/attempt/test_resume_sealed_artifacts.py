@@ -10,7 +10,7 @@ import pytest
 from ageval.attempt import run_attempt
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.phases import cleanup, environment, evaluate, record, run
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.store import TASK_ARTIFACTS_REL, AttemptEvidenceStore
 from ageval.plugins.protocol import ExtensionGraph
 from ageval.plugins.registry import ExtensionRegistry

@@ -22,8 +22,8 @@ from ageval.evidence.store import AttemptEvidenceStore
 from ageval.plugins.agent_binding import AgentBinder
 from ageval.plugins.protocol import ExtensionGraph
 from ageval.plugins.slots import ENVIRONMENT
-from ageval.runtime.agent_service_protocol import AgentServiceServer
 from ageval.runtime.parent_agent import ParentAgentService, resolve_invoke_timeout_seconds
+from ageval.runtime.rpc_transport import AgentServiceServer
 
 EXIT_PASS = 0
 EXIT_FAIL = 1

@@ -22,7 +22,6 @@ from ageval.config.errors import (
     ConfigError,
 )
 
-OVERLAYS_PREFIX = "overlays/"
 _MAX_SCAN_BYTES = 1_000_000
 
 _LOCATOR_RE = re.compile(

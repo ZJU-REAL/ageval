@@ -95,7 +95,7 @@ def _dataset(root: Path, seed: str) -> None:
 
 
 def _activity(attempt: Path, command: str, output: str, exit_code: int) -> None:
-    from ageval.evidence.activity import ActivityLog
+    from ageval.evidence.activity_log import ActivityLog
     from ageval.evidence.store import ACTIVITY_LOG_REL
 
     log = ActivityLog.open(attempt / ACTIVITY_LOG_REL)

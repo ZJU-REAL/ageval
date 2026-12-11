@@ -7,11 +7,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ageval.application.local_jobs.display import commands_for
 from ageval.config.dataset import load_dataset_manifest
 from ageval.config.errors import ConfigError
 from ageval.evidence.analysis import load_attempt_reports
 from ageval.evidence.locators import safe_id_segment
-from ageval.viewer.browse import commands_for
 from ageval.viewer.jobs import get_job, get_job_task
 from ageval.viewer.trials.paths import (
     _safe_run_id,

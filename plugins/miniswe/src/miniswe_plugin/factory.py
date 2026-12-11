@@ -19,6 +19,7 @@ from ageval.plugins.base import BaseExecutor
 from ageval.plugins.decorators import executor_plugin
 from ageval.plugins.errors import ExtensionMaterializeError
 from ageval.plugins.http_loopback import is_http_loopback
+from ageval.plugins.http_transport import sum_messages_usage as usage_from_messages
 from ageval.plugins.options import coerce_options, mapping_for_model
 from ageval.runtime.upstream_stall import current_stall
 from miniswe_plugin import PLUGIN_ID
@@ -38,7 +39,6 @@ from miniswe_plugin.stall import (
     wrap_model_query,
 )
 from miniswe_plugin.trajectory import to_ageval_trajectory_events
-from miniswe_plugin.usage import usage_from_messages
 
 _CREDENTIAL_ENV_NAMES = ("OPENAI_API_KEY", "litellm_api_key", "LITELLM_API_KEY")
 _BASE_URL_ENV_FALLBACKS = ("OPENAI_BASE_URL", "litellm_base_url", "LITELLM_BASE_URL")

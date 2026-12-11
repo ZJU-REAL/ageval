@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from tests.helpers.agent_binding import ScriptedBinder, ScriptedExecutor
 
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.store import AttemptEvidenceStore
 from ageval.model.errors import ModelConfigError, TransportStall
 from ageval.plugins.agent_result import AgentResult

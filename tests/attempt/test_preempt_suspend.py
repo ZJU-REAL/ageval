@@ -10,7 +10,7 @@ from ageval.attempt import run_attempt
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.phases import cleanup, environment, run
 from ageval.attempt.recover import mark_attempt_preempted
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.store import ACTIVITY_LOG_REL, AttemptEvidenceStore
 from ageval.plugins.defaults import register_defaults
 from ageval.plugins.protocol import BindingIntent

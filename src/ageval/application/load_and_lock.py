@@ -46,10 +46,12 @@ from ageval.config.profiles import (
 )
 from ageval.config.provenance import merge_provenance, validate_provenance
 from ageval.config.shared import infer_dataset_root_from_task, validate_shared_layout
-from ageval.config.validate import (
+from ageval.config.validate_common import validate_top_level_layout
+from ageval.config.validate_task import (
     collect_resolved_references,
-    validate_document,
-    validate_top_level_layout,
+)
+from ageval.config.validate_task import (
+    validate_task_document as validate_document,
 )
 from ageval.config.yaml_io import parse_yaml
 from ageval.harbor.layout import LAYOUT_HARBOR, require_layout

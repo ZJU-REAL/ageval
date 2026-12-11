@@ -20,7 +20,6 @@ RESERVED_MODEL_LOCATORS = frozenset(
         "daytona_api_key",
     }
 )
-JOB_STATUSES = frozenset({"queued", "running", "succeeded", "failed", "canceled"})
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "canceled"})
 
 

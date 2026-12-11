@@ -6,7 +6,7 @@ Core only runs this allowlisted contract. No plugin-id → extra tables.
 from __future__ import annotations
 
 import importlib.util
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -92,24 +92,6 @@ def evaluate_host_requires(
                 row["hint"] = item.hint
             checks.append(row)
     return checks
-
-
-def locator_names_present(
-    names: Sequence[str],
-    environ: Mapping[str, str],
-) -> tuple[bool, list[str]]:
-    """Return (any present, present names). Values are never returned."""
-    present: list[str] = []
-    seen: set[str] = set()
-    for raw in names:
-        name = str(raw).strip()
-        if not name or name in seen:
-            continue
-        seen.add(name)
-        val = environ.get(name)
-        if val is not None and str(val).strip():
-            present.append(name)
-    return (len(present) > 0, present)
 
 
 def host_requires_satisfied(

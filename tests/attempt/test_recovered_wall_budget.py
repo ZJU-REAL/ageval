@@ -9,7 +9,7 @@ import pytest
 
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.phases import run as run_phase
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.store import AttemptEvidenceStore
 from ageval.plugins.protocol import ExtensionGraph
 from ageval.plugins.registry import ExtensionRegistry

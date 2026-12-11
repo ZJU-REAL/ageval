@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 from ageval.application.local_jobs.listing import commands_for, list_jobs
-from ageval.viewer.browse import dataset_overview
 from ageval.viewer.session import open_view
 
 
@@ -48,10 +47,6 @@ def test_view_opens_a_harbor_task_and_lists_its_suite(tmp_path: Path) -> None:
     assert opened.version == "1"
     assert opened.task_count == 1
     assert opened.root == root.resolve()
-
-    overview = dataset_overview(root)
-    assert overview["task_ids"] == ["demo-task"]
-    assert overview["task_count"] == 1
 
     jobs = list_jobs(root)
     assert jobs["dataset_id"] == "demo-task"

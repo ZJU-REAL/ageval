@@ -23,9 +23,14 @@ if str(_SRC) not in sys.path:
 from miniswe_plugin.factory import MinisweExecutorSPI  # noqa: E402
 from miniswe_plugin.llm_client import (  # noqa: E402
     _chat_stream_enabled,
-    _chunk_resets_content_idle,
-    assemble_chat_completion_from_stream,
     post_chat_completions,
+)
+
+from ageval.plugins.http_transport import (  # noqa: E402
+    assemble_chat_completion_from_chunks as assemble_chat_completion_from_stream,
+)
+from ageval.plugins.http_transport import (  # noqa: E402
+    chunk_resets_content_idle as _chunk_resets_content_idle,
 )
 
 

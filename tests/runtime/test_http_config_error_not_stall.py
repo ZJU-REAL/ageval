@@ -20,7 +20,7 @@ from ageval.model.errors import (
     is_recoverable_agent_invoke_error,
 )
 from ageval.plugins.agent_result import fatal_failure_from_worker
-from ageval.runtime.parent_agent import _result_repeatable
+from ageval.runtime.upstream_stall import result_is_repeatable as _result_repeatable
 
 
 @pytest.mark.parametrize("code", [400, 401, 403, 404, 409, 422])

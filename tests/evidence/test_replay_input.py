@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.checkpoints import prune_recovery_bundle
 from ageval.evidence.replay_input import (
     build_replay_input,

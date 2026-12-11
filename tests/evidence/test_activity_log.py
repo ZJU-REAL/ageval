@@ -8,14 +8,10 @@ from pathlib import Path
 import pytest
 
 from ageval.config.errors import ConfigError
-from ageval.evidence.activity import (
-    ACTIVITY_FORMAT,
-    ActivityLog,
-    ActivityScope,
-    chat_messages_for_wire,
-    project_messages,
-    reconcile_inflight_tail,
-)
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_projection import chat_messages_for_wire, project_messages
+from ageval.evidence.activity_schema import ACTIVITY_FORMAT
+from ageval.evidence.activity_scope import ActivityScope, reconcile_inflight_tail
 
 
 def _header_payload() -> dict[str, object]:
@@ -464,7 +460,6 @@ def test_admitted_invokes_stop_at_seal_run(tmp_path: Path) -> None:
     eval_payload["turn_index"] = 1
     log.append(request_id="req_eval", kind="invoke", status="in_flight", payload=eval_payload)
     assert log.admitted_run_invoke_count() == 1
-    assert log.invoke_already_admitted("req_a")
     assert log.phase_elapsed_ms("seal_run") == 10.0
 
 

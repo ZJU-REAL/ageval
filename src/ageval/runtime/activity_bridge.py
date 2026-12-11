@@ -11,12 +11,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from ageval.evidence.activity import (
-    ActivityLog,
-    ActivityScope,
-    canonical_digest,
-    reconcile_inflight_tail,
-)
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_schema import canonical_digest
+from ageval.evidence.activity_scope import ActivityScope, reconcile_inflight_tail
 from ageval.evidence.redaction import RedactionError, redact_and_assert
 from ageval.evidence.store import AttemptEvidenceStore, InvocationHandle
 from ageval.model.errors import FATAL_INVOKE_PAYLOAD_KEY, is_fatal_invoke_payload

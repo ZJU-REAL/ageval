@@ -28,7 +28,6 @@ from dsh_plugin.options import (
     DshOptions,
     parse_composition,
     parse_max_tokens,
-    parse_permission,
 )
 
 DEFAULT_MODEL = "deepseek-v4-flash"
@@ -89,11 +88,6 @@ def resolve_composition_path(name: str | None) -> Path:
 def resolve_max_tokens(raw: Any) -> int | None:
     """Validate ``options.max_tokens``. Omit / blank / null → no harness override."""
     return _materialize(parse_max_tokens, raw)
-
-
-def resolve_permission(raw: Any) -> str | None:
-    """Validate ``options.permission``. Omit / blank → None (keep slim)."""
-    return _materialize(parse_permission, raw)
 
 
 def resolve_effective_composition(*, composition: str | None, permission: str | None) -> str:
@@ -261,5 +255,4 @@ __all__ = [
     "resolve_base_url",
     "resolve_effective_composition",
     "resolve_max_tokens",
-    "resolve_permission",
 ]

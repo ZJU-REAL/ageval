@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from ageval.evidence.activity import ActivityLog, ActivityScope
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_scope import ActivityScope
 from ageval.plugins.contrib.acp.activity_stream import prompt_for_resume
 
 ROOT = Path(__file__).resolve().parents[2]

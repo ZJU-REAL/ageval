@@ -19,7 +19,7 @@ from typing import Any
 from ageval.evidence.analysis import is_analysis_rel
 from ageval.evidence.locators import default_suite_runs_root, run_locator, suite_run_locator
 from ageval.evidence.slim import is_vendor_raw_rel
-from ageval.registry.media_types import ATTEMPT_RESULT_MEDIA_TYPE, SUITE_RESULT_MEDIA_TYPE
+from ageval.registry.media_types import ATTEMPT_RESULT_MEDIA_TYPE
 from ageval.registry.share_snapshot import LIVE_SHARE_SIDECAR
 
 MEDIA_TYPE = ATTEMPT_RESULT_MEDIA_TYPE
@@ -96,9 +96,6 @@ def extract_attempt_archive(archive: bytes | Path, dest_root: Path) -> Path:
         if len(children) == 1:
             return children[0]
     return dest
-
-
-SUITE_MEDIA_TYPE = SUITE_RESULT_MEDIA_TYPE
 
 
 def _pack_tree(members: list[tuple[str, Path]]) -> tuple[bytes, str, int]:

@@ -142,26 +142,26 @@ def test_explicit_zero_timeout_is_rejected() -> None:
 
 
 def test_http_timeout_seconds_uses_the_table_default_and_rejects_zero() -> None:
-    from miniswe_plugin.llm_client import http_timeout_seconds
+    from ageval.plugins.http_transport import http_timeout_seconds
 
-    assert http_timeout_seconds(None) == 180.0
-    assert http_timeout_seconds(30) == 30.0
+    assert http_timeout_seconds(None, prefix="miniswe") == 180.0
+    assert http_timeout_seconds(30, prefix="miniswe") == 30.0
     with pytest.raises(ValueError, match="miniswe_timeout_invalid"):
-        http_timeout_seconds(0)
+        http_timeout_seconds(0, prefix="miniswe")
 
 
 def test_client_timeout_omit_uses_the_table_default() -> None:
     pytest.importorskip("httpx")
-    from miniswe_plugin.llm_client import client_timeout
+    from ageval.plugins.http_transport import client_timeout
 
-    http_timeout, value = client_timeout(None)
+    http_timeout, value = client_timeout(None, prefix="miniswe")
     assert value == 180.0
     assert http_timeout.connect == 30.0
     assert http_timeout.read == 180.0
-    _http, positive = client_timeout(30)
+    _http, positive = client_timeout(30, prefix="miniswe")
     assert positive == 30.0
     with pytest.raises(ValueError, match="miniswe_timeout_invalid"):
-        client_timeout(0)
+        client_timeout(0, prefix="miniswe")
 
 
 def test_responses_wire_maps_effort_and_keeps_extra_reasoning() -> None:
@@ -211,7 +211,7 @@ def test_unmapped_api_fails_before_a_request() -> None:
 
 
 def test_config_http_status_is_terminal() -> None:
-    from miniswe_plugin.llm_client import raise_for_http_status
+    from ageval.plugins.http_transport import raise_for_http_status
 
     for status in (400, 401, 403, 404, 422):
         with pytest.raises(ModelConfigError, match=f"chat_http_{status}"):

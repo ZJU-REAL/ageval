@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 
-from ageval.runtime.agent_service_protocol import AgentServiceServer as CompatServer
 from ageval.runtime.rpc_transport import (
     MAX_FRAME_BYTES,
     AgentServiceServer,
@@ -218,7 +217,6 @@ def test_dispatch_rpc_normalizes_all_operations() -> None:
 
 def test_server_round_trip_crash_envelope_and_stop(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AGEVAL_OFFLINE_AGENT", raising=False)
-    assert CompatServer is AgentServiceServer
     handler = _StubHandler(fail_op="invoke")
     sock_path = Path(tempfile.mkdtemp(prefix="ageval-rpc-")) / "agent.sock"
     server = AgentServiceServer(handler, sock_path)

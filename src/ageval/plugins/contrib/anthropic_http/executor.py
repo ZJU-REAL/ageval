@@ -15,7 +15,7 @@ import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
-from ageval.evidence.activity import ActivityScope
+from ageval.evidence.activity_scope import ActivityScope
 from ageval.model import ModelSpec, require_model_support, spec_from_factory
 from ageval.model.errors import (
     ModelConfigError,

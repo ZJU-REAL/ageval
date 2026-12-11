@@ -9,7 +9,8 @@ from typing import Any
 from tests.helpers.box import local_box
 
 from ageval.environments.protocol import ExecResult
-from ageval.evidence.activity import ActivityLog, ActivityScope
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_scope import ActivityScope
 
 ROOT = Path(__file__).resolve().parents[2]
 for rel in ("plugins/miniswe/src", "plugins/terminus-2/src"):

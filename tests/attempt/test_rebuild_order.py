@@ -16,7 +16,8 @@ from ageval.attempt.recover import write_attempt_header
 from ageval.environments.protocol import ExecResult
 from ageval.evaluation.bind import bind_result
 from ageval.evaluation.error_record import RecordedError
-from ageval.evidence.activity import ActivityLog, ActivityScope
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_scope import ActivityScope
 from ageval.evidence.attempt_record import write_attempt_result
 from ageval.evidence.checkpoints import CheckpointStore
 from ageval.evidence.store import AGENT_BOX_REL, AttemptEvidenceStore

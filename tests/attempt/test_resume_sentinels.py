@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ageval.attempt.recover import bind_sentinels, load_activity
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.store import ACTIVITY_LOG_REL
 
 

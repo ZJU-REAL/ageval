@@ -15,7 +15,8 @@ from pathlib import Path
 
 from ageval.attempt.recover import new_nonce
 from ageval.config.errors import ConfigError
-from ageval.evidence.activity import ActivityLog, ActivityRecord
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_schema import ActivityRecord
 from ageval.evidence.fork_cuts import FORK_CONTINUATION_KINDS, list_fork_cuts
 from ageval.evidence.locators import default_runs_root
 from ageval.evidence.store import ACTIVITY_LOG_REL, CHECKPOINTS_DIR_REL

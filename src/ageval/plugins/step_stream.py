@@ -27,26 +27,6 @@ def step_log(host: Any) -> Path | None:
     return None
 
 
-def resume_prefix(scope: Any) -> str:
-    """Tell a restarted worker which steps already finished."""
-    if scope is None or not hasattr(scope, "log"):
-        return ""
-    invoke = scope.invoke_request_id
-    lines: list[str] = []
-    for record in scope.log.records:
-        if record.payload.get("invoke_request_id") != invoke or record.status != "completed":
-            continue
-        if record.kind != "tool_call":
-            continue
-        call_id = record.payload.get("tool_call_id")
-        outcome = record.payload.get("outcome")
-        lines.append(f"- {call_id} ({outcome})")
-    if not lines:
-        return ""
-    body = "\n".join(lines)
-    return f"These tool calls already finished. Do not run them again.\n{body}\n\n"
-
-
 async def exec_with_steps(host: Any, argv: list[str], scope: Any, **kwargs: Any) -> Any:
     """Run ``host.exec`` and fold new step lines into the activity log as they appear."""
     path = step_log(host)

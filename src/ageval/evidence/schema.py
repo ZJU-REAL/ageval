@@ -2,21 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any, Final, Literal
+from typing import Any, Final
 
 EVENT_SCHEMA_VERSION: Final[str] = "ageval.trajectory.event/1"
 METADATA_SCHEMA_VERSION: Final[str] = "ageval.trajectory.metadata/1"
 SUMMARY_SCHEMA_VERSION: Final[str] = "ageval.evidence.summary/1"
-
-InvocationStatus = Literal[
-    "running",
-    "completed",
-    "failed",
-    "timeout",
-    "cancelled",
-    "crash",
-    "redaction_failed",
-]
 
 TERMINAL_STATUSES: Final[frozenset[str]] = frozenset(
     {

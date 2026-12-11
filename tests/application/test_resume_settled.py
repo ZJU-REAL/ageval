@@ -8,7 +8,7 @@ from pathlib import Path
 from ageval.application.recovery import ResumePlan, locate_resume
 from ageval.application.suite.refresh import refresh_suite_slots
 from ageval.attempt.recover import write_attempt_header
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.attempt_record import archive_sealed_verdict
 
 _DIGEST = "digest-a"

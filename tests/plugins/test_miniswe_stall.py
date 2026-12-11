@@ -232,7 +232,7 @@ def test_model_config_error_is_not_a_stall() -> None:
 
 
 def test_http_429_still_stalls() -> None:
-    from miniswe_plugin.llm_client import raise_for_http_status
+    from ageval.plugins.http_transport import raise_for_http_status
 
     stall, clock, events = _stall(3600)
     calls = {"n": 0}
@@ -533,10 +533,12 @@ def test_recycle_closes_cached_openai_httpx(monkeypatch: pytest.MonkeyPatch) -> 
 def test_ephemeral_client_disables_keepalive(monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("httpx")
     pytest.importorskip("openai")
-    from miniswe_plugin.llm_client import close_llm_client, make_ephemeral_openai_client
+    from miniswe_plugin.llm_client import close_llm_client
+
+    from ageval.plugins.http_transport import make_ephemeral_openai_client
 
     client = make_ephemeral_openai_client(
-        api_key="sk-test", api_base="http://127.0.0.1:9/v1", timeout=30.0
+        api_key="sk-test", api_base="http://127.0.0.1:9/v1", timeout=30.0, prefix="miniswe"
     )
     try:
         http = client._client
@@ -551,86 +553,12 @@ def test_ephemeral_client_disables_keepalive(monkeypatch: pytest.MonkeyPatch) ->
         close_llm_client(client)
 
 
-def test_bind_ephemeral_passes_client_each_query(monkeypatch: pytest.MonkeyPatch) -> None:
-    from miniswe_plugin.llm_client import bind_ephemeral_completion_client
-
-    seen: list[object] = []
-
-    class FakeModel:
-        def _query(self, messages: object, **kwargs: object) -> dict[str, str]:
-            seen.append(kwargs.get("client"))
-            timeouts.append(kwargs.get("timeout"))
-            return {"ok": "1"}
-
-    model = FakeModel()
-    timeouts: list[object] = []
-    fake_clients: list[object] = []
-
-    class FakeClient:
-        pass
-
-    def fake_make(**_kwargs: object) -> FakeClient:
-        c = FakeClient()
-        fake_clients.append(c)
-        return c
-
-    closed: list[object] = []
-    monkeypatch.setattr("miniswe_plugin.llm_client.make_ephemeral_openai_client", fake_make)
-    monkeypatch.setattr(
-        "miniswe_plugin.llm_client.close_llm_client",
-        lambda c: closed.append(c),
-    )
-    monkeypatch.setattr("miniswe_plugin.llm_client.recycle_llm_clients", lambda: None)
-    bind_ephemeral_completion_client(model, api_key="sk", api_base="http://x/v1", timeout=10.0)
-    assert model._query([], stream=False) == {"ok": "1"}
-    assert model._query([], stream=False) == {"ok": "1"}
-    assert len(seen) == 2
-    assert seen[0] is fake_clients[0]
-    assert seen[1] is fake_clients[1]
-    assert seen[0] is not seen[1]
-    assert closed == fake_clients
-    assert timeouts == [10.0, 10.0]
-
-
-def test_bind_ephemeral_pass_client_false_skips_client(monkeypatch: pytest.MonkeyPatch) -> None:
-    from miniswe_plugin.llm_client import bind_ephemeral_completion_client
-
-    seen: list[object] = []
-    timeouts: list[object] = []
-
-    class FakeModel:
-        def _query(self, messages: object, **kwargs: object) -> dict[str, str]:
-            seen.append(kwargs.get("client", "NO_CLIENT"))
-            timeouts.append(kwargs.get("timeout"))
-            return {"ok": "1"}
-
-    monkeypatch.setattr("miniswe_plugin.llm_client.recycle_llm_clients", lambda: None)
-    model = FakeModel()
-    bind_ephemeral_completion_client(
-        model, api_key="sk", api_base="http://x/v1", timeout=10.0, pass_client=False
-    )
-    assert model._query([]) == {"ok": "1"}
-    assert seen == ["NO_CLIENT"]
-    assert timeouts == [10.0]
-
-
 def test_wire_model_name_strips_one_provider_prefix() -> None:
     from miniswe_plugin.llm_client import wire_model_name
 
     assert wire_model_name("openai/openai/gpt-6-sol") == "openai/gpt-6-sol"
     assert wire_model_name("openai/DeepSeek-V4.1-Flash") == "DeepSeek-V4.1-Flash"
     assert wire_model_name("gpt-6-sol") == "gpt-6-sol"
-
-
-def test_uses_openai_http_client_gates_anthropic() -> None:
-    from miniswe_plugin.llm_client import uses_openai_http_client
-
-    assert uses_openai_http_client("openai/openai/gpt-6-sol") is True
-    assert uses_openai_http_client("openai/DeepSeek-V4.1-Flash") is True
-    assert uses_openai_http_client("anthropic/claude-opus-5-5") is False
-    assert uses_openai_http_client("bedrock/x") is False
-    # After chat remap, openai/anthropic/... is safe for ephemeral client=.
-    assert uses_openai_http_client("openai/anthropic/claude-opus-5-5") is True
 
 
 def test_chat_model_for_openai_compat_gateway_remaps_anthropic() -> None:
@@ -774,7 +702,7 @@ def test_sanitize_responses_input_strips_id() -> None:
 
 
 def _pool_has_socket(client: object) -> bool:
-    from miniswe_plugin.llm_client import _iter_httpx_pools
+    from ageval.plugins.http_transport import iter_httpx_pools as _iter_httpx_pools
 
     for pool in _iter_httpx_pools(client):
         conns = list(getattr(pool, "_connections", None) or [])

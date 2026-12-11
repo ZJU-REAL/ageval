@@ -12,7 +12,7 @@ from ageval.application.suite.planner import (
     recoverable_invoke_keys,
 )
 from ageval.attempt.recover import find_recoverable_invoke_attempt, write_attempt_header
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.model.errors import FATAL_INVOKE_TITLE
 
 _DIGEST = "digest-a"

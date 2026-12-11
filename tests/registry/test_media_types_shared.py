@@ -23,7 +23,6 @@ def test_media_types_aligned() -> None:
     assert PLUGIN_MT == PLUGIN_MEDIA_TYPE
     assert AGENT_MEDIA_TYPE == "application/vnd.ageval.agent.v1.tar+gzip"
     assert results_archive.MEDIA_TYPE == ATTEMPT_RESULT_MEDIA_TYPE
-    assert results_archive.SUITE_MEDIA_TYPE == SUITE_RESULT_MEDIA_TYPE
     assert registry_app.RESULT_MEDIA_TYPE == ATTEMPT_RESULT_MEDIA_TYPE
     assert registry_app.SUITE_RESULT_MEDIA_TYPE == SUITE_RESULT_MEDIA_TYPE
 

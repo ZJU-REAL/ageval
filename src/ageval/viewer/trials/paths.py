@@ -49,10 +49,6 @@ def safe_under(root: Path, relative: str) -> Path:
     return candidate
 
 
-# Back-compat alias used by older viewer call sites.
-_safe_under = safe_under
-
-
 def _read_json_object(path: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None

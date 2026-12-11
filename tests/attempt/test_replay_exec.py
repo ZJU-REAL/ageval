@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from tests.helpers.box import local_box
 
 from ageval.environments.protocol import WORKSPACE_PATH
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.store import ACTIVITY_LOG_REL
 from ageval.plugins.protocol import WinnerRef
 from ageval.plugins.slots import EXECUTOR

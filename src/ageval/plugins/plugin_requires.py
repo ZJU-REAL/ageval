@@ -10,7 +10,7 @@ from typing import Any
 
 from ageval.plugins.host_requires import installed_plugin
 from ageval.plugins.manifest import PluginManifest, PluginRequire
-from ageval.plugins.store import IndexEntry, list_installed
+from ageval.plugins.store import IndexEntry
 
 
 class PluginRequiresError(Exception):
@@ -106,7 +106,3 @@ def list_row_with_requires(entry: IndexEntry) -> dict[str, Any]:
         for c in checks
     ]
     return row
-
-
-def installed_plugin_ids() -> set[str]:
-    return {entry.plugin_id for entry in list_installed()}

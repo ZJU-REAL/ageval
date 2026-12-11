@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from ageval.application.checkpoints import list_checkpoints
 from ageval.cli.main import app
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.checkpoints import CHECKPOINT_FORMAT
 from ageval.evidence.fork_cuts import list_fork_cuts
 

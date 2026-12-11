@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 
@@ -39,27 +38,8 @@ class ExecutorSPI(Protocol):
         ...
 
 
-@runtime_checkable
-class EvaluationRuntimeSPI(Protocol):
-    """Exclusive slot ``evaluation_runtime``: launch the evaluator, return raw.
-
-    Must not call ``bind_evaluation``. PASS enters only when the evaluate
-    phase binds the returned document.
-    """
-
-    async def evaluate(self, ctx: Any) -> dict[str, Any]: ...
-
-
-@runtime_checkable
-class TrajectorySealSPI(Protocol):
-    """Exclusive slot ``trajectory_seal``: author layer C ``trajectory.jsonl``."""
-
-    def seal(self, ctx: Any, turns: list[list[dict[str, Any]]]) -> Path: ...
-
-
 # Chain middleware: async (ctx, value, next) -> value
 NextFn = Callable[[Any], Awaitable[Any]]
-HookHandler = Callable[[Any, Any, NextFn], Awaitable[Any]]
 
 
 @dataclass(frozen=True, slots=True)

@@ -41,9 +41,6 @@ class OrgService:
     def get(self, org_id: str) -> OrgRow | None:
         return self.orgs.get_org(org_id)
 
-    def owner_status(self, org_id: str, auth: TokenInfo) -> str:
-        return self.access.org_owner_status(org_id=org_id, auth=auth)
-
     def create(
         self,
         *,

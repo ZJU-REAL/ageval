@@ -5,7 +5,6 @@ from __future__ import annotations
 from ageval.config.runtime_identity import (
     agent_display_name,
     agent_fingerprint,
-    profile_options,
     project_agent_identity,
     resolve_agent_id,
 )
@@ -57,7 +56,6 @@ def test_extension_row_with_home_files_still_resolves() -> None:
     }
     assert resolve_agent_id(overlay_binding) == "opencode"
     assert agent_display_name(overlay_binding) == "Opencode"
-    assert profile_options(overlay_binding) == {"entry": "opencode"}
 
 
 def test_profile_options_entry_is_the_identity() -> None:
@@ -142,4 +140,3 @@ def test_resolve_agent_id_is_product() -> None:
         == "nooa"
     )
     assert resolve_agent_id({"executor": "dsh"}) == "dsh"
-    assert profile_options(GROK_BUILD) == {"entry": "grok-build"}

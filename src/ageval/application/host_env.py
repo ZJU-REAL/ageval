@@ -9,12 +9,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from ageval.config.dotenv import apply_dotenv_file_into, load_host_env_into
-
-
-def apply_dotenv_file(path: Path, *, override: bool = False) -> int:
-    """Apply one dotenv file. Returns number of keys newly set (or overridden)."""
-    return apply_dotenv_file_into(path, os.environ, override=override)
+from ageval.config.dotenv import load_host_env_into
 
 
 def load_host_env_files(*, package_root: Path) -> list[str]:

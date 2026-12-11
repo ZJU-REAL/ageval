@@ -12,7 +12,7 @@ import pytest
 from ageval.application.composition import build_lock_command
 from ageval.application.run import run_attempt
 from ageval.attempt.recover import write_attempt_header
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.evidence.locators import default_runs_root
 
 REPO = Path(__file__).resolve().parents[2]

@@ -6,7 +6,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ageval.plugins.host_requires import installed_plugin
 from ageval.plugins.manifest import (
     PluginManifestError,
     load_manifest,
@@ -207,30 +206,3 @@ def _unsatisfied(plugin_id: str, hint: str | None, detail: str) -> PluginRequire
         f"plugin_requires {plugin_id!r} unsatisfied: {detail}{suffix}",
         kind="plugin_requires_unsatisfied",
     )
-
-
-def required_package_roots(plugin_id: str) -> list[Path]:
-    """Installed package roots for *plugin_id* and its requires (cycle-safe)."""
-    roots: list[Path] = []
-    seen: set[str] = set()
-
-    def walk(pid: str, stack: tuple[str, ...]) -> None:
-        if pid in stack:
-            chain = " -> ".join((*stack, pid))
-            raise PluginRequiresError(
-                f"plugin_requires cycle: {chain}",
-                kind="plugin_requires_cycle",
-            )
-        if pid in seen:
-            return
-        found = installed_plugin(pid)
-        if found is None:
-            return
-        seen.add(pid)
-        _manifest, root = found
-        roots.append(root)
-        for item in _manifest.plugin_requires:
-            walk(item.plugin_id, (*stack, pid))
-
-    walk(plugin_id, ())
-    return roots

@@ -12,7 +12,6 @@ import yaml
 PLUGIN_FORMAT = "ageval.plugin/1"
 MANIFEST_NAMES = ("plugin.yaml", "ageval.plugin.yaml")
 # Default Hub official-org allowlist (org slug). Runtime lock/run never consults this.
-DEFAULT_OFFICIAL_ORG = "official"
 # Same slash form as Dataset dataset_id. Not org.name. Official is mixed-case.
 _PLUGIN_ID_SEGMENT = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$")
 HOST_REQUIRES_KEYS = frozenset({"import", "file", "hint"})

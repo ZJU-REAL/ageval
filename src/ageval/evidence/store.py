@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import threading
@@ -521,12 +520,6 @@ class AttemptEvidenceStore:
         if not base.is_dir():
             return []
         return sorted(p for p in base.iterdir() if p.is_dir())
-
-    def digest_file(self, relative: str) -> str:
-        path = self.path(relative)
-        h = hashlib.sha256()
-        h.update(path.read_bytes())
-        return f"sha256:{h.hexdigest()}"
 
     # --- internal I/O ---
 

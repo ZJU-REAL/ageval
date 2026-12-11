@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import Any, BinaryIO, Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -31,19 +31,6 @@ def sha256_file(path: Path, *, chunk: int = 1024 * 1024) -> str:
                 break
             digest.update(block)
     return f"sha256:{digest.hexdigest()}"
-
-
-def copy_fileobj(src: BinaryIO, dest: Path, *, chunk: int = 1024 * 1024) -> int:
-    written = 0
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with dest.open("wb") as out:
-        while True:
-            block = src.read(chunk)
-            if not block:
-                break
-            out.write(block)
-            written += len(block)
-    return written
 
 
 def read_blob(blobs: Any, blob_digest: str, *, prefix: str) -> bytes | None:

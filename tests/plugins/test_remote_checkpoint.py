@@ -21,11 +21,11 @@ from ageval.environments.remote_state import (
     parse_state_document,
     push_restored_tree,
 )
-from ageval.evidence.activity import ActivityLog
+from ageval.evidence.activity_log import ActivityLog
 from ageval.plugins.contrib.daytona.host import DaytonaHost
 from ageval.plugins.contrib.e2b.host import E2BHost, attempt_tree_command
 from ageval.plugins.contrib.ssh.host import SSHHost
-from ageval.runtime.parent_agent import _activity_usage
+from ageval.runtime.activity_bridge import activity_usage as _activity_usage
 
 
 def _spec(tmp_path: Path) -> BoxSpec:

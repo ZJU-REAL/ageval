@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, MutableMapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 # Patterns that indicate secrets / credentials in serialized evidence.
@@ -154,9 +154,3 @@ def redact_and_assert(value: Any, *, extra_sentinels: Iterable[str] = ()) -> Any
     cleaned = redact_value(value, extra_sentinels=extra_sentinels)
     assert_clean(cleaned, extra_sentinels=extra_sentinels)
     return cleaned
-
-
-def register_sentinel(bucket: MutableMapping[str, str], name: str, value: str) -> None:
-    """Helper for tests: record a sentinel value that must never appear on disk."""
-    if value:
-        bucket[name] = value

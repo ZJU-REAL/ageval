@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ageval.evidence.activity import chat_messages_for_wire, openai_tool_calls
+from ageval.evidence.activity_projection import chat_messages_for_wire, openai_tool_calls
 from ageval.plugins.step_activity import (
     StepReplay,
     checkpoint_prepare,

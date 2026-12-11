@@ -146,7 +146,7 @@ def test_live_stdio_pid_blocks_recovery_attach(tmp_path: Path) -> None:
 
     from ageval.attempt.ctx import AttemptCtx
     from ageval.attempt.recover import classify_environment, write_attempt_header
-    from ageval.evidence.activity import ActivityLog
+    from ageval.evidence.activity_log import ActivityLog
     from ageval.evidence.store import AttemptEvidenceStore
     from ageval.plugins.protocol import ExtensionGraph
     from ageval.plugins.registry import ExtensionRegistry

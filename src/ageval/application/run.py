@@ -71,9 +71,9 @@ from ageval.plugins.image_layers import layers_for_graph
 from ageval.plugins.protocol import ExtensionGraph
 from ageval.plugins.services import ServiceTable
 from ageval.plugins.slots import ENVIRONMENT
-from ageval.runtime.agent_service_protocol import AgentServiceServer
 from ageval.runtime.cancellation import CancellationSignal
 from ageval.runtime.identity import IdentityFactory
+from ageval.runtime.rpc_transport import AgentServiceServer
 
 
 @dataclass(frozen=True)

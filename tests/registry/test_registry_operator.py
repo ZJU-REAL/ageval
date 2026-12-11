@@ -695,30 +695,6 @@ def test_suite_upload_rejects_suite_pass_field(
     assert "PASS" in ei.value.message or "pass" in ei.value.message
 
 
-def test_multipart_payload_trailing_lf_preserved() -> None:
-    """Archive bytes ending in 0x0a must not be stripped (gzip footer risk)."""
-    from services.registry.http.dispatch import parse_multipart
-
-    archive = b"hello-archive-payload\n"
-    boundary = "testbound"
-    body = (
-        (
-            f"--{boundary}\r\n"
-            'Content-Disposition: form-data; name="metadata"\r\n'
-            "Content-Type: application/json\r\n\r\n"
-            '{"k":1}\r\n'
-            f"--{boundary}\r\n"
-            'Content-Disposition: form-data; name="archive"\r\n'
-            "Content-Type: application/octet-stream\r\n\r\n"
-        ).encode()
-        + archive
-        + f"\r\n--{boundary}--\r\n".encode()
-    )
-    parts = parse_multipart(body, f"multipart/form-data; boundary={boundary}")
-    assert parts["archive"] == archive
-    assert parts["archive"].endswith(b"\n")
-
-
 def _write_lock(run_dir: Path, *, task_id: str = "hello") -> None:
     (run_dir / "lock.json").write_text(
         json.dumps(

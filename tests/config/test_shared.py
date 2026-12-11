@@ -10,7 +10,6 @@ from tests.helpers.lock import lock_with_profiles
 from ageval.config.errors import ConfigError
 from ageval.config.shared import (
     find_task_shared_shadows,
-    top_level_import_names,
     validate_shared_layout,
 )
 
@@ -63,16 +62,6 @@ evaluation:
         lib = task_dir / "lib"
         lib.mkdir(exist_ok=True)
         (lib / f"{lib_mod}.py").write_text(f"NAME = {lib_mod!r}\n", encoding="utf-8")
-
-
-def test_top_level_import_names(tmp_path: Path) -> None:
-    lib = tmp_path / "lib"
-    lib.mkdir()
-    (lib / "bridge.py").write_text("x=1\n", encoding="utf-8")
-    (lib / "pkg").mkdir()
-    (lib / "pkg" / "__init__.py").write_text("", encoding="utf-8")
-    (lib / "__pycache__").mkdir()
-    assert top_level_import_names(lib) == {"bridge", "pkg"}
 
 
 def test_no_shared_is_noop(tmp_path: Path) -> None:

@@ -12,7 +12,8 @@ from typing import Any
 from ageval.config.errors import ConfigError
 from ageval.environments.box_state import read_partial_output, write_cursor, write_nonce
 from ageval.environments.protocol import ProbeStatus
-from ageval.evidence.activity import ActivityLog, ActivityRecord
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_schema import ActivityRecord
 from ageval.evidence.attempt_record import RESULT_FILENAME, read_attempt_result
 from ageval.evidence.checkpoints import CheckpointStore
 from ageval.evidence.locators import default_runs_root
@@ -20,18 +21,6 @@ from ageval.evidence.store import ACTIVITY_LOG_REL, AGENT_BOX_REL
 from ageval.model.errors import is_recoverable_agent_invoke_result
 
 logger = logging.getLogger(__name__)
-
-_NO_SEAL = frozenset(
-    {
-        "attempt_still_busy",
-        "activity_log_missing",
-    }
-)
-
-
-def leaves_result_unwritten(title: str | None) -> bool:
-    """True when recovery must exit 2 without sealing ``result.json``."""
-    return title in _NO_SEAL
 
 
 def new_nonce() -> str:
@@ -236,7 +225,7 @@ def _checkpoint_prepare(ctx: Any):
 
 
 def _reconcile_open_steps(ctx: Any, log: Any) -> None:
-    from ageval.evidence.activity import ActivityScope, reconcile_inflight_tail
+    from ageval.evidence.activity_scope import ActivityScope, reconcile_inflight_tail
 
     seen: set[tuple[str, str]] = set()
     for record in list(log.records):
@@ -336,7 +325,7 @@ def _adopt_last_exit(ctx: Any, probe: ProbeStatus) -> None:
             inflight = record
     if inflight is None:
         return
-    from ageval.evidence.activity import ActivityScope
+    from ageval.evidence.activity_scope import ActivityScope
 
     scope = ActivityScope(
         log,

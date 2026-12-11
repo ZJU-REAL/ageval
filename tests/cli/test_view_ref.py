@@ -6,7 +6,6 @@ import json
 import shutil
 from pathlib import Path
 
-import pytest
 from typer.testing import CliRunner
 
 from ageval.cli.main import app
@@ -89,13 +88,3 @@ def test_lookup_version_none_when_ambiguous(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert PackageCache(cache_root).lookup_version("test/suite-min", "0.1.0") is None
-
-
-def test_open_dataset_version_ref_uses_cache(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from ageval.viewer import browse
-
-    planted = _plant_cache(tmp_path / "cache")
-    monkeypatch.setenv("AGEVAL_CACHE_ROOT", str(tmp_path / "cache"))
-    assert browse.open_dataset("test/suite-min@0.1.0") == planted.resolve()

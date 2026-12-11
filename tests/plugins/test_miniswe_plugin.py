@@ -658,7 +658,7 @@ async def test_trajectory_collect_stamps_own_source() -> None:
 
 
 def test_usage_sums_response_tokens_and_skips_zero_cost() -> None:
-    from miniswe_plugin.usage import usage_from_messages
+    from ageval.plugins.http_transport import sum_messages_usage as usage_from_messages
 
     def message(prompt: int, completion: int, cached: int, cost: float) -> dict:
         return {
@@ -685,7 +685,7 @@ def test_usage_sums_response_tokens_and_skips_zero_cost() -> None:
 
 
 def test_usage_keeps_a_positive_reported_cost() -> None:
-    from miniswe_plugin.usage import usage_from_messages
+    from ageval.plugins.http_transport import sum_messages_usage as usage_from_messages
 
     usage = usage_from_messages(
         [
@@ -709,7 +709,7 @@ def test_usage_sums_responses_api_top_level_input_output_tokens() -> None:
     ``output_tokens`` (and ``input_tokens_details.cached_tokens``). There is no
     nested ``extra.response``.
     """
-    from miniswe_plugin.usage import usage_from_messages
+    from ageval.plugins.http_transport import sum_messages_usage as usage_from_messages
 
     messages = [
         {
@@ -743,7 +743,7 @@ def test_usage_sums_responses_api_top_level_input_output_tokens() -> None:
 
 
 def test_usage_prefers_nested_chat_over_top_level() -> None:
-    from miniswe_plugin.usage import usage_from_messages
+    from ageval.plugins.http_transport import sum_messages_usage as usage_from_messages
 
     usage = usage_from_messages(
         [

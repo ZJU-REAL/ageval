@@ -6,7 +6,7 @@ import threading
 import time
 from typing import Any
 
-from ageval.evidence.activity import ActivityScope
+from ageval.evidence.activity_scope import ActivityScope
 from ageval.evidence.redaction import IncrementalTextRedactor
 from ageval.plugins.agent_result import AgentResult
 

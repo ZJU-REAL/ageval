@@ -14,12 +14,8 @@ import re
 from collections.abc import Mapping
 
 from ageval.config.digest import canonical_json_bytes
-from ageval.config.profile_inspect import (
-    acp_entry_from_profile,
-    plugin_row_options,
-    secret_free_options,
-)
-from ageval.config.schema_types import AgentIdentityDict, RuntimeRefDict
+from ageval.config.profile_inspect import acp_entry_from_profile
+from ageval.config.schema_types import AgentIdentityDict
 
 _TOKEN_SPLIT = re.compile(r"[-_]+")
 _TRANSPORT = "acp"
@@ -65,40 +61,6 @@ def agent_display_name(profile: Mapping[str, object] | None) -> str:
     agent = resolve_agent_id(raw)
     stem = _humanize(agent) if agent else ""
     return stem or "Runtime"
-
-
-def runtime_refs_from_overlay(overlay: Mapping[str, object] | None) -> list[RuntimeRefDict]:
-    """Per-role plaza refs from ``job_overlay.agent_profiles``. Empty if none."""
-    if not isinstance(overlay, Mapping):
-        return []
-    profiles = overlay.get("agent_profiles")
-    if not isinstance(profiles, Mapping):
-        return []
-    refs: list[RuntimeRefDict] = []
-    for role, raw in profiles.items():
-        if not isinstance(raw, Mapping):
-            continue
-        role_id = str(role).strip()
-        rid = agent_fingerprint(raw)
-        if not role_id or not rid:
-            continue
-        refs.append(
-            {
-                "role": role_id,
-                "runtime_id": rid,
-                "display_name": agent_display_name(raw),
-            }
-        )
-    return refs
-
-
-def profile_options(profile: Mapping[str, object] | None) -> dict[str, object]:
-    """Secret-free executor-plugin row options (not the shared profile bag)."""
-    raw: Mapping[str, object] = profile if isinstance(profile, Mapping) else {}
-    executor = str(raw.get("executor") or "").strip()
-    if not executor:
-        return {}
-    return secret_free_options(plugin_row_options(raw, executor))
 
 
 def _humanize(stem: str) -> str:

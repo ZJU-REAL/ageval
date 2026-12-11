@@ -270,14 +270,6 @@ def merge_plugin_refs(*groups: Sequence[Mapping[str, str]]) -> list[dict[str, st
     return sorted(found.values(), key=lambda r: r["plugin_id"])
 
 
-def plugins_from_run_lock(
-    dataset_root: Path,
-    run_id: str | None,
-) -> list[dict[str, str]]:
-    _, _, plugins = _projections_from_lock_doc(load_run_lock_doc(dataset_root, run_id))
-    return plugins
-
-
 def fingerprint_for_job_overlay(overlay: Mapping[str, Any] | None) -> str:
     """Fingerprint the suite job binding axis (profiles.yaml / job_overlay).
 
@@ -347,15 +339,6 @@ def job_overlays_compatible(
             if _binding_role_key(binding) != _binding_role_key(suite_b):
                 return False
     return True
-
-
-def topology_key(actors: Sequence[Mapping[str, str]]) -> str:
-    """Role topology only (profile_id + entry); model ignored for shape compare."""
-    shape = [
-        {"profile_id": a.get("profile_id") or "", "entry": a.get("entry") or ""} for a in actors
-    ]
-    shape.sort(key=lambda r: (r["profile_id"], r["entry"]))
-    return json.dumps(shape, sort_keys=True, separators=(",", ":"))
 
 
 def derive_labels(actors: Sequence[Mapping[str, str]]) -> tuple[str, str]:
@@ -511,85 +494,6 @@ def _projections_from_lock_doc(
     bindings = data.get("extension_bindings")
     plugins = plugins_from_extension_bindings(bindings if isinstance(bindings, Mapping) else None)
     return actors, overlay, plugins
-
-
-def load_actors_from_run_lock(
-    dataset_root: Path,
-    run_id: str | None,
-) -> list[dict[str, str]] | None:
-    """Read actors from Attempt ``lock.json`` under ``.ageval/runs/<run_id>/``.
-
-    Returns None if missing/unreadable (caller may fall back to live lock).
-    """
-    actors, _, _ = _projections_from_lock_doc(load_run_lock_doc(dataset_root, run_id))
-    return actors
-
-
-def load_job_overlay_from_run_lock(
-    dataset_root: Path,
-    run_id: str | None,
-) -> dict[str, Any] | None:
-    """Secret-free ``job_overlay`` from Attempt lock (#59), if recorded."""
-    _, overlay, _ = _projections_from_lock_doc(load_run_lock_doc(dataset_root, run_id))
-    return overlay
-
-
-def load_actors_from_task_lock(
-    dataset_root: Path,
-    task_id: str,
-    *,
-    overrides: dict[str, Any] | None = None,
-    profiles_path: Path | str | None = None,
-    layout: str = "ageval",
-) -> list[dict[str, str]]:
-    """Lock a task (same overrides as suite) and project agent_profiles."""
-    from ageval.application.composition import build_lock_command
-    from ageval.config.model import thaw
-
-    lock = (
-        build_lock_command()
-        .lock(
-            dataset_root,
-            task_id,
-            overrides=overrides,
-            profiles_path=profiles_path,
-            layout=layout,
-        )
-        .lock
-    )
-    profiles = thaw(lock.agent_profiles)
-    if not isinstance(profiles, list):
-        return []
-    return actors_summary_from_profiles(profiles)
-
-
-def load_job_overlay_from_task_lock(
-    dataset_root: Path,
-    task_id: str,
-    *,
-    overrides: dict[str, Any] | None = None,
-    profiles_path: Path | str | None = None,
-    layout: str = "ageval",
-) -> dict[str, Any] | None:
-    """Live-lock a task and project secret-free job_overlay (#59)."""
-    from ageval.application.composition import build_lock_command
-    from ageval.config.model import thaw
-
-    lock = (
-        build_lock_command()
-        .lock(
-            dataset_root,
-            task_id,
-            overrides=overrides,
-            profiles_path=profiles_path,
-            layout=layout,
-        )
-        .lock
-    )
-    if lock.job_overlay is None:
-        return None
-    overlay = thaw(lock.job_overlay)
-    return dict(overlay) if isinstance(overlay, dict) else None
 
 
 def _suite_level_job_overlay(

@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 
 from ageval.config.errors import ConfigError
-from ageval.evidence.activity import ActivityLog, ActivityScope
+from ageval.evidence.activity_log import ActivityLog
+from ageval.evidence.activity_scope import ActivityScope
 from ageval.model.usage import Usage, UsageUnavailable
 from ageval.plugins.contrib.anthropic_http.executor import AnthropicHTTPExecutor
 from ageval.plugins.contrib.anthropic_http.options import AnthropicHTTPOptions

@@ -117,21 +117,6 @@ def run_ids_from_summary(summary: Mapping[str, Any]) -> set[str]:
     return ids
 
 
-def referenced_run_ids(dataset_root: Path, suite_items: list[dict[str, Any]]) -> set[str]:
-    ids: set[str] = set()
-    root = dataset_root.expanduser().resolve(strict=False)
-    for row in suite_items:
-        job_id = str(row.get("job_id") or "")
-        if not job_id:
-            continue
-        try:
-            summary = load_summary(suite_root(root) / job_id / "summary.json")
-        except ConfigError:
-            continue
-        ids.update(run_ids_from_summary(summary))
-    return ids
-
-
 def iter_attempt_dirs(dataset_root: Path, *, manifest: Any = None) -> list[tuple[str, Path]]:
     root = dataset_root.expanduser().resolve(strict=False)
     found: list[tuple[str, Path]] = []

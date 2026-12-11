@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -88,39 +87,6 @@ class TokenStoreProtocol(Protocol):
     def auth_for(self, raw_token: str | None) -> TokenInfo: ...
 
     def scopes_for(self, raw_token: str | None) -> frozenset[str]: ...
-
-
-class TokenStore(TokenStoreProtocol):
-    """In-memory tokens (tests). Prefer SqliteTokenStore / PostgresTokenStore."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._tokens: dict[str, TokenInfo] = {}
-
-    def hash_token(self, raw: str) -> str:
-        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
-
-    def add(
-        self,
-        raw_token: str,
-        scopes: set[str] | frozenset[str],
-        *,
-        github_user: str | None = None,
-    ) -> None:
-        with self._lock:
-            self._tokens[self.hash_token(raw_token)] = TokenInfo(
-                scopes=frozenset(scopes),
-                user_id=normalize_user_id(github_user),
-            )
-
-    def auth_for(self, raw_token: str | None) -> TokenInfo:
-        if not raw_token:
-            return TokenInfo(scopes=frozenset())
-        with self._lock:
-            return self._tokens.get(self.hash_token(raw_token), TokenInfo(scopes=frozenset()))
-
-    def scopes_for(self, raw_token: str | None) -> frozenset[str]:
-        return self.auth_for(raw_token).scopes
 
 
 class PersistentTokenStore(TokenStoreProtocol):

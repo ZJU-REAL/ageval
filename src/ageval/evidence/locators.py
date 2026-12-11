@@ -316,32 +316,3 @@ def resolve_run_dir(
     if bare.is_dir():
         return bare
     return cand if cand.exists() else None
-
-
-def portable_artifact_ref(
-    path: Path | str,
-    *,
-    run_dir: Path | str | None = None,
-    hold_dir: Path | str | None = None,
-) -> str:
-    """Portable form for a published artifact path under the Attempt hold/run.
-
-    Prefer path relative to *run_dir* or *hold_dir*; otherwise basename only.
-    Never seals host temp roots (``/var/folders``, ``/tmp/ageval-artifacts-…``).
-    """
-    p = Path(path)
-    for base in (run_dir, hold_dir):
-        if base is None:
-            continue
-        base_p = Path(base)
-        try:
-            abs_p = p if p.is_absolute() else (base_p / p)
-            abs_p = abs_p.resolve(strict=False)
-            abs_base = base_p.resolve(strict=False)
-            rel = abs_p.relative_to(abs_base)
-            text = rel.as_posix()
-            if text and not text.startswith(".."):
-                return text
-        except (ValueError, OSError):
-            continue
-    return p.name

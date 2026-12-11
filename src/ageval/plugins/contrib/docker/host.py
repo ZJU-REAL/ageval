@@ -113,9 +113,6 @@ class DockerStdio:
         self._stderr_tail = buf
         threading.Thread(target=_run, daemon=True).start()
 
-    def stderr_tail(self) -> str:
-        return bytes(self._stderr_tail).decode("utf-8", "replace")
-
 
 @environment_plugin(priority=100, source="first-party")
 class DockerHost(BaseEnvironment):

@@ -27,8 +27,10 @@ from ageval.cli import (
     cmd_preempt,  # noqa: F401
     cmd_registry,
     cmd_replay,  # noqa: F401
-    cmd_results,
     cmd_view_tasks_lock,  # noqa: F401
+)
+from ageval.cli import (
+    results as cli_results,
 )
 from ageval.cli.app import app as app
 from ageval.cli.version import version_callback
@@ -55,7 +57,7 @@ cmd_plugin.register(app)
 cmd_agent.register(app)
 cmd_registry.register(app)
 cmd_cache.register(app)
-cmd_results.register(app)
+cli_results.register(app)
 cmd_jobs.register(app)
 
 

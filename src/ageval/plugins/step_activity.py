@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from ageval.evidence.activity import ActivityRecord, ActivityScope
+from ageval.evidence.activity_schema import ActivityRecord
+from ageval.evidence.activity_scope import ActivityScope
 
 
 def scope_of(executor: Any) -> ActivityScope | None:

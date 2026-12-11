@@ -51,16 +51,6 @@ DEFAULT_EXCLUDED_RELS = frozenset(
 )
 
 
-def exclude_keyless_rels(home_rels: Iterable[str]) -> frozenset[str]:
-    """Map ``keyless_auth_paths`` (home-relative) onto checkpoint rel paths."""
-    out = set(DEFAULT_EXCLUDED_RELS)
-    for rel in home_rels:
-        text = str(rel).strip().lstrip("/")
-        if text:
-            out.add(f"home/{text}")
-    return frozenset(out)
-
-
 def prune_checkpoints(attempt_dir: Path) -> None:
     """Remove the checkpoint store after the Attempt is settled."""
     root = attempt_dir / CHECKPOINTS_DIR_REL

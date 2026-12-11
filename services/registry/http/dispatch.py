@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shutil
 import tempfile
 from collections.abc import Mapping
@@ -83,40 +82,6 @@ def octet_result(
         **cors_headers(),
     }
     return HttpResult(200, headers, body=data or b"", stream=stream)
-
-
-def parse_multipart(body: bytes, content_type: str) -> dict[str, bytes]:
-    """Parse multipart/form-data without corrupting binary parts.
-
-    Only strip framing CRLF at the part boundary — never rstrip the payload
-    (gzip archives may legitimately end in 0x0d / 0x0a).
-    """
-    m = re.search(r"boundary=([^;]+)", content_type)
-    if not m:
-        raise ValueError("missing multipart boundary")
-    boundary = m.group(1).strip().encode()
-    parts = body.split(b"--" + boundary)
-    out: dict[str, bytes] = {}
-    for part in parts:
-        if part in (b"", b"--\r\n", b"--", b"\r\n"):
-            continue
-        if part.startswith(b"--"):
-            continue
-        if part.startswith(b"\r\n"):
-            part = part[2:]
-        if part.endswith(b"--"):
-            part = part[:-2]
-        if part.endswith(b"\r\n"):
-            part = part[:-2]
-        header_blob, sep, data = part.partition(b"\r\n\r\n")
-        if not sep:
-            continue
-        headers = header_blob.decode("utf-8", errors="replace")
-        name_m = re.search(r'name="([^"]+)"', headers)
-        if not name_m:
-            continue
-        out[name_m.group(1)] = data
-    return out
 
 
 def _header(headers: Mapping[str, str], name: str) -> str:

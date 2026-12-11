@@ -222,7 +222,7 @@ def open_fresh_activity(
     suite_run_id: str | None,
 ) -> Any:
     """Open a new ``activity.jsonl`` and write its Attempt header if absent."""
-    from ageval.evidence.activity import ActivityLog
+    from ageval.evidence.activity_log import ActivityLog
 
     log = ActivityLog.open(evidence.root / ACTIVITY_LOG_REL, sentinels=tuple(evidence.sentinels))
     if log.header() is None and not log.corrupt:

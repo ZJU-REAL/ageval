@@ -12,22 +12,15 @@ from urllib.request import urlopen
 
 import pytest
 
-from ageval.viewer import browse
+from ageval.application.local_jobs.display import commands_for
 from ageval.viewer.server import make_handler, serve_viewer
 
 REPO = Path(__file__).resolve().parents[2]
 SUITE = REPO / "tests" / "fixtures" / "datasets" / "suite-min"
 
 
-def test_dataset_overview_suite_min() -> None:
-    ov = browse.dataset_overview(SUITE)
-    assert ov["dataset_id"] == "test/suite-min"
-    assert ov["task_count"] >= 3
-    assert "alpha" in ov["task_ids"]
-
-
 def test_commands_include_run_task() -> None:
-    cmds = browse.commands_for(SUITE, task_id="alpha")
+    cmds = commands_for(SUITE, task_id="alpha")
     assert "ageval run" in cmds["run_task"]
     assert "--task alpha" in cmds["run_task"]
     assert "ageval lock" in cmds["lock_task"]

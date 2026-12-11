@@ -16,11 +16,12 @@ _SRC = ROOT / "plugins" / "miniswe" / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from miniswe_plugin.llm_client import (  # noqa: E402
-    TransportStall,
-    _anthropic_tools,
-    convert_chat_messages_to_anthropic,
-    post_messages_api,
+from miniswe_plugin.llm_client import post_messages_api  # noqa: E402
+
+from ageval.model.errors import TransportStall  # noqa: E402
+from ageval.plugins.http_transport import (  # noqa: E402
+    anthropic_tools,
+    convert_messages_to_anthropic,
 )
 
 BASH = {
@@ -34,19 +35,20 @@ BASH = {
 
 
 def test_conversion_without_cache_control_for_strict_gateways() -> None:
-    system, turns = convert_chat_messages_to_anthropic(
+    system, turns = convert_messages_to_anthropic(
         [
             {"role": "system", "content": "SYS"},
             {"role": "user", "content": "hi"},
         ],
         use_cache=False,
+        merge_consecutive=True,
     )
     assert system == "SYS"
     assert "cache_control" not in json.dumps(turns)
 
 
 def test_conversion_keeps_tool_round_trip_and_cache_breakpoints() -> None:
-    system, turns = convert_chat_messages_to_anthropic(
+    system, turns = convert_messages_to_anthropic(
         [
             {"role": "system", "content": "SYS"},
             {"role": "user", "content": "hi"},
@@ -62,7 +64,9 @@ def test_conversion_keeps_tool_round_trip_and_cache_breakpoints() -> None:
                 ],
             },
             {"role": "tool", "tool_call_id": "t1", "content": "a.txt"},
-        ]
+        ],
+        use_cache=True,
+        merge_consecutive=True,
     )
     assert system == [{"type": "text", "text": "SYS", "cache_control": {"type": "ephemeral"}}]
     assert turns[1]["content"][-1] == {
@@ -82,7 +86,7 @@ def test_conversion_keeps_tool_round_trip_and_cache_breakpoints() -> None:
 
 
 def test_tools_convert_to_anthropic_schema() -> None:
-    tools = _anthropic_tools([BASH])
+    tools = anthropic_tools([BASH], include_empty_description=True)
     assert tools == [
         {
             "name": "bash",

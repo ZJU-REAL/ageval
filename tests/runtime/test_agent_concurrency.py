@@ -16,8 +16,8 @@ from tests.helpers.agent_binding import ScriptedBinder
 
 from ageval.evidence.store import AttemptEvidenceStore
 from ageval.plugins.agent_result import AgentResult
-from ageval.runtime.agent_service_protocol import AgentServiceServer, agent_service_client_call
 from ageval.runtime.parent_agent import ParentAgentService
+from ageval.runtime.rpc_transport import AgentServiceServer, agent_service_client_call
 from ageval_sdk import Agent
 
 ATTEMPT = "attempt_" + "b" * 16
