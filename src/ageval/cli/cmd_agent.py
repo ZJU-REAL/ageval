@@ -142,18 +142,25 @@ def agent_show(
 ) -> None:
     """Show one installed agent's manifest (secret-free by construction)."""
     from ageval.agents.manifest import load_agent_manifest
-    from ageval.agents.store import load_index, resolve_installed_ref, resolve_package_root
+    from ageval.agents.store import (
+        AgentIndexEntry,
+        load_index,
+        resolve_installed_ref,
+        resolve_package_root,
+    )
     from ageval.config.errors import ConfigError
 
-    try:
+    def _resolve() -> tuple[AgentIndexEntry, Path]:
         agent_id, _, version = ref.rpartition("@")
         if agent_id and version:
-            entry, root = resolve_installed_ref(agent_id, version)
-        else:
-            entry = load_index().find(ref)
-            if entry is None:
-                raise ConfigError("invalid_package", f"agent not installed: {ref!r}", location=ref)
-            root = resolve_package_root(entry)
+            return resolve_installed_ref(agent_id, version)
+        found = load_index().find(ref)
+        if found is None:
+            raise ConfigError("invalid_package", f"agent not installed: {ref!r}", location=ref)
+        return found, resolve_package_root(found)
+
+    try:
+        entry, root = _resolve()
         manifest = load_agent_manifest(root)
     except ConfigError as exc:
         emit({"ok": False, "error": exc.error_code, "message": str(exc)}, err=True)

@@ -119,10 +119,7 @@ class PackageCache:
         tmp = Path(tempfile.mkdtemp(prefix=".ageval-cache-tmp-", dir=str(final.parent)))
         try:
             extract_archive(archive, tmp)
-            got = compute_package_digest(tmp)
-            if got != package_digest:
-                msg = f"package digest mismatch after extract: expected {package_digest}, got {got}"
-                raise ValueError(msg)
+            _verify_extracted_digest(tmp, package_digest)
             marker = {
                 "package_digest": package_digest,
                 "dataset_id": dataset_id,
@@ -135,10 +132,11 @@ class PackageCache:
             if final.exists():
                 shutil.rmtree(final)
             tmp.rename(final)
-            return final
         except Exception:
             shutil.rmtree(tmp, ignore_errors=True)
             raise
+        else:
+            return final
 
     # --- git sources -------------------------------------------------------
 
@@ -200,10 +198,18 @@ class PackageCache:
             if final.exists():
                 shutil.rmtree(final)
             tmp.rename(final)
-            return final
         except Exception:
             shutil.rmtree(tmp, ignore_errors=True)
             raise
+        else:
+            return final
+
+
+def _verify_extracted_digest(root: Path, expected: str) -> None:
+    got = compute_package_digest(root)
+    if got != expected:
+        msg = f"package digest mismatch after extract: expected {expected}, got {got}"
+        raise ValueError(msg)
 
 
 def _git_cache_root_ok(entry: Path) -> bool:

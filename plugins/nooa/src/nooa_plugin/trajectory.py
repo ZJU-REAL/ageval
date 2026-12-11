@@ -653,9 +653,10 @@ def _event_to_dict(ev: Any) -> dict[str, object] | None:
         name = type(ev).__name__ if not isinstance(ev, Mapping) else _event_type(row)
         if name and "event_type" not in row:
             row["event_type"] = name
-        return row
     except _TAP_ERRORS:
         return {"event_type": type(ev).__name__, "repr": str(ev)[:500]}
+    else:
+        return row
 
 
 def _jsonable(value: Any) -> Any:

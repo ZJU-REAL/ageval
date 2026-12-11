@@ -8,6 +8,7 @@ import inspect
 import itertools
 import json
 import socket
+import sys
 import threading
 import time
 from collections import deque
@@ -314,9 +315,8 @@ def build_bearer_headers(
 
 def flush_litellm_cache(close_fn: Callable[[Any], None] = close_http_client) -> None:
     """Best-effort teardown of LiteLLM's process-wide cached HTTP clients."""
-    try:
-        import litellm
-    except ImportError:
+    litellm = sys.modules.get("litellm")
+    if litellm is None:
         return
     for attr in ("client_session", "aclient_session"):
         session = getattr(litellm, attr, None)

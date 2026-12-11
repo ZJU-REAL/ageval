@@ -34,10 +34,7 @@ class PublishCommand:
         *draft* writes the dataset draft slot (overwrite) instead of a release.
         """
         root = dataset_root.expanduser().resolve(strict=False)
-        try:
-            manifest = load_dataset_manifest(root)
-        except ConfigError:
-            raise
+        manifest = load_dataset_manifest(root)
 
         package_digest = compute_package_digest(root)
         visibility = "public" if public else "private"

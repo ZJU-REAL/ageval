@@ -99,10 +99,10 @@ def display_path(path: Path | str) -> str:
     raw = Path(path)
     try:
         rel = raw.expanduser().resolve().relative_to(Path.cwd().resolve())
-        text = str(rel)
-        return "." if text == "." else text
     except (OSError, ValueError):
         return str(raw)
+    text = str(rel)
+    return "." if text == "." else text
 
 
 def format_duration_ms(ms: float | None) -> str:

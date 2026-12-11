@@ -246,7 +246,6 @@ class RegistryHttpApi(
             ctype = _header(ctx.headers, "Content-Type")
             meta, archive = extract_multipart_archive(spool, ctype, work)
             spool.unlink(missing_ok=True)
-            return meta, archive, work
         except RegistryAppError as exc:
             shutil.rmtree(work, ignore_errors=True)
             return _caught(exc)
@@ -256,6 +255,8 @@ class RegistryHttpApi(
                 400,
                 {"error": "invalid_request", "message": f"bad multipart: {exc}"},
             )
+        else:
+            return meta, archive, work
 
     def _visibility_body(self) -> str | HttpResult:
         body = self._read_json_body()

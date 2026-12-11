@@ -165,7 +165,6 @@ async def _run(frames: _Frames) -> int:
                 "attempt_id": attempt_id,
             }
         )
-        return 0
     except AttemptPreempted:
         frames.send(
             {
@@ -185,6 +184,8 @@ async def _run(frames: _Frames) -> int:
             }
         )
         return 1
+    else:
+        return 0
     finally:
         ctx.close()
 

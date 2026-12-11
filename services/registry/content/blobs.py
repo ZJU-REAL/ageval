@@ -150,9 +150,10 @@ class S3BlobStore:
         key = self._object_key(blob_digest, prefix)
         try:
             self._client.head_object(Bucket=self.bucket, Key=key)
-            return
         except self._ClientError:
             pass
+        else:
+            return
         if isinstance(source, Path):
             self._client.upload_file(str(source), self.bucket, key)
             return

@@ -3,12 +3,13 @@
 Concise static map of module ownership, control flow, and enforced boundaries.
 Structural invariants are checked automatically by `tests/architecture/` and `scripts/check.sh` (do not update this file on routine feature PRs — update only when top-level modules or seams move).
 
-## End-to-end control flow
+## End-to-end control flow & package layering
 
 ```text
-CLI (src/ageval/cli/)
-  → Composition Root (src/ageval/application/composition.py)
-  → Application Use Cases (src/ageval/application/: lock, run, campaign, suite, local_jobs, registry_ops)
+CLI (src/ageval/cli/) & Viewer (src/ageval/viewer/)                 [outer UI]
+  → Composition Root (src/ageval/application/composition.py)        [outer app]
+  → Application Use Cases (load_and_lock, cli_run, run, suite/, campaign, local_jobs/, registry_ops/)
+  → Core DAG (attempt → plugins / evaluation / runtime / evidence / harbor / config → control / environments / model)
   → Attempt Pipeline (src/ageval/attempt/__init__.py)
        1. environment  — start host, apply plugin setup & home/skill overlays (no gold yet)
        2. run          — launch task run.py with ageval_sdk + parent Agent Service (ACP / HTTP / worker)
@@ -22,13 +23,14 @@ CLI (src/ageval/cli/)
 | Package | Owns | Key entry / contract |
 | --- | --- | --- |
 | `src/ageval/config/` | `ageval.yaml`, `task.yaml`, `profiles.yaml`, lock digest, `${ENV_NAME}` locators | `env_refs.py`, `dataset.py`, `lock.py` |
+| `src/ageval/harbor/` | Harbor task/task-set layout detection, spec parsing, run/evaluate/reward adapters | `harbor/layout.py`, `harbor/spec.py` |
 | `src/ageval/attempt/` | Fixed 5-phase Attempt orchestration, checkpoints, recovery | `attempt/__init__.py`, `attempt/phases/*.py` |
-| `src/ageval/environments/` | `EnvironmentProvider` / `BaseEnvironment` protocol & capability names | `environments/protocol.py` |
-| `src/ageval/plugins/` | Slot declarations (`slots.py`), dependency graph resolution, builtin contrib plugins | `plugins/binding.py`, `plugins/contrib/*` |
-| `src/ageval/runtime/` | Parent Agent Service, task/eval workers, clock table, stall detection | `runtime/clocks.py`, `runtime/parent_agent.py` |
-| `src/ageval/evidence/` | `.ageval/runs/` disk layout, trajectory sealing, redaction, replay | `evidence/invariants.py`, `evidence/store.py` |
+| `src/ageval/environments/` | `EnvironmentProvider` / `BaseEnvironment` protocol & capability names (leaf) | `environments/protocol.py` |
+| `src/ageval/plugins/` | Slot declarations (`slots.py`), shared LLM HTTP/SSE/stall transport, builtin contrib plugins | `plugins/binding.py`, `plugins/http_transport/`, `plugins/contrib/*` |
+| `src/ageval/runtime/` | Parent Agent Service (transport/quota/session/activity), task/eval workers, clock table | `runtime/clocks.py`, `runtime/parent_agent.py` |
+| `src/ageval/evidence/` | `.ageval/runs/` layout, trajectory sealing, unified event mappers, activity, redaction, replay | `evidence/invariants.py`, `evidence/store.py`, `evidence/trajectory_events.py` |
 | `src/ageval/evaluation/` | Isolated evaluator execution and `bind_evaluation` verdict binding | `evaluation/package_evaluator.py` |
-| `src/ageval/application/` | Composition root and all CLI/Viewer use cases | `application/composition.py` |
+| `src/ageval/application/` | Composition root, load/lock orchestration, and all CLI/Viewer use cases | `application/composition.py`, `application/load_and_lock.py`, `application/cli_run.py` |
 | `src/ageval/cli/` | Thin Typer wrappers (delegates strictly via `composition.py`) | `cli/main.py` |
 | `src/ageval/viewer/` | Local HTTP API serving `apps/viewer/dist/` | `viewer/server.py` |
 | `src/ageval_sdk/` | Task-author public SDK (`RunContext`, `AgentSession`, `RunTerminal`, `ScriptError`) | Never imports `ageval` |
@@ -39,6 +41,7 @@ CLI (src/ageval/cli/)
 
 | Seam / Rule | Enforced by |
 | --- | --- |
+| Strict acyclic `src/ageval/` package DAG, leaf isolation, and no reverse layer leaks | `test_package_dag.py` |
 | Attempt phase order, `cleanup` in `finally`, single `bind_evaluation` & exclusive binding | `test_attempt_seams.py` |
 | CLI imports `application.composition` only; `.ageval/runs` owned by `evidence/` | `test_attempt_seams.py`, `test_composition_root.py` |
 | `ageval_sdk` never imports `ageval` | `test_sdk_no_runtime_authority.py` |

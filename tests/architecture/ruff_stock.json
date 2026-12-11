@@ -24,14 +24,10 @@
       "TRY003"
     ],
     "plugins/miniswe/src/miniswe_plugin/llm_client.py": [
-      "T201",
-      "TRY003"
+      "T201"
     ],
     "plugins/miniswe/src/miniswe_plugin/stall.py": [
       "T201"
-    ],
-    "plugins/nooa/src/nooa_plugin/trajectory.py": [
-      "TRY300"
     ],
     "plugins/nooa/worker/ageval_executor_nooa.py": [
       "T201",
@@ -55,8 +51,7 @@
       "TRY003"
     ],
     "services/registry/content/blobs.py": [
-      "TRY003",
-      "TRY300"
+      "TRY003"
     ],
     "services/registry/content/files.py": [
       "TRY003",
@@ -76,8 +71,7 @@
       "TRY003"
     ],
     "services/registry/http/dispatch.py": [
-      "TRY003",
-      "TRY300"
+      "TRY003"
     ],
     "services/registry/http/routes.py": [
       "TRY003"
@@ -85,17 +79,11 @@
     "services/registry/inbox/store.py": [
       "TRY003"
     ],
-    "services/registry/orgs/service.py": [
-      "TRY301"
-    ],
     "services/registry/orgs/store.py": [
       "TRY003"
     ],
     "services/registry/packages/dto.py": [
       "TRY003"
-    ],
-    "services/registry/packages/service.py": [
-      "TRY301"
     ],
     "services/registry/packages/store.py": [
       "TRY003"
@@ -114,9 +102,6 @@
     "src/ageval/application/analysis/review.py": [
       "TRY003"
     ],
-    "src/ageval/application/registry_ops/publish_command.py": [
-      "TRY203"
-    ],
     "src/ageval/attempt/ctx.py": [
       "TRY003"
     ],
@@ -128,18 +113,6 @@
     ],
     "src/ageval/attempt/phases/record.py": [
       "TRY003"
-    ],
-    "src/ageval/cli/cmd_agent.py": [
-      "TRY301"
-    ],
-    "src/ageval/cli/cmd_campaign_run.py": [
-      "TRY301"
-    ],
-    "src/ageval/cli/cmd_results.py": [
-      "TRY301"
-    ],
-    "src/ageval/cli/run_output.py": [
-      "TRY300"
     ],
     "src/ageval/evaluation/package_evaluator.py": [
       "TRY003",
@@ -229,14 +202,7 @@
     "src/ageval/registry/agent_package.py": [
       "TRY003"
     ],
-    "src/ageval/registry/cache.py": [
-      "TRY300",
-      "TRY301"
-    ],
     "src/ageval/registry/plugin_package.py": [
-      "TRY003"
-    ],
-    "src/ageval/runtime/agent_service_protocol.py": [
       "TRY003"
     ],
     "src/ageval/runtime/eval_worker.py": [
@@ -245,23 +211,15 @@
       "TRY300",
       "TRY301"
     ],
-    "src/ageval/runtime/parent_agent.py": [
-      "TRY003",
-      "TRY301"
-    ],
     "src/ageval/runtime/task_launch.py": [
       "TRY003",
       "TRY004"
     ],
     "src/ageval/runtime/task_worker.py": [
-      "TRY003",
-      "TRY300"
+      "TRY003"
     ],
     "src/ageval/viewer/catalog.py": [
       "TRY003"
-    ],
-    "src/ageval/viewer/dev_ui.py": [
-      "TRY300"
     ],
     "src/ageval/viewer/server.py": [
       "T201",

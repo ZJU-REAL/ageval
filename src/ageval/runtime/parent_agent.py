@@ -394,12 +394,14 @@ class ParentAgentService:
             collect_dir.mkdir(parents=True, exist_ok=True)
         sentinels = tuple(self.evidence_store.sentinels) if self.evidence_store else ()
 
+        if ticket.cancel.is_set():
+            return self._settle_invoke(
+                bridge, binding, ticket, handle, self._cancelled(binding, handle, started)
+            )
         stall: UpstreamStall | None = None
         token: Any = None
         fatal_invoke: tuple[str, str] | None = None
         try:
-            if ticket.cancel.is_set():
-                raise InvokeCancelled()
             sent = self._chain(binding, BEFORE_AGENT_INVOKE, ticket.prompt)
             stall = self._make_stall(binding)
             token = bind_stall(stall)

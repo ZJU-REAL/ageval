@@ -160,9 +160,10 @@ def _kill_posix(proc: subprocess.Popen[Any]) -> None:
         return
     try:
         proc.wait(timeout=3)
-        return
     except subprocess.TimeoutExpired:
         pass
+    else:
+        return
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
