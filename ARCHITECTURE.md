@@ -22,7 +22,7 @@ CLI (src/ageval/cli/) & Viewer (src/ageval/viewer/)                 [outer UI]
 
 | Package | Owns | Key entry / contract |
 | --- | --- | --- |
-| `src/ageval/config/` | `ageval.yaml`, `task.yaml`, `profiles.yaml`, lock digest, `${ENV_NAME}` locators | `env_refs.py`, `dataset.py`, `lock.py` |
+| `src/ageval/config/` | `ageval.yaml`, `task.yaml`, `profiles.yaml`, lock digest, `${ENV_NAME}` locators | `env_refs.py`, `dataset.py`, `digest.py` |
 | `src/ageval/harbor/` | Harbor task/task-set layout detection, spec parsing, run/evaluate/reward adapters | `harbor/layout.py`, `harbor/spec.py` |
 | `src/ageval/attempt/` | Fixed 5-phase Attempt orchestration, checkpoints, recovery | `attempt/__init__.py`, `attempt/phases/*.py` |
 | `src/ageval/environments/` | `EnvironmentProvider` / `BaseEnvironment` protocol & capability names (leaf) | `environments/protocol.py` |

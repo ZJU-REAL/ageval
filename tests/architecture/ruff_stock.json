@@ -70,9 +70,6 @@
     "services/registry/hosted/worker.py": [
       "TRY003"
     ],
-    "services/registry/http/dispatch.py": [
-      "TRY003"
-    ],
     "services/registry/http/routes.py": [
       "TRY003"
     ],
@@ -243,16 +240,10 @@
     "src/ageval_sdk/workflow.py": [
       "TRY003"
     ],
-    "tests/application/test_suite_live_summary.py": [
-      "TRY003"
-    ],
     "tests/architecture/test_no_acp_private_scrape.py": [
       "TRY003"
     ],
     "tests/attempt/test_eval_seal_phases.py": [
-      "TRY003"
-    ],
-    "tests/cli/test_view_ref.py": [
       "TRY003"
     ],
     "tests/helpers/agent_binding.py": [
@@ -268,15 +259,6 @@
       "TRY003"
     ],
     "tests/plugins/test_acp_usage_journal.py": [
-      "TRY003"
-    ],
-    "tests/plugins/test_base_contract.py": [
-      "TRY003"
-    ],
-    "tests/plugins/test_builtin_load.py": [
-      "TRY003"
-    ],
-    "tests/plugins/test_docker_python_version.py": [
       "TRY003"
     ],
     "tests/plugins/test_miniswe_stall.py": [
@@ -295,9 +277,6 @@
       "TRY003"
     ],
     "tests/registry/test_package_service.py": [
-      "TRY003"
-    ],
-    "tests/registry/test_upload_slots.py": [
       "TRY003"
     ],
     "tests/runtime/test_agent_concurrency.py": [
