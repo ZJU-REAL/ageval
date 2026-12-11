@@ -127,8 +127,8 @@ def test_probe_without_key_is_not_ready(tmp_path: Path, monkeypatch: pytest.Monk
         encoding="utf-8",
     )
     env = os.environ.copy()
-    env.pop(API_KEY_ENV, None)
-    env.pop("daytona_api_key", None)
+    env[API_KEY_ENV] = ""
+    env["daytona_api_key"] = ""
     proc = subprocess.run(
         [
             sys.executable,
@@ -183,8 +183,8 @@ def test_lock_acp_plus_daytona_succeeds_without_key(
         encoding="utf-8",
     )
     env = os.environ.copy()
-    env.pop(API_KEY_ENV, None)
-    env.pop("daytona_api_key", None)
+    env[API_KEY_ENV] = ""
+    env["daytona_api_key"] = ""
     proc = subprocess.run(
         [
             sys.executable,
@@ -216,3 +216,131 @@ def test_lock_acp_plus_daytona_succeeds_without_key(
         if row.get("service") == "environment"
     )
     assert "attach_stdio" in caps
+
+
+@pytest.mark.asyncio
+async def test_sync_script_cached_across_exec_and_reset_on_stop(tmp_path: Path) -> None:
+    uploads: list[str] = []
+    deleted: list[object] = []
+
+    class FakeProcess:
+        def exec(self, line: str, **kwargs: object) -> object:
+            del line, kwargs
+            return type("R", (), {"exit_code": 0, "result": "ok", "stderr": ""})()
+
+    class FakeFS:
+        def upload_file(self, data: bytes, path: str) -> None:
+            del data
+            uploads.append(path)
+
+    class FakeClient:
+        def delete(self, sandbox: object) -> None:
+            deleted.append(sandbox)
+
+    sandbox_a = type("Box", (), {"id": "day_a", "process": FakeProcess(), "fs": FakeFS()})()
+    host = DaytonaHost(spec=_spec(tmp_path))
+    host._client = FakeClient()
+    host._sandbox = sandbox_a
+    host._started = True
+
+    await host.exec(["echo", "1"], request_id="req_1")
+    await host.exec(["echo", "2"], request_id="req_2")
+    host.sync_box_state(tmp_path)
+    await host.exec(["echo", "3"])
+    assert uploads == ["/tmp/.ageval-state/checkpoint_sync.py"]
+    assert host._script_ready is True
+
+    await host.stop(delete=True)
+    assert host._script_ready is False
+    assert deleted == [sandbox_a]
+
+    sandbox_b = type("Box", (), {"id": "day_b", "process": FakeProcess(), "fs": FakeFS()})()
+    host._sandbox = sandbox_b
+    host._started = True
+    host._stopped = False
+    await host.exec(["echo", "4"], request_id="req_4")
+    assert uploads == [
+        "/tmp/.ageval-state/checkpoint_sync.py",
+        "/tmp/.ageval-state/checkpoint_sync.py",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_sync_script_retries_transient_upload_and_does_not_cache_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ageval.plugins.contrib.daytona.host.time.sleep", lambda _: None)
+    transient_cls = type("DaytonaConnectionError", (Exception,), {})
+    attempts = 0
+    outcomes: list[BaseException | None] = [
+        RuntimeError("fatal"),
+        transient_cls("SSL: UNEXPECTED_EOF_WHILE_READING"),
+        None,
+    ]
+
+    class FakeProcess:
+        def exec(self, line: str, **kwargs: object) -> object:
+            del line, kwargs
+            return type("R", (), {"exit_code": 0, "result": "ok", "stderr": ""})()
+
+    class FakeFS:
+        def upload_file(self, data: bytes, path: str) -> None:
+            nonlocal attempts
+            del data, path
+            outcome = outcomes[attempts]
+            attempts += 1
+            if outcome is not None:
+                raise outcome
+
+    host = DaytonaHost(spec=_spec(tmp_path))
+    host._sandbox = type("Box", (), {"id": "day_retry", "process": FakeProcess(), "fs": FakeFS()})()
+    host._started = True
+
+    with pytest.raises(RuntimeError, match="fatal"):
+        await host.exec(["echo", "fail"], request_id="req_fail")
+    assert host._script_ready is False
+    assert attempts == 1
+
+    await host.exec(["echo", "recover"], request_id="req_ok")
+    assert host._script_ready is True
+    assert attempts == 3
+
+    await host.exec(["echo", "cached"], request_id="req_cached")
+    assert attempts == 3
+
+
+def test_mirror_checkpoint_retries_transient_download_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ageval.plugins.contrib.daytona.host.time.sleep", lambda _: None)
+    transient_cls = type("DaytonaConnectionError", (Exception,), {})
+    downloads = 0
+    uploads = 0
+
+    class FakeProcess:
+        def exec(self, line: str, **kwargs: object) -> object:
+            del line, kwargs
+            return type("R", (), {"exit_code": 0, "result": "", "stderr": ""})()
+
+    class FakeFS:
+        def upload_file(self, data: bytes, path: str) -> None:
+            nonlocal uploads
+            del data, path
+            uploads += 1
+
+        def download_file(self, path: str) -> bytes:
+            nonlocal downloads
+            del path
+            downloads += 1
+            if downloads == 1:
+                raise transient_cls("eof")
+            return b""
+
+    host = DaytonaHost(spec=_spec(tmp_path))
+    host._sandbox = type("Box", (), {"id": "day_dl", "process": FakeProcess(), "fs": FakeFS()})()
+    host._started = True
+
+    host.mirror_checkpoint(tmp_path / "dest")
+    host.mirror_checkpoint(tmp_path / "dest")
+    assert uploads == 1
+    assert downloads == 3

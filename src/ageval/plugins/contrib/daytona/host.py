@@ -49,6 +49,15 @@ _API_KEY_ALIASES = (API_KEY_ENV, "daytona_api_key")
 BOX_ROOT = "/attempt"
 _MAX_STREAM_BYTES = 256 * 1024
 _FORBIDDEN_TAGS = frozenset({"latest", "lts", "stable"})
+_TRANSIENT_TRANSPORT_ERRORS = frozenset(
+    {
+        "DaytonaConnectionError",
+        "DaytonaConnectionTimeoutError",
+        "DaytonaBadGatewayError",
+        "DaytonaServiceUnavailableError",
+        "DaytonaTimeoutError",
+    }
+)
 
 # Frozen after the implementation-time handshake in this issue.
 # Session stdin (`send_session_command_input`) is the preferred pump;
@@ -164,6 +173,7 @@ class DaytonaHost(BaseEnvironment):
         self._timeout_seconds = _seconds(opts.get("timeout_seconds"), default=900)
         self._client: Any = None
         self._sandbox: Any = None
+        self._script_ready = False
         self._started = False
         self._stopped = False
 
@@ -190,6 +200,7 @@ class DaytonaHost(BaseEnvironment):
             ephemeral=True,
         )
         self._sandbox = await asyncio.to_thread(self._client.create, create_params)
+        self._script_ready = False
         self._started = True
         paths = f"{WORKSPACE_PATH} {HOME_PATH} {ARTIFACTS_PATH} {EVALUATION_PATH}"
         state = "/tmp/.ageval-state"
@@ -211,6 +222,7 @@ class DaytonaHost(BaseEnvironment):
 
     async def stop(self, *, delete: bool) -> None:
         del delete
+        self._script_ready = False
         if self._stopped or self._sandbox is None:
             return
         self._stopped = True
@@ -250,7 +262,7 @@ class DaytonaHost(BaseEnvironment):
         if not argv:
             raise EnvironmentFailure("environment_exec_invalid", "exec requires a command")
         if request_id:
-            self._write_sync_script()
+            await self._ensure_sync_script()
             argv = ["sh", "-c", wrapper_line(request_id, _shell_line(argv))]
         kwargs: dict[str, Any] = {
             "cwd": cwd or WORKSPACE_PATH,
@@ -305,14 +317,14 @@ class DaytonaHost(BaseEnvironment):
                     f"mkdir -p {quoted} && chmod -R a+rwx {quoted}",
                 )
             payload = path.read_bytes()
-            await asyncio.to_thread(self._sandbox.fs.upload_file, payload, target)
+            await asyncio.to_thread(self._upload_bytes, payload, target)
 
     async def download(self, source: str, dest: Path, *, service: str | None = None) -> None:
         self._assert_started()
         reject_foreign_service(service, kind="daytona", verb="download")
         target = Path(dest).expanduser()
         try:
-            info = await asyncio.to_thread(self._sandbox.fs.get_file_info, source)
+            info = await asyncio.to_thread(_call_with_retry, self._sandbox.fs.get_file_info, source)
         except Exception as exc:  # noqa: BLE001 — vendor stat
             if _is_missing(exc):
                 raise EnvironmentFailure(
@@ -338,17 +350,18 @@ class DaytonaHost(BaseEnvironment):
 
     async def _read_bytes(self, path: str) -> bytes:
         try:
-            payload = await asyncio.to_thread(self._sandbox.fs.download_file, path)
+            return await asyncio.to_thread(self._download_bytes, path)
         except Exception as exc:  # noqa: BLE001 — vendor read
             raise EnvironmentFailure(
                 "environment_download_failed",
                 f"read {path} failed: {exc}",
             ) from exc
-        return bytes(payload)
 
     async def _walk_files(self, root: str) -> list[str]:
         try:
-            entries = await asyncio.to_thread(self._sandbox.fs.list_files, root, 1)
+            entries = await asyncio.to_thread(
+                _call_with_retry, self._sandbox.fs.list_files, root, 1
+            )
         except Exception as exc:  # noqa: BLE001 — vendor list
             raise EnvironmentFailure(
                 "environment_download_failed",
@@ -417,9 +430,13 @@ class DaytonaHost(BaseEnvironment):
             sandbox = await asyncio.to_thread(client.get, sid)
         except Exception:  # noqa: BLE001 — a dead sandbox is absent
             return ProbeStatus(status="absent")
-        self._sandbox = sandbox
+        if self._sandbox is not sandbox:
+            prev_id = self.runtime_handle().get("sandbox_id")
+            self._sandbox = sandbox
+            if not prev_id or self.runtime_handle().get("sandbox_id") != prev_id:
+                self._script_ready = False
         try:
-            self._write_sync_script()
+            await self._ensure_sync_script()
             result = await asyncio.to_thread(
                 self._sandbox.process.exec,
                 " ".join(state_command("dump")),
@@ -449,9 +466,7 @@ class DaytonaHost(BaseEnvironment):
         self._write_sync_script()
         out = "/tmp/ageval-checkpoint.tar"
         self._sandbox.process.exec(" ".join(state_command("pack", out)), cwd="/", timeout=120)
-        blob = self._sandbox.fs.download_file(out)
-        raw = blob if isinstance(blob, bytes) else bytes(blob)
-        apply_checkpoint_tar(dest, raw)
+        apply_checkpoint_tar(dest, self._download_bytes(out))
 
     def sync_box_state(self, box: Path) -> None:
         if self._sandbox is None:
@@ -460,13 +475,28 @@ class DaytonaHost(BaseEnvironment):
 
         self._write_sync_script()
         for path, remote in local_state_files(box):
-            self._sandbox.fs.upload_file(path.read_bytes(), remote)
+            self._upload_bytes(path.read_bytes(), remote)
+
+    async def _ensure_sync_script(self) -> None:
+        if self._script_ready or self._sandbox is None:
+            return
+        await asyncio.to_thread(self._write_sync_script)
 
     def _write_sync_script(self) -> None:
-        self._sandbox.fs.upload_file(
+        if self._script_ready or self._sandbox is None:
+            return
+        self._upload_bytes(
             CHECKPOINT_SYNC_SCRIPT.encode(),
             f"/tmp/.ageval-state/{CHECKPOINT_SYNC_NAME}",
         )
+        self._script_ready = True
+
+    def _upload_bytes(self, payload: bytes, remote: str) -> None:
+        _call_with_retry(self._sandbox.fs.upload_file, payload, remote)
+
+    def _download_bytes(self, remote: str) -> bytes:
+        blob = _call_with_retry(self._sandbox.fs.download_file, remote)
+        return blob if isinstance(blob, bytes) else bytes(blob)
 
     def _connect_client(self) -> Any:
         from daytona import Daytona
@@ -678,6 +708,24 @@ def _is_missing(exc: BaseException) -> bool:
     if name in {"FileNotFoundException", "NotFoundException", "FileNotFoundError", "DaytonaError"}:
         return "not found" in str(exc).lower() or name != "DaytonaError"
     return "not found" in str(exc).lower()
+
+
+def _is_transient_transport_error(exc: BaseException) -> bool:
+    if isinstance(exc, (ConnectionError, TimeoutError)):
+        return True
+    return type(exc).__name__ in _TRANSIENT_TRANSPORT_ERRORS
+
+
+def _call_with_retry(fn: Any, *args: Any, attempts: int = 3, **kwargs: Any) -> Any:
+    for attempt in range(attempts):
+        try:
+            return fn(*args, **kwargs)
+        except Exception as exc:  # noqa: BLE001 — vendor transient transport drop
+            if attempt + 1 < attempts and _is_transient_transport_error(exc):
+                time.sleep(0.2 * (attempt + 1))
+                continue
+            raise
+    return None
 
 
 __all__ = ["API_KEY_ENV", "ATTACH_STDIO", "DaytonaHost", "DaytonaStdio"]
