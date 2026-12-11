@@ -24,6 +24,7 @@ For module boundaries, Attempt phases, and data flow, see `ARCHITECTURE.md` (~60
 3. **Evaluation & secret boundaries:** `PASS` / `FAIL` comes solely from `evaluator.py` (never `RunTerminal.completed` or trajectory prose). Reference secrets via `${ENV_NAME}` locators; never write plaintext secrets into locks, YAML, or evidence.
 4. **Mechanism-named plugins:** Name adapters/plugins by mechanism (`acp`, `docker`, `e2b`, `ssh`, `openai-http`), never by benchmark name.
 5. **Shell wrappers:** Test shipped `sh` wrappers under `dash` (macOS `sh` is bash; Ubuntu CI `sh` is dash).
+6. **Testing discipline:** Keep `tests/` lean and fast — never add a new test file per refactored or helper module (fold unique assertions into an existing file). Test bug-prone seams (architecture, security/redaction, state machines, wire protocols, persistence/auth), not dataclasses, re-exports, formatting, or help-text. Prefer fast in-process unit checks over slow duplicate subprocess, HTTP server, or git spins, and delete obsolete or overlapping tests in the same change.
 
 ## Verification (run only what matches your diff)
 

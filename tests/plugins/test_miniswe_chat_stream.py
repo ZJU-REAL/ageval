@@ -688,13 +688,13 @@ def test_reasoning_tool_and_content_tokens_reset_content_idle() -> None:
         {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3}}
     )
     script = [
-        (0.8, _PING),
+        (0.25, _PING),
         (0.0, reasoning),
-        (0.8, _PING),
+        (0.25, _PING),
         (0.0, tool),
-        (0.8, _PING),
+        (0.25, _PING),
         (0.0, content),
-        (0.8, _data_frame({"choices": [{"delta": {}}]})),
+        (0.25, _data_frame({"choices": [{"delta": {}}]})),
         (0.0, usage),
         (0.0, _data_frame("[DONE]")),
     ]
@@ -705,7 +705,7 @@ def test_reasoning_tool_and_content_tokens_reset_content_idle() -> None:
             api_key=None,
             model="m",
             messages=[{"role": "user", "content": "hi"}],
-            timeout=1.5,
+            timeout=0.5,
         )
     finally:
         server.shutdown()

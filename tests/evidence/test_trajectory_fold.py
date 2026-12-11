@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +15,7 @@ from ageval.evidence.trajectory import (
     write_attempt_trajectory,
     write_evaluation_observation,
 )
+from ageval.evidence.trajectory_events import __file__ as TRAJ_EVENTS_FILE
 from ageval.plugins.contrib.acp.trajectory_map import acp_session_events_to_ageval
 
 
@@ -1080,3 +1084,44 @@ def test_evaluation_observation_omits_user_row(tmp_path: Path) -> None:
     dumped = path.read_text(encoding="utf-8")
     assert "hidden gold body" not in dumped
     assert '"role": "assistant"' in dumped
+
+
+def test_bare_container_import_without_ageval_installed(tmp_path: Path) -> None:
+    """Uploaded BOX_SRC layout lets dsh & nooa trajectory mappers run without ageval Core."""
+    root = Path(__file__).resolve().parents[2]
+    box_src = tmp_path / "box_src"
+    shutil.copytree(root / "plugins" / "dsh" / "src" / "dsh_plugin", box_src / "dsh_plugin")
+    shutil.copytree(root / "plugins" / "nooa" / "src" / "nooa_plugin", box_src / "nooa_plugin")
+    target = box_src / "ageval" / "evidence" / "trajectory_events.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path(TRAJ_EVENTS_FILE), target)
+
+    script = "\n".join(
+        [
+            "import json, sys",
+            f"sys.path.insert(0, {str(box_src)!r})",
+            "try:",
+            "    import ageval.config",
+            "    raise AssertionError('ageval Core unexpectedly importable')",
+            "except ModuleNotFoundError:",
+            "    pass",
+            "from dsh_plugin.trajectory import to_ageval_trajectory_events as dsh_map",
+            "from nooa_plugin.trajectory import to_ageval_trajectory_events as nooa_map",
+            "dsh_out = dsh_map([{'type': 'tool/call', 'data': {'callId': 'c1', 'name': 'bash'}}])",
+            "nooa_out = nooa_map([{'event_type': 'Message', 'content': 'ok'}])",
+            "print(json.dumps({'dsh': dsh_out, 'nooa': nooa_out}))",
+        ]
+    )
+    proc = subprocess.run(
+        [sys.executable, "-I", "-S", "-c", script],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    data = json.loads(proc.stdout)
+    assert data["dsh"][0]["schema"] == EVENT_SCHEMA_VERSION
+    assert data["dsh"][0]["source"] == "dsh"
+    assert data["nooa"][0]["schema"] == EVENT_SCHEMA_VERSION
+    assert data["nooa"][0]["source"] == "nooa"

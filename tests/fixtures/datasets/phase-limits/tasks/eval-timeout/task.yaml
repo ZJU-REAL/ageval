@@ -7,5 +7,5 @@ agent_profiles:
 limits:
   wall_time_seconds: 30
   environment_seconds: 30
-  evaluate_seconds: 2
+  evaluate_seconds: 1
   agent_invocations: 1

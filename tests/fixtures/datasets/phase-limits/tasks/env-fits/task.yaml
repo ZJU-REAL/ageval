@@ -5,7 +5,7 @@ parameters:
 agent_profiles:
   - id: solver
 limits:
-  wall_time_seconds: 3
-  environment_seconds: 8
+  wall_time_seconds: 2
+  environment_seconds: 5
   evaluate_seconds: 30
   agent_invocations: 1

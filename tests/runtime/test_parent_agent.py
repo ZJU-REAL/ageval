@@ -485,6 +485,15 @@ def test_socket_round_trip_gives_the_worker_a_session(
             str(server.socket_path),
             {"op": "nonsense"},
         ) == {"ok": False, "error": "unknown_op"}
+
+        def _crash(**_kwargs: object) -> dict[str, object]:
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(service, "invoke", _crash)
+        assert agent_service_client_call(
+            str(server.socket_path),
+            {"op": "invoke", "session_id": opened["session_id"], "prompt": "crash"},
+        ) == {"ok": False, "error": "RuntimeError", "message": "boom"}
     finally:
         server.stop()
 

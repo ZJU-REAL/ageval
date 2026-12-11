@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import socketserver
 from collections.abc import Iterator
 
 import pytest
@@ -10,6 +11,14 @@ import pytest
 from ageval.plugins.contrib.acp.registry import clear_registry_cache
 
 _REQUIRE_PLUGIN_DEPS = frozenset({"1", "true", "yes", "on"})
+_ORIG_SERVE_FOREVER = socketserver.BaseServer.serve_forever
+
+
+def _fast_serve_forever(self: socketserver.BaseServer, poll_interval: float = 0.01) -> None:
+    _ORIG_SERVE_FOREVER(self, poll_interval=poll_interval)
+
+
+socketserver.BaseServer.serve_forever = _fast_serve_forever  # type: ignore[method-assign]
 
 
 def _plugin_deps_required() -> bool:
@@ -43,6 +52,7 @@ def _isolate_ageval_home(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[None]:
     monkeypatch.setenv("AGEVAL_HOME", str(tmp_path_factory.mktemp("ageval-home")))
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
     clear_registry_cache()
     yield
     clear_registry_cache()

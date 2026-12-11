@@ -155,11 +155,11 @@ def test_recycle_one_stream_leaves_the_other() -> None:
     from miniswe_plugin.llm_client import recycle_llm_clients
 
     gate = _Gate()
-    httpd, base = _start(_handler(gate, _words(), 0.2))
+    httpd, base = _start(_handler(gate, _words(), 0.04))
     try:
         result, thread_a, thread_b = _both_streams(base)
         assert gate.wait(2, 8)
-        time.sleep(0.4)
+        time.sleep(0.12)
         recycle_llm_clients(scope=result["a_scope"])
         thread_a.join(timeout=20)
         thread_b.join(timeout=20)
@@ -183,11 +183,11 @@ def test_recycle_without_scope_leaves_concurrent_streams() -> None:
     from miniswe_plugin.llm_client import recycle_llm_clients
 
     gate = _Gate()
-    httpd, base = _start(_handler(gate, _words(), 0.2))
+    httpd, base = _start(_handler(gate, _words(), 0.04))
     try:
         result, thread_a, thread_b = _both_streams(base)
         assert gate.wait(2, 8)
-        time.sleep(0.4)
+        time.sleep(0.12)
 
         def _blind_recycle() -> None:
             # This thread has no inflight scope. It must not close either stream.

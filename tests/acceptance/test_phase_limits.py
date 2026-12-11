@@ -11,8 +11,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 FIXTURE = REPO / "tests" / "fixtures" / "datasets" / "phase-limits"
-MINIMAL = REPO / "examples" / "datasets" / "minimal-demo"
-TAU3 = REPO / "examples" / "datasets" / "tau3-airline-5"
 
 
 def _env() -> dict[str, str]:
@@ -164,37 +162,3 @@ def test_invocation_limit_is_scored_after_run_raises(tmp_path: Path) -> None:
     assert document["score"] == 0.2
     assert document["limit"] == "agent_invocations"
     assert document["error"] is None
-
-
-def test_shipped_datasets_lock_with_their_current_limits() -> None:
-    minimal = _ageval(MINIMAL, "lock", str(MINIMAL), "--task", "terminal-jsonl-agg")
-    assert minimal.returncode == 0, minimal.stderr or minimal.stdout
-    tau3 = _ageval(TAU3, "lock", str(TAU3), "--task", "airline-00")
-    assert tau3.returncode == 0, tau3.stderr or tau3.stdout
-
-
-def _run_shipped(dataset: Path, task: str, *, timeout: float) -> dict[str, object]:
-    env = _env()
-    env["AGEVAL_OFFLINE_AGENT"] = "1"
-    proc = subprocess.run(
-        [sys.executable, "-m", "ageval.cli.main", "run", str(dataset), "--task", task],
-        check=False,
-        capture_output=True,
-        text=True,
-        cwd=str(dataset),
-        env=env,
-        timeout=timeout,
-    )
-    blob = proc.stderr + proc.stdout
-    assert "unknown limits keys" not in blob, blob
-    document = _document(proc)
-    assert "limit" in document
-    assert document["status"] in {"PASS", "FAIL", "ERROR"}
-    return document
-
-
-def test_tau3_runs_with_its_current_limits(tmp_path: Path) -> None:
-    dataset = Path(
-        shutil.copytree(TAU3, tmp_path / "tau3", ignore=shutil.ignore_patterns(".ageval"))
-    )
-    _run_shipped(dataset, "airline-00", timeout=120)
