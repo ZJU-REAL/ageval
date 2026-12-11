@@ -1,22 +1,22 @@
 ---
 title: Write an evaluator
-description: Independent scoring; wire evaluation inputs to artifacts.
+description: Author deterministic scripts or LLM-as-judge evaluators with reference-file isolation, structured checks, and multi-stage scoring images.
 ---
 
-The evaluator owns **scoring and truth** — no agent start, no host secrets. PASS/FAIL comes only from here (then the Result).
+`evaluator.py` owns scoring logic and reference comparison. It never launches the solver Agent and never holds host credentials. `PASS` and `FAIL` verdicts come solely from the return value of `evaluator.py`.
 
-<Callout type="idea" title="Have an agent write it">
+<Callout type="idea" title="Author with companion skills">
 
 ```bash
 npx skills add ZJU-REAL/ageval --skill ageval-config-package
 npx skills add ZJU-REAL/ageval --skill ageval-sdk-harness
 ```
 
-`ageval-config-package` covers the evaluation block and script scoring; `ageval-sdk-harness` is only needed when `evaluator.py` also calls `Agent.session` (LLM-as-judge). Then describe the scoring you need and let your coding agent finish it.
+`ageval-config-package` covers the `evaluation` block and script grading. Add `ageval-sdk-harness` if your evaluator invokes `Agent.session` (LLM-as-judge).
 
 </Callout>
 
-## Config snippet
+## Declare evaluation in `task.yaml`
 
 ```yaml
 artifacts:
@@ -30,35 +30,35 @@ evaluation:
   runtime: python
   entrypoint: evaluator:evaluate
   network: none
-  # tmpfs_mb: 256   # optional in-environment evaluator /tmp (MiB); omit → 32. Not limits.*
+  # tmpfs_mb: 256   # Optional /tmp size (MiB) inside scoring container (default 32); not under limits.*
   inputs:
     - artifact: session-output
       target: artifacts/session-output.json
+    # Reference answer (uploaded during evaluate phase only):
+    # - package_path: evaluation/gold.json
+    #   target: gold.json
   output:
     format: json
 ```
 
-| Point | Note |
-| --- | --- |
-| Barrier | Inputs appear only after `run.py` ends |
-| Gold | Under `evaluation/`; uploaded at evaluate |
-| Artifact ids | Must match files `run.py` actually writes |
-| `tmpfs_mb` | In-environment evaluator `/tmp` only; omit → 32 MiB. Declare a larger sandbox on the **task**, not under `limits` |
+Key boundaries:
+- **Phase barrier:** ageval uploads evaluation inputs and `evaluation/` reference files only after `run.py` finishes and the solver state is sealed.
+- **Isolated scoring container:** `evaluator.py` runs in a parent subprocess. Setting `evaluate_host.isolated: true` (currently supported on `docker`) in `profiles.yaml` launches a separate scoring container and uploads reference files only there.
+- **Artifact alignment:** Every `artifact` ID listed under `evaluation.inputs` must match `artifacts.publishable` and the files actually published by `run.py`.
 
-`evaluator.py` is a **parent subprocess** (same shape as `run.py`). A profiles file may set `evaluate_host.isolated: true` (Current: docker) to start a scoring environment so gold never enters the Agent environment. Sequential stages with **different installed closures** use `evaluation.environments` on the task; the evaluator names a host with `inputs["scoring"].exec(<name>, argv)` or `Agent.session(..., environment=<name>)`. Unused names are not started. Omit the map → the single scoring host (or same-environment evaluate); `scoring.exec` hits that default host. A named map still requires an exact name; unknown names fail once and do not start.
+## Two grading strategies
 
-## Two scoring styles
+### 1. Deterministic script (default)
 
-Default is a **deterministic script**: read published artifacts and gold under `evaluation/`, return `{status, score, metrics}`; `status` is PASS or FAIL. A low score is FAIL. Any other status, including ERROR, makes the attempt ERROR. A run-phase limit is still this return value, and `result.json` `limit` names the key. A dead environment or a crashed evaluator is ERROR. No Agent call. No `evaluation/observation.jsonl`. Optional extra key `checks` (helper `evaluation_check`) is written as `evaluation/checks.json` for Verifier; bind ignores it. Without `checks`, Verifier stays `result.json` plus the file tree.
-
-Optional **LLM-as-judge**: add another role on the same job `profiles.yaml` (e.g. `judge`) and list that id on `task.yaml` `agent_profiles`. After gold is uploaded, `evaluator.py` may `Agent.session("judge").invoke(...)`. The dataset owns the prompt. `invoke` must not override `profile_id` / executor.
+Read published artifacts and reference files from `evaluation/`, then return `{status, score, metrics}`:
+- `status` must be `"PASS"` or `"FAIL"` (low scores are `FAIL`). Any other status (including `"ERROR"`) marks the Attempt as `ERROR`.
+- If the run phase exhausts `wall_time_seconds` or `agent_invocations`, the evaluator still grades normally and `result.json` records the triggered key in `limit`.
+- You may include an optional `checks` list built with `ageval_sdk.evaluation_check(...)`; ageval writes it to `evaluation/checks.json` for structured display in Viewer. Individual check failures do not override top-level `status` / `score` / `metrics`.
 
 ```python
 from ageval_sdk import evaluation_check
 
 def evaluate(inputs):
-    # inputs["agent"] is injected on this machine (parent socket); omit → script path
-    ...
     return {
         "status": "PASS",
         "score": 1.0,
@@ -74,29 +74,36 @@ def evaluate(inputs):
     }
 ```
 
-`checks` is optional. Omit it and parent does not write `evaluation/checks.json`. A check row may be FAIL while the return is PASS — bind still reads only `status` / `score` / `metrics`. `script` is a dataset path (member-relative, or `tasks/<id>/…`); Verifier opens it from the package, and does not copy the script into the Attempt archive.
+Set `script` to a dataset-relative path (such as `evaluator.py` or `tasks/<id>/...`). Viewer opens it directly from the dataset without copying scripts into the Attempt archive.
 
-| Point | Note |
+### 2. LLM-as-judge (optional)
+
+Declare a judge role (for example, `judge`) in the root `profiles.yaml` and list the same ID in `task.yaml`'s `agent_profiles`. Once reference files are uploaded, call `inputs["agent"].session("judge").invoke(...)` (`invoke` kwargs may not override `profile_id` or `executor`):
+
+| Concern | Rule |
 | --- | --- |
-| PASS | Still this return value only (`status` / `score` / `metrics`) |
-| Trace | Evaluate-phase steps go to `evaluation/observation.jsonl` (`user` rows omitted so gold stays out of evidence). Not merged into root `trajectory.jsonl` |
-| Budget | `limits.agent_invocations` counts run-phase invokes only. Judge invokes are bounded by `limits.evaluate_seconds` |
-| Environment | SDK session uses the parent Unix socket. ACP `attach_stdio` targets the **scoring host** (the run environment by default; a second docker instance when `evaluate_host.isolated: true`). With `evaluation.environments`, ACP must `session(id, environment=<name>)`; `openai-http` / `anthropic-http` ignore `environment=` (egress stays on the parent). Do not bind-mount the Agent Service socket into a container |
+| Verdict authority | Still determined strictly by `{status, score, metrics}` returned from `evaluator.py`, never from judge prose |
+| Trace isolation | Judge steps write to `evaluation/observation.jsonl` (omitting `user` rows so reference files never enter evidence), never merged into root `trajectory.jsonl` |
+| Quota scope | `limits.agent_invocations` counts run-phase calls only; judge duration is bounded by `limits.evaluate_seconds` |
+| Host binding | SDK sessions connect over the parent Unix socket (never bind-mounted into containers). When `evaluation.environments` is defined, ACP judges must specify `environment=<name>`; `openai-http` and `anthropic-http` ignore `environment=` |
 
-## Named scoring hosts
+## Multi-stage scoring images (`evaluation.environments`)
 
-When sequential stages need **different installed closures**, do not reuse `environment/evaluate.Dockerfile`. On the member yaml:
+When sequential evaluation stages require distinct toolchains (such as static audit followed by build verification), declare named scoring environments in `task.yaml` and place Dockerfiles under `environment/evaluate/<name>/` (never under `evaluation/`):
 
 ```yaml
 evaluation:
   environments:
     audit:
-      docker_image: python:3.12-slim          # existing OCI tag
+      docker_image: python:3.12-slim
     verification:
       dockerfile: environment/evaluate/verification/Dockerfile
 ```
 
-Recipe files live under `environment/evaluate/<name>/`, **never** under `evaluation/` (that tree is gold). Setting the map ignores `evaluate.Dockerfile` / `evaluation.docker_image`. The job must set `evaluate_host.isolated: true` and `environment: docker`.
+Rules:
+- Declaring `evaluation.environments` requires `evaluate_host.isolated: true` with `environment: docker`, and ignores `environment/evaluate.Dockerfile` and `evaluation.docker_image`.
+- Containers start lazily on the first `inputs["scoring"].exec(<name>, argv)` or `session(..., environment=<name>)` call, receiving the harvested snapshot and reference files. Unused names are neither built nor started.
+- When the table is declared, every `exec` or ACP `session` call must specify a known name; unknown or omitted names fail immediately. Execute stages sequentially rather than running `exec` and `session` concurrently against the same named container.
 
 ```python
 from ageval_sdk import evaluation_check
@@ -137,6 +144,4 @@ async def evaluate(inputs):
     }
 ```
 
-`exec` argv is a list; stdout / stderr / exit_code come from **inside that container**. The first use of a name starts that host and uploads the snapshot + gold. Unknown names, run-phase `environment=`, or omitting the name on a named map fail once and do not start. v1 is sequential stages only — do not run `exec` and `session` concurrently on the same name.
-
-No `Agent.session` = the script path. Verifier shows the evaluation file tree; `checks.json` renders as a structured preview in that tree. With an evaluate-phase `observation.jsonl` as well, pick Trajectory or Files from the toggle (trajectory first). `result.json` stays in the file tree. Browse locally with `ageval view`.
+In `ageval view`, when both `evaluation/observation.jsonl` and `evaluation/checks.json` exist, the **Verifier** tab provides a **Trajectory / Files** toggle on the tab row.

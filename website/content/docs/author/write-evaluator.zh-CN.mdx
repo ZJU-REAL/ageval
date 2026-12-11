@@ -1,22 +1,22 @@
 ---
 title: 编写 Evaluator
-description: 独立打分；evaluation 块与 artifacts 怎么接。
+description: 编写独立的评分脚本或 LLM-as-judge，配置参考答案隔离、结构化检查点与多阶段评分镜像。
 ---
 
-Evaluator 只负责**算法与真值**，不启 agent、不持宿主密钥。PASS/FAIL 只能从这里来（再写进 Result）。
+`evaluator.py` 专责评分逻辑与真值比对，不启动待测 Agent，也不持有宿主凭据。单次运行的 `PASS` / `FAIL` 结论只能来自 `evaluator.py` 的返回值。
 
-<Callout type="idea" title="让 agent 代写">
+<Callout type="idea" title="使用配套 Skills 辅助编写">
 
 ```bash
 npx skills add ZJU-REAL/ageval --skill ageval-config-package
 npx skills add ZJU-REAL/ageval --skill ageval-sdk-harness
 ```
 
-`ageval-config-package` 覆盖 evaluation 段与脚本打分；`evaluator.py` 里还要 `Agent.session`（LLM-as-judge）才需要 `ageval-sdk-harness`。装好后把打分需求说给本机 coding agent，让它写完即可。
+常规确定性脚本评分只需 `ageval-config-package`；若要在 `evaluator.py` 中调用 `Agent.session`（LLM-as-judge），再一并安装 `ageval-sdk-harness`。
 
 </Callout>
 
-## `task.yaml` 片段
+## 在 `task.yaml` 中声明评估配置
 
 ```yaml
 artifacts:
@@ -30,38 +30,35 @@ evaluation:
   runtime: python
   entrypoint: evaluator:evaluate
   network: none
-  # tmpfs_mb: 256   # 可选；环境内 evaluator /tmp（MiB），省略则 32。不是 limits.*
+  # tmpfs_mb: 256   # 可选：评估容器内 /tmp 大小（MiB，默认 32），不属于 limits.*
   inputs:
     - artifact: session-output
       target: artifacts/session-output.json
-    # 参考答案示例：
+    # 参考答案（在 evaluate 阶段才上传）：
     # - package_path: evaluation/gold.json
     #   target: gold.json
   output:
     format: json
 ```
 
-| 点 | 说明 |
-| --- | --- |
-| 阶段边界 | `run.py` 结束并封存 solver 后才上传评测输入与参考答案 |
-| 参考答案 | 放 `evaluation/`，evaluate 阶段才 upload |
-| artifact id | 必须和 `run.py` 实际写出的文件对上 |
-| `tmpfs_mb` | 只改环境内 evaluator `/tmp`；省略 32 MiB。大 snapshot 在 **task** 上声明，不要写进 `limits` |
-
-`evaluator.py` 在 **parent 子进程**里跑（与 `run.py` 同一形态）。配置可写 `evaluate_host.isolated: true`（Current：docker）另起评分容器；参考答案只上传至该评分环境。需要**多个、安装内容不同**的评分镜像时，在 `task.yaml` 写 `evaluation.environments`，用 `inputs["scoring"].exec(<name>, argv)` 或 `Agent.session(..., environment=<name>)` 指定名字；未用到的名字不启动。省略该表表示单个默认评分环境（或复用 `run` 环境），此时 `scoring.exec` 在该默认评分环境中执行。写出命名表则必须指定名字；未知名字直接报错，不启动容器。
+核心隔离边界：
+- **阶段隔离**：只有当 `run.py` 结束并封存待测 Agent 的运行状态后，ageval 才会上传评估输入与 `evaluation/` 下的参考答案。
+- **独立评分容器**：`evaluator.py` 运行在宿主子进程中。在 `profiles.yaml` 中配置 `evaluate_host.isolated: true`（当前支持 `docker`）时，ageval 会启动独立评分容器，参考答案仅上传至该评分容器。
+- **产物对齐**：`evaluation.inputs` 中引用的 `artifact` ID 必须与 `artifacts.publishable` 以及 `run.py` 实际写出的文件匹配。
 
 ## 两种评分策略
 
-默认是**确定性脚本**：读产物和 `evaluation/` 里的参考答案，返回 `{status, score, metrics}`；status 只取 PASS 或 FAIL。低分是 FAIL。其它 status（含 ERROR）让这次运行记 ERROR。run 阶段触到 limit 时，裁决仍是这份返回值，`result.json` 的 `limit` 记下对应的配额键名。环境起不来、evaluator 崩了记 ERROR。不必调 Agent。没有 `evaluation/observation.jsonl`。可选额外键 `checks`（helper `evaluation_check`）会写成 `evaluation/checks.json` 给 Verifier；bind 忽略它。没有 `checks` 时 Verifier 仍是 `result.json` 与文件树。
+### 1. 确定性脚本（默认）
 
-可选 **LLM-as-judge**：同一份 job `profiles.yaml` 再写一个角色（如 `judge`），`task.yaml` 的 `agent_profiles` 列入同一 id。参考答案 **已经** upload 之后，`evaluator.py` 可以 `Agent.session("judge").invoke(...)`。提示词归 dataset。`invoke` 不得改 `profile_id` / executor。
+读取 `run.py` 发布的产物与 `evaluation/` 中的参考答案，返回 `{status, score, metrics}`：
+- `status` 只允许返回 `"PASS"` 或 `"FAIL"`（低分记 `FAIL`）；返回其他值（含 `"ERROR"`）会导致整次运行记录为 `ERROR`。
+- 若运行阶段触达 `wall_time_seconds` 或 `agent_invocations`，评估器仍照常评分，并在 `result.json` 的 `limit` 字段记录触发的限额键名。
+- 可选返回 `checks` 列表（使用 `ageval_sdk.evaluation_check` 构造），ageval 会将其写入 `evaluation/checks.json` 供 Viewer 结构化渲染；单项检查失败不影响顶层 `status`，最终裁决只读 `status`、`score` 与 `metrics`。
 
 ```python
 from ageval_sdk import evaluation_check
 
 def evaluate(inputs):
-    # inputs["agent"] 在本机环境上会注入（parent socket）；没有就走脚本路径
-    ...
     return {
         "status": "PASS",
         "score": 1.0,
@@ -77,31 +74,36 @@ def evaluate(inputs):
     }
 ```
 
-`checks` 可省略。省略则 parent 不写 `evaluation/checks.json`。某一行 check 可以是 FAIL、顶层仍是 PASS——bind 只读 `status` / `score` / `metrics`。`script` 是 dataset 内路径（成员相对，或 `tasks/<id>/…`）；Verifier 从 dataset 打开，不把脚本拷进 Attempt 归档。
+其中 `script` 填写 dataset 内相对路径（如 `evaluator.py` 或 `tasks/<id>/...`），Viewer 会直接从 dataset 中读取并预览，不会把脚本复制到运行归档中。
 
-约束：
+### 2. LLM-as-judge（可选）
 
-| 点 | 说明 |
+在根目录 `profiles.yaml` 中额外声明一个裁判角色（例如 `judge`），并在 `task.yaml` 的 `agent_profiles` 中列出相同 ID。参考答案上传后，即可在 `evaluator.py` 中调用 `inputs["agent"].session("judge").invoke(...)`（`invoke` 参数不得覆写 `profile_id` 或 `executor`）：
+
+| 维度 | 约束 |
 | --- | --- |
-| PASS | 仍只看这次返回值（`status` / `score` / `metrics`） |
-| 轨迹 | evaluate 阶段的步写入 `evaluation/observation.jsonl`（省略 `user` 行，避免参考答案进 evidence）。不并进根 `trajectory.jsonl` |
-| 调用预算 | `limits.agent_invocations` 只计 run 阶段的 invoke。judge 的 invoke 由 `limits.evaluate_seconds` 封顶 |
-| 环境 | SDK session 走 parent 的 Unix socket。ACP `attach_stdio` 打 **打分 Host**（缺省 = run 环境；job `evaluate_host.isolated: true` 时是 docker 第二实例）。有 `evaluation.environments` 时 ACP 必须 `session(id, environment=<name>)`；`openai-http` / `anthropic-http` 忽略 `environment=`（出站仍在 parent）。不要把 Agent Service socket bind-mount 进容器 |
+| 最终判定 | 仍只取 `evaluator.py` 返回的 `status` / `score` / `metrics`，不从裁判输出文本推断 `PASS` |
+| 轨迹隔离 | 评估阶段的调用步骤写入 `evaluation/observation.jsonl`（省略 `user` 行以防参考答案泄漏进公开证据），不混入根 `trajectory.jsonl` |
+| 限额统计 | `limits.agent_invocations` 仅统计 run 阶段；裁判调用总时长由 `limits.evaluate_seconds` 约束 |
+| 宿主连接 | SDK session 经父进程 Unix socket 通信（不向容器挂载 socket）。配置了 `evaluation.environments` 时，ACP 裁判必须显式传入 `environment=<name>`；`openai-http` / `anthropic-http` 忽略 `environment=` |
 
-## 多 stage 打分 Host
+## 多阶段评分镜像（`evaluation.environments`）
 
-顺序阶梯（审计 / 行为 / 编译）需要**不同已装内容**时，不要复用 `environment/evaluate.Dockerfile`。成员 yaml：
+当评估需要多个依赖各异的顺序阶段（例如先静态审计、再编译验证）时，在 `task.yaml` 中声明命名评分镜像表，将对应 Dockerfile 放在 `environment/evaluate/<name>/`（**不要**放在 `evaluation/`）：
 
 ```yaml
 evaluation:
   environments:
     audit:
-      docker_image: python:3.12-slim          # 已有 OCI 标签
+      docker_image: python:3.12-slim
     verification:
       dockerfile: environment/evaluate/verification/Dockerfile
 ```
 
-配方文件放 `environment/evaluate/<name>/`，**不要**放 `evaluation/`（那是参考答案）。写出该表则忽略 `evaluate.Dockerfile` / `evaluation.docker_image`。job 必须 `evaluate_host.isolated: true` 且 `environment: docker`。
+使用规则：
+- 声明 `evaluation.environments` 时，必须配合 `evaluate_host.isolated: true` 与 `environment: docker`，且会忽略单容器的 `environment/evaluate.Dockerfile` / `evaluation.docker_image`。
+- 容器按需懒启动：首次调用 `inputs["scoring"].exec(<name>, argv)` 或 `session(..., environment=<name>)` 时才启动对应镜像并上传产物快照与参考答案；未使用的命名镜像不会构建或启动。
+- 声明了命名表后，每次 `exec` 或 ACP `session` 都必须指定已知名称，省略或传入未知名称会立即报错。同一阶段请按顺序执行，不要对同一命名容器并发执行 `exec` 与 `session`。
 
 ```python
 from ageval_sdk import evaluation_check
@@ -142,6 +144,4 @@ async def evaluate(inputs):
     }
 ```
 
-`exec` 的 argv 是列表；stdout / stderr / exit_code 来自**那个容器内**。第一次用到某名字才 start 并 upload 快照和参考答案。未知名、run 阶段写了名字、或表里有名字时 ACP 省略名字：一次失败，不 start。v1 只顺序 stage，不要并发 `exec` 与 `session` 打同一名字。
-
-不调 `Agent.session` = 脚本路径。Verifier 是 evaluation 文件树；选中 `checks.json` 时在预览里渲染检查点。若同时有 evaluate 阶段的 `observation.jsonl`，用页签行右侧的 Trajectory / Files 切换（默认轨迹）。`result.json` 仍在文件树。本地查看用 `ageval view`。
+在 `ageval view` 的 **Verifier** 页签中，同时存在 `evaluation/observation.jsonl` 与 `evaluation/checks.json` 时可通过右上角的 **Trajectory / Files** 切换查看。

@@ -1,124 +1,123 @@
 ---
 title: CLI 参考
-description: 命令、--task、Always-k、--set 白名单。
+description: ageval 常用命令速查、ageval run 选项说明、任务控制命令与 --set 允许覆盖的白名单指针。
 ---
 
-以本机 `ageval --help` 为准。TTY 下命令打短 recap（不含 digest / sha256）；管道仍是 JSON。`ageval run --json` 强制完整文档。
+完整参数与帮助以本机 `ageval --help` 为准。交互式终端下命令默认输出精简摘要（不打印 digest / sha256）；在管道中或传入 `--json` 时输出完整 JSON 文档。
+
+## 命令速查
 
 ```bash
-ageval tasks <dataset>
+# 检查任务、准备资产、锁定与运行
+ageval tasks   <dataset>
 ageval prepare <dataset> [--allow-prepare]
-ageval lock <dataset> --task <id>
-ageval lock <dataset> --task <id> --probe
-ageval run <dataset> --task <id>
-ageval run <dataset> --task <id> --probe
-ageval run <dataset>                         # 整份 dataset
-ageval run official/demo@0.1.0 --dir tmp --task <id>
-ageval run <dataset> --max-concurrent-tasks 2
-ageval run <dataset> --max-tasks 5
-ageval run <dataset> --resume-suite <suite_run_id> --max-tasks 5
-ageval run <dataset> -k 5                    # Always-k（每题 k 次）
-ageval run <dataset> --task <id> --resume <attempt_id>
+ageval lock    <dataset> --task <id> [--probe]
+ageval run     <dataset> --task <id> [--probe]
+ageval run     <dataset>                         # 运行整份数据集
+ageval run     official/demo@0.1.0 --dir tmp --task <id>
+ageval run     <dataset> --max-concurrent-tasks 2 --max-tasks 5 -k 5
+
+# 恢复、分叉、重放与重新评分
+ageval run         <dataset> --task <id> --resume <attempt_id>
 ageval checkpoints <dataset> --run <attempt_id>
-ageval replay <dataset> --run <attempt_id> [--evaluate]
-ageval run <dataset> --task <id> --fork <attempt_id> --checkpoint <seq> --model <model_id>
-ageval run <dataset> --resume-suite <suite_run_id> --task <id> -k 5
-ageval run <dataset> --resume-suite <suite_run_id> --retry-errors
+ageval run         <dataset> --task <id> --fork <attempt_id> --checkpoint <seq> --model <model_id>
+ageval replay      <dataset> --run <attempt_id> [--evaluate]
+ageval run         <dataset> --resume-suite <suite_run_id> [--max-tasks 5] [--retry-errors]
 ageval results regrade <dataset> --run <attempt_id>
+
+# 参数矩阵、进度控制与查看
 ageval campaign <dataset> --task <id> ...
-ageval status <suite_run_id> --dataset <dataset>
-ageval cancel <suite_run_id> --dataset <dataset>
-ageval executors -v
-ageval plugin install <path|ref>
-ageval plugin list
-ageval plugin uninstall <plugin_id>
-ageval agent install <path|ref>
-ageval agent list
-ageval agent uninstall <agent_id>
-ageval evidence --help
-ageval view <dataset|directory|id@version> [--dev] [--open /jobs/<id>]
-# Harbor 任务目录或任务集：view 直接打开它和其中的 .ageval/suite-runs。
-# run / lock 读取这棵树时仍要写 --layout harbor。
+ageval status   <suite_run_id> --dataset <dataset>
+ageval cancel   <suite_run_id> --dataset <dataset>
+ageval preempt  <suite_run_id> --dataset <dataset> [--task <id>]
+ageval view     <dataset|directory|id@version> [--dev] [--open /jobs/<id>]
 ageval jobs delete --local <dataset> --job <id> --yes
-# Registry / 结果（需 login）
+ageval evidence --help
+
+# 执行器、插件与 Agent 包管理
+ageval executors -v
+ageval plugin install <path|ref> | list | uninstall <plugin_id>
+ageval agent  install <path|ref> | list | uninstall <agent_id>
+
+# Registry、结果上传、离线分析与快照分享（需先 ageval login）
 ageval publish <dataset> --org <org> [--draft] [--public] [--replace]
 ageval publish --repo github:org/repo@v1.0.0 [--public]
 ageval release <dataset_id> [--public] [--replace]
-ageval registry list|show|set-visibility|delete|org-create|org-list|org-add-member|org-set-role|org-transfer|org-remove-member …
-ageval results upload-suite <dataset|id@version> --suite-run <8-hex>
+ageval registry list|show|set-visibility|delete|org-create|org-list|org-add-member|org-set-role|org-transfer|org-remove-member ...
+ageval results upload-suite <dataset|id@version> --suite-run <8-hex> [--public] [--with-attempts]
 ageval results analyze <dataset> (--run <id> | --suite-run <id>) [--analyzer stats|hack|review]
-ageval results upload|attach-agent|request|inbox|decide|share|unshare|set-visibility|delete …
+ageval results upload|attach-agent|request|inbox|decide|share|unshare|set-visibility|delete ...
 ageval results share-snapshot <dataset> --suite-run <id> [--run <run_id>] [--live]
-ageval results sync-snapshot <dataset> --suite-run <id> [--heartbeat]
+ageval results sync-snapshot  <dataset> --suite-run <id> [--heartbeat]
 ageval results revoke-snapshot <token-or-url>
 ```
 
-路径 = dataset 根（含 `ageval.yaml`）。`run` / `lock` / `view` / `upload-suite` 也可是 Hub ref（`id@version`）或钉版 git 源（`github:org/repo@<tag|sha>`、`https://…@<tag|sha>`，可选 `#<subdir>` 选择仓库内一个 Dataset）；分支引用会被拒绝，https URL 也不能内嵌 userinfo。`--dir` 只配合 Hub ref。`tasks` / `campaign` 仍是本地目录。`publish --repo <git ref>` 只把源注册到 Hub，不上传文件。`run` / `lock` 会先执行数据集准备（按 sha256 校验下载声明的 `assets`）；声明了 `prepare` 脚本时需要 `--allow-prepare`。`--agent` 与 `--profiles` 互斥。`--model` 须配合 `--agent`。`ageval agent install` 还会安装包声明的非 contrib 插件。删除类命令须显式 `--yes`；同 identity 覆盖须显式 `--replace`（默认 409）。`AGEVAL_REGISTRY_URL` / `--registry-url` 覆盖 Registry 源；省略则连公开 Hub（`https://ageval.zjureal.com`）。
+### 通用输入规则
 
-`results analyze` 读一次已经落盘的运行（`--run`）或一份 suite（`--suite-run`），写入 `analysis/<analyzer>/report.json`。suite 还会写 `analysis/<analyzer>/summary.json`。默认 analyzer 是 `stats`。`hack` 和 `review` 可以调用现成的 `openai-http` 或 `anthropic-http` Agent：加上 `--agent` 和 `--model`（该包没有 model 时必填）。`--base-url` 覆盖该绑定，且必须是 `http(s)` URL。这里的 `--model` 不是 `ageval run --model`，也不是 `results upload-suite --model`。分析不改变 PASS，不改 `evaluation/checks.json`，Hub 也不上传这些文件。
+- **数据集路径**：`run`、`lock`、`view`、`upload-suite` 接受本地数据集根目录、Hub 引用（`id@version`）或锁定版本的 Git 源（`github:org/repo@<tag|sha>` 或 `https://...@<tag|sha>`，可选 `#<subdir>`；拒绝分支名与含 userinfo 的 URL）。`--dir` 仅配合 Hub 引用使用；`tasks` 与 `campaign` 仅接受本地目录。
+- **数据集准备**：`lock` 与 `run` 会自动按 `sha256` 下载并校验声明的 `assets`；含 `prepare` 脚本的数据集需显式传入 `--allow-prepare`。
+- **破坏性与覆盖保护**：删除命令必须显式传 `--yes`；同标识覆盖默认返回 `409`，必须显式传 `--replace`。
+- **Registry 目标**：默认连接公开 Hub（`https://ageval.zjureal.com`），可通过 `AGEVAL_REGISTRY_URL` 或 `--registry-url` 覆盖。
 
-`share-snapshot` 打印 `{hub}/s/{token}`，不改这份 suite 的公开或私有，也不会把它放上榜。`sync-snapshot` 用来更新 live 链接。详见 [Hub](../share/hub.mdx)。
+### Harbor 布局与离线分析
 
-`--layout harbor` 下，内置 run 把 `instruction.md` 全文交给角色 `solver`，只调用一次。角色 id 固定为 `solver`。绑定来自路径根上的 `profiles.yaml`、`--profiles` 或 `--agent`（`solver` 或 `*`）。三处都没有这份绑定时，锁定失败（`missing_binding`）。`--oracle` 在 environment 阶段执行 `solution/solve.sh`，不再把 `instruction.md` 交给 Agent。
+- **Harbor 布局（`--layout harbor`）**：直接读取未修改的 Harbor 任务目录或任务集父目录（拒绝 `registry.json` 索引；单个任务目录不可再传 `--task`）。内置运行器将 `instruction.md` 全文单次传给固定角色 `solver`，绑定来自 `profiles.yaml`、`--profiles` 或 `--agent`（三处均缺失时报 `missing_binding`）。传入 `--oracle` 时会在 `environment` 阶段执行 `solution/solve.sh` 且不调用 Agent。`ageval view` 可直接打开 Harbor 目录及其 `.ageval/suite-runs/`。
+- **离线分析（`ageval results analyze`）**：对已落盘的单次运行（`--run`）或整份 suite（`--suite-run`）生成 `analysis/<analyzer>/report.json`（suite 另写 `summary.json`）。默认 analyzer 为 `stats`；`hack` 与 `review` 可通过 `--agent`、`--model`（及可选 `--base-url`）调用 `openai-http` 或 `anthropic-http` 包进行分析。分析报告不改变 `PASS` / `FAIL` 或 `evaluation/checks.json`，也不会上传到 Hub。
 
 ## `ageval run` 常用选项
 
-| 选项 | 含义 |
+| 选项 | 说明 |
 | --- | --- |
-| `--task <id>` | 只跑该成员；省略 = 整份 dataset 跑完。`--layout harbor` 下可重复 |
-| `--layout harbor` | 直接读未改过的 Harbor 任务目录，或一叠任务目录的父目录。省略则仍是 ageval 包。单个 Harbor 任务不能再写 `--task`。`registry.json` 索引会被拒绝 |
-| `--oracle` | 仅配合 `--layout harbor`：跑 `solution/solve.sh`，不再调用 Agent。省略时不使用 `solution/` |
-| `--max-concurrent-tasks N` | 并行上限；**只加速**，不改 k / PASS |
-| `--max-tasks N` | 按计划顺序最多执行 N 个符合条件的不同任务（整数 ≥ 1）。续跑先跳过已结算槽位，选中任务执行全部剩余 Always-k 槽位。未调度任务没有结果或取消占位。只属于 CLI / job，不进入配置指纹或 Dataset defaults；与 `--replace-slot` 互斥。省略时执行全部符合条件的任务 |
-| `--n-attempts` / `-k N` | Always-k：每题 N 次独立运行（默认 1）；只写在 CLI / job 上 |
-| `--resume <attempt_id>` | 原地继续保留的已封存（PASS / FAIL / ERROR）或未封存 Attempt，id 不变。正常校验当前配置后接受所有锁定差异，不归一化模型名或推断 provider 等价性。`result.json.resume` 和 `kind: "resume"` 活动记录都写入两份摘要、`lock_changed`，以及相对不变的原始锁定配置的脱敏 `lock_diff`。旧的已封存结果与轨迹归档为 `result.sealed-<n>.json` / `trajectory.sealed-<n>.jsonl`，suite 引用随之刷新。必须配一个匹配的 `--task`。活动日志缺失、任务不符或环境忙碌时 exit 2，不写新结果；busy 检查先于记录和归档。日志损坏仍记 ERROR。详见[断点恢复](../run/single-task.mdx#断点恢复) |
-| `--resume-suite <suite_run_id>` | 继续已有 suite：跳过 PASS / FAIL 和普通 ERROR。活动日志与本次 suite、task、attempt index 及锁定摘要匹配的未结束槽位原地继续；带恢复文件的 `agent_invoke_failed` ERROR 也在原 Attempt 继续。没有匹配头或恢复文件则新开一次 Attempt。重算 pass@k / pass^k |
-| `--retry-errors` | 配合 `--resume-suite`：`agent_invoke_failed` 原地接续，本次过滤里的其它 ERROR 格新开 Attempt 重跑。PASS / FAIL 仍跳过。新 Attempt 的旧行进 `previous[]` |
-| `--replace-slot` | 配合 `--resume-suite --task`：重跑那一行；新的一次运行；旧行进 `previous[]` |
-| `--attempt-index N` | Always-k 要换的格（默认 0）。只与 `--replace-slot` 一起用 |
-| `--keep-workspace` | 清理后保留环境工作根（默认删除）。不保留 `activity.jsonl` 或 `checkpoints/`。 |
-| `--keep-recovery-state` / `--no-keep-recovery-state` | `result.json` 和 `trajectory.jsonl` 都写出之后，保留或删除 `activity.jsonl`、`checkpoints/` 与 `replay-input.json`。默认删除。中断的 Attempt 始终保留这些文件；`agent_invoke_failed` 也会为同 Attempt 续跑保留。未显式指定时回退到 `AGEVAL_KEEP_RECOVERY_STATE`。与 `--keep-workspace` 独立 |
-| `--keep-vendor-raw` | 封存后保留 vendor raw 与中间调用事件文件；默认丢掉。`task-artifacts/` 两种情况下都保留。与 `--keep-workspace` 独立 |
-| `--dir <path>` | 只配合 Hub ref：在 `<path>/<dataset_id>/` 找包；已匹配则复用 |
-| `--agent` | 绑定 `ageval.agent/1` Agent 包（`pi`、`org/name@version` 或本地路径）；与 `--profiles` 互斥 |
-| `--fork <attempt_id>` | 从该次 Attempt 保留的检查点新开一次 Attempt。必须配合 `--checkpoint` 和 `--model`。与 `--resume` 互斥。拒绝 `--agent` 和 `--profiles` |
+| `--task <id>` | 仅运行指定任务；省略则运行整份数据集（`--layout harbor` 下可重复指定） |
+| `--layout harbor` | 按 Harbor 目录格式读取任务（详见上文） |
+| `--oracle` | 仅配合 `--layout harbor`，执行 `solution/solve.sh` 而不调用 Agent |
+| `--max-concurrent-tasks N` | 并发执行上限，仅用于加速，不改变 `k` 或判定 |
+| `--max-tasks N` | 按计划顺序最多运行 N 个符合条件的不同任务（整数 ≥ 1）；与 `--replace-slot` 互斥，不进入配置指纹 |
+| `-k N` / `--n-attempts N` | Always-k：每个任务固定执行 N 次独立运行（默认 1） |
+| `--resume <attempt_id>` | 原地继续保留的未封存或已封存 Attempt（须配匹配的 `--task`）。允许配置变更并记录 `lock_diff`，旧结果归档为 `result.sealed-<n>.json`。日志缺失或环境忙碌时以退出码 `2` 结束。详见 [运行单个任务](../run/single-task.mdx) |
+| `--resume-suite <suite_run_id>` | 继续已有 suite：跳过已结算槽位，原地续跑匹配的未封存或 `agent_invoke_failed` 槽位并重算 `pass@k` |
+| `--retry-errors` | 配合 `--resume-suite`：`agent_invoke_failed` 原地续跑，其余 `ERROR` 新开 Attempt 重跑（旧行记入 `previous[]`） |
+| `--replace-slot` | 配合 `--resume-suite --task`：替换指定槽位，新开 Attempt 并将旧行归档至 `previous[]` |
+| `--attempt-index N` | 配合 `--replace-slot` 指定 Always-k 中的第 N 个槽位（默认 0） |
+| `--fork <attempt_id>` | 从保留的运行阶段检查点新开 Attempt，须配合 `--checkpoint` 与 `--model`；与 `--resume`、`--agent`、`--profiles` 互斥 |
+| `--checkpoint <seq>` | 配合 `--fork` 指定已完成的运行阶段检查点序号 |
+| `--agent <id>` | 绑定内置或已安装的 `ageval.agent/1` 包；与 `--profiles` 互斥 |
+| `--model <id>` | 覆盖本次运行的 `model.id`（配合 `--agent`；`--fork` 下仅切换续跑模型且不要求 `--agent`） |
+| `--profiles <path>` | 使用指定配置文件替换数据集默认 `profiles.yaml` |
+| `--set <pointer=json>` | 覆盖白名单内的单个配置字段（可重复） |
+| `--probe` | 仅执行配置锁定与环境/凭据检查，不调用 Agent；条件不满足时返回退出码 `1` |
+| `--keep-workspace` | 清理阶段保留工作区目录（与恢复数据、vendor raw 相互独立） |
+| `--keep-recovery-state` / `--no-keep-recovery-state` | 完成后保留或清理 `activity.jsonl`、`checkpoints/` 与 `replay-input.json`（默认清理；中断与 `agent_invoke_failed` 自动保留；未显式指定时回退到 `AGEVAL_KEEP_RECOVERY_STATE`） |
+| `--keep-vendor-raw` | 完成后保留原始调用响应与中间事件文件（默认清理；`task-artifacts/` 始终保留） |
+| `--dir <path>` | 仅配合 Hub 引用，指定本地检出目录 `<path>/<dataset_id>/` |
+| `--json` | 强制在 stdout 输出完整 JSON 文档 |
 
-`ageval replay <dataset> --run <attempt_id>` 在新环境里重新执行保留的终端动作，不调用求解模型。`--evaluate` 给新产物打分。不带这个开关时，完成不是 PASS 或 FAIL。源 Attempt 不变。默认 pass@k 不计入这次子 Attempt。
-| `--checkpoint <seq>` | 要分叉的活动序号。该切点必须是 solver 封存前已完成的 run 阶段快照 |
-| `--model` | 改这次 run 已绑角色的 `model.id`；须配合 `--agent`。`--fork` 时它只改续跑模型，不换 harness，也不要求 `--agent`。不是 `results upload-suite --model`。`results analyze --model` 是另一条参数，同样必须配合 `--agent` |
-| `--set` / `--profiles` | 覆盖项 / 换一份配置文件 |
-| `--probe` | 只做可行性：按绑定 / `environment` 打印 plan + readiness。不 invoke Agent、不写入镜像、不改 lock digest。选中路径不满足则 exit 1。 |
-| `--json` | stdout 打完整结果文档。TTY 默认是短 recap（整份跑完时含 `summary` 路径与 `ageval view` / `upload-suite`）；管道默认仍是 JSON。 |
+## `status`、`cancel` 与 `preempt`
 
-## `status` / `cancel` / `preempt`
-
-| 命令 | 含义 |
+| 命令 | 作用 |
 | --- | --- |
-| `ageval status <run_id\|suite_run_id>` | 进度记录；整份跑完时可加 `--dataset` 读 `progress.json` |
-| `ageval cancel <run_id\|suite_…>` | 一次运行或整份 job；整份跑完时可加 `--dataset` 写 `cancel.requested`。已经在跑的 unit 会跑完。 |
-| `ageval preempt <suite_…> [--task <id>]` | 只用于整份 job。`--dataset` 写 `preempt.requested`。不向控制进程发信号。正在跑的 unit 在当前回合后停下且不封存；`--resume-suite` 继续同一个 Attempt。 |
+| `ageval status <id> [--dataset <path>]` | 查看单次运行或整份 suite 的状态与进度 |
+| `ageval cancel <id> [--dataset <path>]` | 写入 `cancel.requested` 停止新任务调度并向运行中进程发送 `SIGTERM` |
+| `ageval preempt <suite_id> --dataset <path> [--task <id>]` | 写入 `preempt.requested`；运行中单元在当前模型回合结束后暂停且不封存，便于后续 `--resume-suite` 原地续跑 |
 
-## `--set`
+## `--set` 允许覆盖的白名单指针
 
-格式：`<JSON Pointer>=<JSON 值>`，可重复。
+格式为 `<JSON Pointer>=<JSON 值>`（可重复传入）；任何不在下表中的指针都会在 `lock` 阶段报错。
 
-| 指针 | 含义 |
+| JSON Pointer | 说明 |
 | --- | --- |
-| `/parameters/seed` | 业务 seed 等 |
-| `/parameters/harbor_oracle` | 仅 `--layout harbor`：与 `--oracle` 相同 |
-| `/parameters/active_profile` | 切换 profile |
-| `/agent_profiles/<role>/model` | 嵌套 model 对象 |
-| `/agent_profiles/<role>/model/id` | 模型 id |
+| `/parameters/seed` | 任务随机种子等业务参数 |
+| `/parameters/active_profile` | 切换激活的 profile |
+| `/parameters/harbor_oracle` | 仅 `--layout harbor`，等价于 `--oracle` |
+| `/agent_profiles/<role>/model` | 嵌套 `ModelSpec` 对象 |
+| `/agent_profiles/<role>/model/id` | 模型 ID |
 | `/agent_profiles/<role>/model/api` | `chat` 或 `responses` |
-| `/agent_profiles/<role>/model/timeout` | 单次 HTTP 时钟 |
-| `/agent_profiles/<role>/model/watchdog` | 中止时钟 |
-| `/agent_profiles/<role>/model/reasoning/effort` | 思考档位。省略表示不发送。`max` 是 pin 里的最高档 |
-| `/agent_profiles/<role>/executor` | executor id |
-| `/agent_profiles/<role>/api_key` | 环境变量名 |
-| `/agent_profiles/<role>/base_url` | 字面 URL 或环境变量名 |
-| `/agent_profiles/<role>/options/<key>` | job binding 覆盖（含 `entry`、插件 `agent` 等；ACP 仍拒绝 `command` / engine 键） |
-| `limits.*` | 三个阶段计时器、`agent_invocations` 与 `agent_concurrency`（**不可**覆盖 — 见下） |
+| `/agent_profiles/<role>/model/timeout` | 单次 HTTP 请求超时秒数 |
+| `/agent_profiles/<role>/model/watchdog` | 单次请求看门狗超时秒数 |
+| `/agent_profiles/<role>/model/reasoning/effort` | 思考强度档位（`max` 解析为该模型目录中的最高档位） |
+| `/agent_profiles/<role>/executor` | 执行器 ID |
+| `/agent_profiles/<role>/api_key` | 环境变量引用名 |
+| `/agent_profiles/<role>/base_url` | 字面 `http(s)` URL 或环境变量引用名 |
+| `/agent_profiles/<role>/options/<key>` | 执行器或插件选项（ACP 仍拒绝 `command` 与引擎安装键） |
 
-Intent `limits.*` **不能**经 `--set` 覆盖。其它指针在 lock 阶段失败。
-
-细节：`src/ageval/cli/README.md` · skill `ageval-cli`。
+`limits.*`（各阶段超时、`agent_invocations`、`agent_concurrency`）属于任务契约，禁止通过 `--set` 覆盖。

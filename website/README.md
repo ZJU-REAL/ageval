@@ -35,12 +35,12 @@ Open `http://localhost:3000/en`. Default locale is English at `/en`; Simplified 
 ```text
 index
 getting-started/   # install, first-run
-run/               # single-task, suite, switch-agent, campaign, local-viewer, export-evidence, plugins
-author/            # tutorial, package-layout, write-run, write-evaluator, docker-and-visibility, provenance
-agents/            # acp-profiles, environments, multi-agent
+run/               # single-task, suite, switch-agent, plugins, local-viewer
+author/            # tutorial, package-layout, write-run, write-evaluator, docker-and-visibility
+agents/            # acp-profiles, multi-agent, environments
 share/             # registry, hub, hosted
 reference/         # cli, config-fields, results-and-pass, examples
-contribute/        # architecture, contributing
+contribute/        # contributing
 ```
 
 ## Design tokens

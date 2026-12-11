@@ -1,132 +1,126 @@
 ---
-title: 整份 dataset 一次跑完
-description: 一次跑完 dataset 里所有 task；可 Always-k 与 pass@k。
+title: 运行完整数据集
+description: 批量运行数据集中的全部任务，支持并发控制、分批执行、Always-k 采样、续跑补跑与上传榜单。
 ---
 
-省略 `--task` 时，`ageval run` 默认把 dataset 里每一个 task 都跑一遍，各自独立 lock / 执行 / 评测：
+省略 `--task` 时，`ageval run` 会对数据集中的每个任务依次执行独立的锁定、运行与评估，并将汇总结果保存在 `<dataset>/.ageval/suite-runs/<suite_run_id>/`（默认 `suite_run_id` 为 8 位十六进制串）。
 
 ```bash
+# 运行全部任务
 ageval run examples/datasets/minimal-demo
+
+# 限制同时执行的任务并发数
 ageval run examples/datasets/minimal-demo --max-concurrent-tasks 2
 ```
 
-## 任务数量、并发与 Always-k
+## 并发、分批与 Always-k
 
-| 轴 | 干什么 | 不干什么 |
+| 参数 | 作用 | 注意事项 |
 | --- | --- | --- |
-| **任务额度** `--max-tasks N` | 按计划顺序运行前 N 个符合条件的任务 | 不限制每个任务的 Attempt 数量 |
-| **并发** `--max-concurrent-tasks` | **少等一会儿**：多开几路压总耗时 | 不改 k，也不改 PASS/FAIL |
-| **Always-k** `--n-attempts` / `-k` | 每题固定跑满 k 次独立运行，给 **pass@k / pass^k** 攒样本 | 不是「失败再试」的条件 retry；**不进** `task.yaml` / fingerprint |
+| `--max-concurrent-tasks N` | 并发执行多个任务以缩短总耗时 | 不改变采样次数 `k` 与单个任务的判定 |
+| `--max-tasks N` | 按计划顺序最多执行 N 个符合条件的不同任务（整数 ≥ 1） | 仅作用于本次 CLI 调度，不进入 `config_fingerprint` 或 `task.yaml`，与 `--replace-slot` 互斥 |
+| `-k N` / `--n-attempts N` | **Always-k**：为每个任务固定执行 N 次独立运行，用于统计 `pass@k` 与 `pass^k` | 不属于条件重试，禁止写入 `task.yaml`，也不进入 `config_fingerprint` |
+
+### 常用批量运行命令
 
 ```bash
-# 整份 dataset，每题 k=5（只写在 CLI / job 上）
+# 整份数据集每题固定运行 5 次，并发度为 2
 ageval run examples/datasets/minimal-demo -k 5 --max-concurrent-tasks 2
 
-# 只对一题 Always-k
-ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg -k 5
-
-# 继续已有 suite：未结束或 Agent 调用致命失败的槽位原地继续
-ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --task terminal-jsonl-agg -k 5
-
-# 指定要换的成员（PASS / FAIL / ERROR）：新的一次运行，同一个 `suite_run_id`
-ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --task terminal-jsonl-agg --replace-slot
-# Always-k：只换一格 (task_id, attempt_index)
-# ageval run examples/datasets/minimal-demo --resume-suite <id> --task terminal-jsonl-agg --replace-slot --attempt-index 1
-
-# 致命调用原地接续；其余 ERROR 新开 Attempt 重跑（PASS / FAIL 仍跳过）
-ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --retry-errors
-
-# 用已收获的 task-artifacts 再评分：新的一次运行，不跑 agent
-ageval results regrade examples/datasets/minimal-demo --run <attempt_id>
-```
-
-## 分批运行
-
-```bash
+# 分批执行：每次推进 5 道未完成任务，直至全部完成
 ageval run <dataset> --max-tasks 5 -k 2 --max-concurrent-tasks 3
 ageval run <dataset> --resume-suite <suite_run_id> --max-tasks 5 -k 2
-# 省略额度，完成全部剩余任务
-ageval run <dataset> --resume-suite <suite_run_id> -k 2
-```
+ageval run <dataset> --resume-suite <suite_run_id> -k 2   # 省略额度以跑完剩余全部任务
 
-`--max-tasks N` 要求整数 ≥ 1，按不同任务计数。选中的任务会执行全部剩余 Always-k 槽位。续跑先跳过 PASS / FAIL 和普通 ERROR，再取后续 N 个未完成任务；可恢复的 `agent_invoke_failed` ERROR 仍在原 Attempt 里参与。部分完成的任务占一个任务额度。`--retry-errors` 让其余 ERROR 槽位重新进入待执行集合，再按计划顺序应用额度。
-
-并发 worker 启动前就确定本轮任务集合。额度外的任务保持未调度，不生成结果行或 取消占位。本轮完成后写出正常的 `complete` 摘要，退出码继续由任务结果决定。 摘要记录本轮的 `max_tasks`；`task_ids` 和指标覆盖历史已记录任务及本轮新结算 任务，连续续跑后的累计任务数可以超过 N。Hub 的公开排行榜继续检查结果是否覆盖 所绑定 dataset 版本的全部任务。
-
-省略额度时执行全部符合条件的任务；额度大于等于剩余任务数时效果相同。该参数只写在 CLI / job 上，不进入 `config_fingerprint`，也不属于 `task.yaml` 或 Dataset `defaults` 字段。它与 `--replace-slot` 互斥。Harbor 先应用显式任务过滤，再按 过滤顺序取前 N 个任务：
-
-```bash
+# Harbor 布局下支持先过滤指定任务，再按顺序取前 N 个
 ageval run <harbor-set> --layout harbor --task a --task b --task c --max-tasks 2
 ```
 
-规则：
+关于分批调度（`--max-tasks N`）：
+- 本轮任务集合在并发 worker 启动前确定；选中任务会跑满其全部剩余 Always-k 槽位，部分完成的任务计为 1 个额度。
+- 额度之外的任务保持未调度状态，不写入结果或取消占位；本轮结束后正常写出 `complete` 摘要，其中 `task_ids` 与指标累计覆盖历史及本轮已结算任务。
 
-- `n_attempts` **禁止**写进 `task.yaml`；也不进 `config_fingerprint`  
-- 不加 `--replace-slot`、也不加 `--retry-errors` 时，PASS / FAIL 和普通 ERROR 跳过。`activity.jsonl` 头与本次 suite、task、attempt index 及锁定摘要一致、且尚未写出 `result.json` 的槽位原地继续。run 阶段的 `agent_invoke_failed` ERROR 只要恢复文件还在，也在原 Attempt 里继续：这类错误没有跑 `evaluate`，失败的那次调用会从头重试。没有匹配头或恢复文件、或摘要对不上，则新开一次 Attempt。缺失的 Always-k index 仍会补上
-- `--retry-errors` 配合 `--resume-suite`：`agent_invoke_failed` 原地接续，其余 ERROR 新开 Attempt 重跑。PASS / FAIL 仍跳过。新 Attempt 会把旧行进 `previous[]`；同 Attempt 接续只覆盖当前行，不增加样本，也不增加历史项
-- 一次致命调用不会永久吃掉 `agent_invocations`。它的重试占一个逻辑额度，连续失败的续跑不会改变进度，也不会耗光配额。`--replace-slot` 仍然新开 Attempt
-- `--replace-slot` 写**新**的一次运行；旧行留在盘上并进入 `previous[]`；指标只按现行指针重算  
-- `ageval results regrade` 铸造新的一次运行，把该次的 `task-artifacts/` 拷进打分环境，只跑评分。评分材料与 `evaluator.py` 来自当前 dataset。来源 `result.json` 保持原样。harvest 不够就是 ERROR。轨迹文本不是裁决。`task.yaml` 里没有开关字段  
-- 默认瘦身之后 `task-artifacts/` 仍在。清掉活的工作目录不会删掉这份快照  
-- Hub / Viewer 历史列表是 `patch N` + 该次运行开始时间（不是补跑时刻，也不展示 `run_id`）  
-- 因 **cancel 未真正跑过** 的占位会在 resume 时**重跑**（避免 pass@k 永久偏低）
-- 进度和取消写在下面；Hub Leaderboard 在有 `metrics.pass_at_k` 时展示 pass@k / pass^k / n_attempts；本地 summary 始终可写 metrics  
-- 系统默认 `suite_run_id` 为 **8 位 hex**（无 `suite_` 前缀）
+## 续跑、重试、替换与重新评分
 
+```bash
+# 继续已有 suite：跳过 PASS / FAIL / 普通 ERROR，原地续跑未完成或 agent_invoke_failed 槽位
+ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> -k 5
 
-## 汇总指标
+# 重试 ERROR：agent_invoke_failed 原地续跑，其余 ERROR 新开 Attempt 重跑（PASS / FAIL 仍跳过）
+ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --retry-errors
 
-写在 `.ageval/suite-runs/<suite_run_id>/summary.json` 的 `metrics`：
+# 替换指定任务的单个结果槽位（新开 Attempt，旧结果归档至 previous[]）
+ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --task terminal-jsonl-agg --replace-slot
+ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --task terminal-jsonl-agg --replace-slot --attempt-index 1
+
+# 使用已保留的 task-artifacts 重新评分（不重新调用 Agent，产出新 Attempt）
+ageval results regrade examples/datasets/minimal-demo --run <attempt_id>
+```
+
+续跑与替换规则：
+- **原地续跑**：当 `activity.jsonl` 头与当前 suite、task、attempt index 及锁定配置摘要一致，且尚未写出 `result.json`（或因 `agent_invoke_failed` 终止且恢复数据仍在）时，ageval 在原 Attempt 内继续执行；致命调用的重试不重复消耗 `agent_invocations` 额度。若恢复头缺失或摘要不匹配，则新开一次 Attempt。
+- **被取消的占位**：因取消而未实际执行的占位会在 `--resume-suite` 时重新执行，避免拉低 `pass@k`。
+- **替换槽位（`--replace-slot`）**：生成新的 Attempt，旧结果保留在磁盘并记入 `previous[]`，汇总指标仅按当前有效槽位重算。在 Viewer 和 Hub 的历史版本列表中以 `patch N` 及该次运行开始时间展示。
+- **重新评分（`results regrade`）**：复制历史归档中的 `task-artifacts/`（默认清理后仍会保留）进入评分环境，使用当前数据集的评分材料与 `evaluator.py` 产出新 Attempt；原 `result.json` 保持不变。
+
+## 汇总指标与本地视图
+
+汇总结果保存在 `<dataset>/.ageval/suite-runs/<suite_run_id>/summary.json` 的 `metrics` 中（同目录的 `progress.json` 记录实时进度）：
 
 | 字段 | 含义 |
 | --- | --- |
-| `pass_rate` / `mean_score` | 本 job 各题 mean |
-| `pass_at_k` | **pass@k**（Harbor 无偏估计）；整份汇总分 = **各 task 上该指标的 mean** |
-| `pass_power_k` | **pass^k**（k 次都成功的估计）；同样按 task 取 mean |
-| `n_attempts` | 本次 job 的 k 预算 |
+| `pass_rate` / `mean_score` | 本次 suite 所有任务的通过率均值与得分均值 |
+| `pass_at_k` | 各任务 `pass@k`（至少成功一次的无偏估计）的平均值 |
+| `pass_power_k` | 各任务 `pass^k`（k 次全部成功的估计）的平均值 |
+| `n_attempts` | 本次 suite 的 Always-k 预算 |
 
-样本数不够的 task **不进**该 k 的分母。
+样本数不足 `k` 的任务不计入对应 `k` 的分母。在本地查看器（`ageval view`）中打开数据集并筛选 Kind 为 `suite`，可查看各阶段耗时分布，并切换 **Table**、**Pareto** 或 **Waffle** 视图：
 
-同目录还有 `progress.json`（多 unit 进度）；一次运行的 `result.json` 可含 `phase_timing`（environment / run / evaluate / record / cleanup）。
+<DocFigure src="/images/docs/viewer-waffle.png" alt="本地整份运行的 Waffle 视图" caption="整份运行的 Waffle 视图：每个方格代表一次试验，列标题上方为模型、下方为 Harness。" />
 
-## 进度、取消与抢占
+## 进度查询、取消与抢占
 
 ```bash
-ageval status <suite_run_id> --dataset examples/datasets/minimal-demo
-ageval cancel <suite_run_id> --dataset examples/datasets/minimal-demo
+ageval status  <suite_run_id> --dataset examples/datasets/minimal-demo
+ageval cancel  <suite_run_id> --dataset examples/datasets/minimal-demo
 ageval preempt <suite_run_id> --dataset examples/datasets/minimal-demo
 ageval preempt <suite_run_id> --dataset examples/datasets/minimal-demo --task <task_id>
 ```
 
-- **status**：ControlStore 记录 + 可读 progress
-- **cancel**：写 `cancel.requested`，不再开新 unit；已经在跑的 unit 跑完；有 pid 则 SIGTERM
-- **preempt**：写 `preempt.requested`，不向控制进程发信号。正在跑的 unit 在当前模型回合结束后停下，保留工作区，不写 `result.json`。`--resume-suite` 接着同一个 Attempt 继续。重复 `--task` 只抢占点名的任务；不写则抢占整份 suite。还没开始的 unit 与 cancel 一样留下占位。已经得出的 PASS / FAIL 不变。  
+- **`status`**：读取控制记录与 `progress.json` 展示当前进度。
+- **`cancel`**：写入 `cancel.requested`，停止调度新任务并向运行中的进程发送 `SIGTERM`，已启动单元结束即退出。
+- **`preempt`**：写入 `preempt.requested`（不向控制进程发信号）。运行中的单元会在当前模型回合结束后安全停下、保留工作区且不写 `result.json`，便于后续通过 `--resume-suite` 原地续跑；已得出的 `PASS` / `FAIL` 不受影响。可通过重复 `--task` 仅抢占指定任务。
 
-整份 dataset 一次跑完是 **task 轴**（多题）；campaign 是 **同一题扫参数**。Always-k **不是** campaign 矩阵轴。
+## 参数矩阵（Campaign）
 
-结果写在 dataset 下的 `.ageval/suite-runs/`。用本地查看器打开这份 dataset，可以看到 Timing 条。Kind 选整份运行时，这些结果也可以换成 Waffle，一格是一次试验。
-
-<DocFigure src="/images/docs/viewer-waffle.png" alt="本地整份运行的 Waffle" caption="同一批结果的 Waffle。一格是一次试验。列标题是模型，下面是 harness。" />
-
-## 上传到 Hub（Leaderboard / Jobs）
-
-Hub 的 **Dataset → Leaderboard** 和 **Task → Jobs** 读的是 Registry 里整份 dataset 跑完的结果，不是零散的单次上传。
-
-| 步骤 | 命令 |
-| --- | --- |
-| 1. 整份跑完 | `ageval run <dataset>`（**不要**加 `--task`；可用 `--profiles`） |
-| 2. 记下 id | 输出 / `summary.json` 里的 `suite_run_id`（默认 8 位 hex） |
-| 3. 上传整份结果 | `ageval results upload-suite <dataset> --suite-run <id> --public`（也可 `id@version`） |
-| 4. 需要点开轨迹时 | 加上 `--with-attempts` |
+整份运行沿「多个任务」展开；若需**固定单个任务**并批量扫描 `seed`、profile 或 `--set` 允许覆盖的参数组合，使用 `ageval campaign`：
 
 ```bash
+ageval campaign <dataset> --task <task_id> ...
+```
+
+| 方式 | 展开维度 | 适用场景 | 命令入口 |
+| --- | --- | --- | --- |
+| 整份运行 | 多个 task | 完整基准回归与上榜 | `ageval run <dataset>` |
+| Always-k | 同一 task 独立重复 k 次 | 计算 `pass@k` / `pass^k` | `ageval run <dataset> -k N` |
+| Campaign | 同一 task 的参数组合 | 对比 `seed`、模型或 profile 绑定 | `ageval campaign <dataset> --task <id>` |
+
+Campaign 覆盖项同样受 `--set` 白名单约束；具体矩阵参数以 `ageval campaign --help` 为准。
+
+## 上传结果至 Hub 排行榜
+
+Hub 的 **Dataset Leaderboard** 与 **Task Jobs** 展示的是通过 `upload-suite` 上传的整份运行结果，而非零散的单次上传（`ageval results upload`）：
+
+```bash
+# 1. 运行完整数据集（不要传 --task）
 ageval run examples/datasets/minimal-demo --profiles examples/datasets/minimal-demo/profiles.yaml
-# suite_run_id 例：d3e5fba6
+
+# 2. 按输出的 suite_run_id 上传（带 --with-attempts 以便在网页查看轨迹）
 ageval results upload-suite examples/datasets/minimal-demo \
   --suite-run d3e5fba6 --public --with-attempts \
   --agent acp-pi --model zai-coding-cn/glm-5.2
 ```
 
-**常见误解：** 只跑 `ageval run … --task X` 再 `ageval results upload --run …`。那一次运行可能已经进 Registry，但 **Leaderboard 通常仍没有一行**。要上榜必须先整份跑完，再 `upload-suite`。
-
-公开榜还有两道门：整份运行必须 **完备**（绑定版本的每题都有一条 result；题上 FAIL / ERROR 也算），且绑定 **release**。缺题或绑定 draft 的行只出现在 Task **Jobs**。先 `ageval publish --draft`、owner 再 `ageval release`，或直接 `ageval publish` 发 release。
+进入公开排行榜需同时满足两项条件：
+1. 结果**覆盖完整**（所绑定数据集版本的每道任务均有结果，包含 `FAIL` 或 `ERROR`）。
+2. 绑定到已发布的 **release** 版本（先 `ageval publish --draft` 再 `ageval release`，或直接 `ageval publish`）。缺少任务或绑定 draft 的上传仅会出现在 **Internal** 视图与 Task **Jobs** 中。

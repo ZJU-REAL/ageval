@@ -1,29 +1,31 @@
 ---
-title: 环境
-description: 本机、Docker、e2b、ssh、daytona；ACP 用法相同。
+title: 执行环境
+description: 对比 local、docker、e2b、ssh 与 daytona 五种环境后端的启动条件、能力差异与独立评估环境配置。
 ---
 
-环境写在 `profiles.yaml` 的 `environment:`。ACP 只要求环境提供 `attach_stdio`，配置里不要写 `plugin_id: docker`。换环境不用改 ACP。`exec` 是同一环境上的一次性命令，不是另一种环境。docker 会在启动时把绑定的 `options.entry` 写入镜像；镜像里已经有这个入口，就不会再 `npm i`。换 `model` 不重建镜像，换 `entry` 会重建。
+执行环境在 `profiles.yaml` 中通过 `environment:` 指定。ACP 仅依赖环境提供的 `attach_stdio` 能力，因此在 `local`、`docker`、`e2b`、`daytona` 之间切换时无需修改 ACP 配置，也不应在配置中硬编码 `plugin_id: docker`。
 
-| 环境 | 怎么开 | 真跑条件 |
+## 支持的环境后端
+
+| 环境 | 运行形态 | 前置条件 |
 | --- | --- | --- |
-| `local` | 本机目录 | `examples/datasets/tau3-airline-5` 默认 |
-| `docker` | 本机容器 | `examples/datasets/minimal-demo` 默认 `profiles.yaml` |
-| `e2b` | 云沙箱 | `E2B_API_KEY`；extra：`uv tool install 'ageval-cli[e2b]'`；缺 extras/钥则 `--probe` `ready: false`，不能进入运行 |
-| `ssh` A | 远端整机 | `AGEVAL_SSH_HOST` / `USER` / `KEY` |
-| `ssh` B | 远端已有 image | 同上，且 `image:` 已在远端 |
-| `daytona` | 云沙箱（OCI snapshot） | `DAYTONA_API_KEY`；缺钥 `--probe` `ready: false`。默认 CI 不跑真 Daytona |
+| `local` | 本机临时目录 | 无需额外依赖（如 `examples/datasets/tau3-airline-5` 默认配置） |
+| `docker` | 本机 Docker 容器 | 本机 Docker 引擎已启动（如 `examples/datasets/minimal-demo` 默认配置） |
+| `e2b` | E2B 云沙箱 | 安装 `ageval-cli[e2b]` 并设置 `E2B_API_KEY` |
+| `ssh` | 远端主机或远端已有镜像 | 配置 `AGEVAL_SSH_HOST`、`AGEVAL_SSH_USER`、`AGEVAL_SSH_KEY`（使用远端镜像模式时目标 `image` 须已存在于远端） |
+| `daytona` | Daytona 云沙箱（OCI 快照） | 安装 `ageval-cli[daytona]` 并设置 `DAYTONA_API_KEY` |
 
 ```bash
-ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg
-ageval run examples/datasets/tau3-airline-5 --task airline-00
+# 运行前探测环境与凭据就绪状态（不启动 Agent）
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg --probe
 ```
 
-缺 extras 或钥时 `--probe` 应 `ready: false`、`started: false`。ACP 只使用 `attach_stdio`，代码里不应出现 `container_id`。
+- 缺少必需的 extra 或凭据时，`--probe` 返回 `ready: false`、`started: false` 并以非零码退出。
+- **Docker 镜像缓存**：Docker 会在镜像构建阶段写入绑定的 ACP `options.entry`（若镜像内已存在则不会重复安装）。仅更换 `model` 不触发重建，更换 `entry` 会触发重建。
+- **SSH 整机模式限制**：无容器的 SSH 整机模式不支持常驻 ACP stdio，仅适用于基于 `host.exec` 的执行器（如 `dsh`、`nooa`、`openhands`）。
 
-**ssh A 不支持 live ACP stdio。** 该面上的 dsh / nooa / openhands 走 `host.exec`，不是 ACP 长会话。
+## 初始化脚本与独立评估环境
 
-`environment/setup.sh` 是 environment 阶段最后一步，不是独立 phase。参考答案（`evaluation/`）在 evaluate 才进打分 Host。`profiles.yaml` 可写 `evaluate_host.isolated: true`（Current：`docker`）：另起打分环境，参考答案只上第二环境；省略 = 同一环境。
-
-多个打分镜像（安装内容不同、顺序 stage）写在成员 `evaluation.environments`：每个名字一份 `dockerfile` 和/或 `docker_image`，放 `environment/evaluate/<name>/`，不要放 `evaluation/`。Core 第一次 `scoring.exec` / `session(environment=)` 才 start；未指定名字的不 build。写出该表则必须 `evaluate_host.isolated` + docker，且忽略 `environment/evaluate.Dockerfile`。ACP 连到对应名字的 Host；HTTP judge 忽略 `environment=`。`--agent` 与 `--profiles` 互斥。`--model` 须配合 `--agent`。
+- **`environment/setup.sh`**：在 `environment` 阶段的最后一步执行，用于环境初始化，并非独立生命周期阶段。
+- **单容器隔离评估**：在 `profiles.yaml` 中设置 `evaluate_host.isolated: true`（当前支持 `docker`）时，ageval 会单独启动评估容器并仅将 `evaluation/` 下的参考答案上传至该容器；省略则复用运行环境。
+- **多阶段命名评估镜像**：在 `task.yaml` 中声明 `evaluation.environments`（Dockerfile 放在 `environment/evaluate/<name>/`，不要放在 `evaluation/`）时，必须配合 `evaluate_host.isolated: true` 与 `environment: docker`。各命名镜像按首次调用懒启动，未使用的镜像不构建；ACP 裁判需显式传入 `environment=<name>`，HTTP 裁判忽略该参数。

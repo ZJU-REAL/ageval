@@ -1,100 +1,111 @@
 ---
-title: Package 布局
-description: Dataset 根与 task 成员目录、根 yaml 与成员 yaml 怎么分工。
+title: Dataset 目录布局
+description: 了解 Dataset 根目录与成员任务目录的分工、shared/ 共享机制、数据准备及溯源声明。
 ---
 
-<Callout type="idea" title="让 agent 代写">
+<Callout type="idea" title="使用配套 Skill 辅助创建">
 
 ```bash
 npx skills add ZJU-REAL/ageval --skill ageval-config-package
 ```
 
-装好后把需求说给本机 coding agent，让它写出 dataset 根和 `tasks/<id>/`；照下面的约定手写也一样。
+安装后可直接让本机 coding agent 按规范生成 dataset 根目录与 `tasks/<id>/` 结构。
 
 </Callout>
 
-## 两层
+## 两层结构与标准目录树
 
-| 层 | 文件 | 职责 |
+ageval 采用「数据集根 + 成员任务」两层划分。所有 CLI 命令都以**数据集根目录**作为入口，通过 `--task` 选择具体任务。
+
+| 层级 | 核心清单 | 职责 |
 | --- | --- | --- |
-| Dataset | 根 `ageval.yaml` | dataset 身份、版本、成员在哪 |
-| Task | `tasks/<id>/task.yaml` | 这一题怎么跑、怎么评 |
-
-CLI 路径永远是 Dataset 根；`--task` 选成员。
+| Dataset（根） | `ageval.yaml` | 声明数据集标识、版本、任务根目录、大文件资产与默认并发 |
+| Task（成员） | `tasks/<id>/task.yaml` | 声明单道任务的参数、逻辑角色、资源限额与评估输入 |
 
 ```text
 my-dataset/
 ├── ageval.yaml
-├── profiles.yaml           # 可选：job binding 默认
-├── shared/                 # 可选：跨 task 共享（进 packageDigest）
-│   ├── lib/                # 以 shared.lib.* 导入
-│   ├── assets/             # 只读领域数据（代码路径读取）
+├── profiles.yaml           # 可选：默认运行绑定（发布时会打包根目录下所有 profiles*.yaml）
+├── shared/                 # 可选：跨任务共享代码与数据（计入 packageDigest）
+│   ├── lib/                # 通过 from shared.lib.* 导入
+│   ├── assets/             # 只读领域数据（按路径读取）
 │   └── README.md
 └── tasks/
-    └── hello/              # 目录名 == task_id
+    └── hello/              # 目录名必须等于 task_id
         ├── task.yaml
         ├── run.py
         ├── evaluator.py
         ├── prompts/
-        ├── environment/    # Agent Dockerfile；打分配方在 evaluate.Dockerfile 或 evaluate/<name>/
-        ├── evaluation/     # 参考答案等，默认不给 agent；禁止放打分 Dockerfile
-        ├── data/
-        └── lib/            # 仅本 task；以 lib.* 导入
+        ├── environment/    # Agent Dockerfile、setup.sh；评分配方放 evaluate.Dockerfile 或 evaluate/<name>/
+        ├── evaluation/     # 参考答案等评分材料（默认不对 Agent 可见；禁止放 Dockerfile）
+        ├── data/           # 任务输入数据
+        └── lib/            # 仅限本任务使用的 Python 模块（通过 from lib.* 导入）
 ```
 
-成员一级目录只认：`prompts` · `schemas` · `environment` · `evaluation` · `data` · `lib` · `upstream` · `solution`。别的名字可能 lock 失败。
+成员任务的一级子目录受白名单约束，仅允许：`prompts`、`schemas`、`environment`、`evaluation`、`data`、`lib`、`upstream`、`solution`。出现其他一级目录会导致 `ageval lock` 失败。
 
-## Dataset 级 `shared/`（可选）
-
-同构多 task 包可把公共 bridge / 领域资产放在根 `shared/`，**不要**复制进每个 `tasks/*/lib/`。
-
-| 路径 | 用途 | 导入 |
-| --- | --- | --- |
-| `shared/lib/` | 跨 task Python 模块 | `from shared.lib…` |
-| `shared/assets/` | 只读 fixture / policy / db | 代码路径 |
-| `tasks/*/lib/` | 仅本 task 扩展 | `from lib…` |
-
-Core 注入的 path 前缀是 **`[task_dir, dataset_root]`**，**不会**再把 `shared/lib` 叶子目录塞进 path。
-
-硬规则（摘要）：
-
-- 有 `shared/` 则 **必须** 进入 `packageDigest` / publish blob；改它会改整份 dataset 的 digest  
-- 默认 **不** 挂到 Agent workspace；参考答案 **只** 放 `tasks/*/evaluation/`  
-- 成员 task **禁止** 占用顶层名 `shared`（`shared/` 目录或 `shared.py`）— lock 失败  
-- `shared/lib` 与 `tasks/*/lib` **允许** 同名 stem（命名空间已区分）  
-- docker 镜像 **不会** 由 Core 隐式 COPY `shared/`；容器内要用时在 Dockerfile 里显式 `COPY`，并把 **dataset 根** 放进 `PYTHONPATH`  
-- 本地自检：`uv run python scripts/check_shared_lib_collisions.py <dataset-root>`  
-
-**有 `shared/`、改 import 契约或在 Hub 上共享浏览，都不会让评测结果更可信。**
-
-## 根 `ageval.yaml`
+## 根目录 `ageval.yaml` 与数据准备
 
 ```yaml
 format: ageval.dataset/1
-dataset_id: org/my-suite    # 推荐 org/name；有字符集限制
+dataset_id: org/my-suite    # 推荐 org/name 格式
 version: "0.1.0"
 tasks:
   root: tasks
-# 可选的数据集级准备（在打开任何 Attempt 之前执行）：
+# 可选：大文件资产下载与校验（在启动任何 Attempt 之前执行）
 # assets:
 #   - path: tasks/clip-01/data/clip.mp4
 #     url: https://cdn.example.com/clip-01.mp4
-#     sha256: <64 位十六进制>
-# prepare: ./prepare.sh   # 受门控：需 --allow-prepare 或受信任的 dataset
+#     sha256: <64 位十六进制摘要>
+# prepare: ./prepare.sh     # 默认禁用，需显式传入 --allow-prepare 或配置信任列表
 # defaults:
-#   max_concurrent_tasks: 2   # 仅整份 dataset 调度；不要写 harness/limits
+#   max_concurrent_tasks: 2 # 仅控制整份运行并发，不可写 harness 或 limits
 ```
 
-`dataset_id`：1–128 字符，小写字母数字开头结尾，中间可有 `.` `_` `/` `-`，禁止 `..` 与 `//`。**不参与打分**。
+- `dataset_id` 长度 1–128 字符，须以小写字母或数字起止，允许 `.`、`_`、`/`、`-`，禁止 `..` 与 `//`。
+- 适合外部下载的大文件应声明在 `assets` 中而非直接提交到 git。`ageval prepare`（以及 `lock` / `run`）会自动拉取缺失文件并校验 `sha256`，摘要不符会立即中止。`prepare` 脚本默认不执行，只有传入 `--allow-prepare` 或命中信任列表时才会运行，运行结束后会重新校验 `assets`。
+- 根 `ageval.yaml` 禁止声明 `harness`、`provider`、`agent_profiles` 或 `evaluation`。
 
-能用脚本拉取的大文件应写进 `assets`，不要提交进 git。`ageval prepare`（`run` / `lock` 也会自动执行）会下载缺失的 asset、校验 sha256 并放到 `path`；摘要不一致会在打开任何 Attempt 前停下。`prepare` 脚本默认禁用，只有 `--allow-prepare` 或受信任的 dataset 才会运行；运行后仍会重新校验声明的 assets。
+## 跨任务共享目录 `shared/`（可选）
 
-根上**不能**写 `harness` / `provider` / `agent_profiles` / `evaluation`。
+当多个同构任务共用桥接代码或领域数据时，应统一放在根目录 `shared/` 下，避免在每个 `tasks/*/lib/` 中重复拷贝：
 
-## 成员里 parameters vs 其它
+| 路径 | 用途 | 使用方式 |
+| --- | --- | --- |
+| `shared/lib/` | 跨任务 Python 模块 | `from shared.lib...` |
+| `shared/assets/` | 只读 fixture、策略文件或数据 | 按相对路径读取 |
+| `tasks/*/lib/` | 仅限单个任务的辅助模块 | `from lib...` |
 
-- **`parameters`**：给 `run.py`（`ctx.params`）
-- **`limits` / `evaluation` / `environment/`**：给 Core
-- 环境与 ACP entry：根上 `profiles.yaml`
+关键约束：
+- 运行时 Python 路径前缀为 `[task_dir, dataset_root]`（不会把 `shared/lib` 单独加入 `sys.path`），因此 `shared/lib` 与 `tasks/*/lib` 允许存在同名模块文件，命名空间互不冲突。
+- 成员任务内禁止使用顶层名 `shared`（`shared/` 目录或 `shared.py`），否则 `lock` 失败。
+- `shared/` 会纳入 `packageDigest` 与发布归档，修改其中内容会改变数据集摘要。
+- `shared/` 默认不挂载至 Agent 工作区；参考答案必须放在 `tasks/*/evaluation/`。
+- Docker 镜像不会隐式复制 `shared/`；若容器内代码需要访问，请在 `Dockerfile` 中显式 `COPY` 并将 dataset 根目录加入 `PYTHONPATH`。
+- 可运行 `uv run python scripts/check_shared_lib_collisions.py <dataset-root>` 做本地命名冲突自检。
 
-`run.py` 不要再读第二份「真配置」。运行时改允许的项用 `--set`。
+## 溯源声明（Provenance，可选）
+
+如果数据集移植或改写自上游基准，可在根 `ageval.yaml`（作为全集默认值）或单个 `task.yaml`（整块覆盖根默认值）中添加 `provenance` 块：
+
+```yaml
+provenance:
+  kind: port          # port | reimplementation | wrapper | original
+  upstream:
+    name: some-bench
+    url: https://github.com/org/repo
+    ref: v0.1.0       # 或具体 commit SHA
+  parity:
+    claims: [protocol, scoring]
+    known_gaps: []
+```
+
+当 `kind` 为 `port` 时，通常应同时提供 `upstream.url` 与 `ref`（或 `commit`）。
+
+## 参数与配置分工
+
+- **`parameters`**：传递给 `run.py`（通过 `ctx.params` 读取）。
+- **`limits` / `evaluation` / `environment/`**：由 ageval 核心运行时消费。
+- **环境后端与 Agent 入口**：统一声明在根目录 `profiles.yaml` 中。
+
+不要在 `run.py` 中私自读取第二份配置文件；运行期需要临时调整允许覆盖的字段时，请使用 `--set`。

@@ -1,41 +1,42 @@
 ---
-title: Docker 与 Agent 能看见的文件
-description: 何时用 docker、Dockerfile、Agent 能看见什么。
+title: Docker、资源限额与文件可见性
+description: 选择 local 或 docker 环境、指定官方镜像 Python 版本、配置 CPU/内存/GPU 限额，并明确 Agent 与评估器的文件边界。
 ---
 
-## local 还是 docker
+## 选择运行环境
 
-环境写在 **`profiles.yaml`**，不是 `task.yaml` 的 `provider.kind`：
+运行环境统一在根目录 `profiles.yaml` 中声明（不要在 `task.yaml` 中使用已废弃的 `provider.kind`）：
 
 ```yaml
 # profiles.yaml
 format: ageval.profiles/1
-environment: docker    # 或 local / e2b / ssh / daytona
+environment: docker    # 可选：local / docker / e2b / ssh / daytona
 ```
 
-| 环境 | 适合 |
+| 环境 | 适用场景 |
 | --- | --- |
-| `local` | 开发、多数 example |
-| `docker` | 需要容器边界 |
-| `e2b` / `ssh` / `daytona` | 云上环境；缺钥 `--probe` 失败 |
+| `local` | 本机快速开发、无容器隔离要求的轻量任务 |
+| `docker` | 需要确定性镜像与容器隔离边界 |
+| `e2b` / `ssh` / `daytona` | 远程或云端沙箱（缺少密钥时 `--probe` 返回失败） |
 
-选 `docker`（或 `e2b` / `daytona`）时，成员下应有 **`environment/Dockerfile`**（或 image 选项），否则 lock 失败。docker / e2b / daytona 用同一份配方。
+使用 `docker`、`e2b` 或 `daytona` 时，任务目录下需提供 `environment/Dockerfile`（或在配置中显式指定 `image`），三者复用同一份镜像配方；缺失时 `ageval lock` 会直接报错。
 
-## 官方镜像的 Python
+## 指定官方基础镜像的 Python 版本
 
 ```yaml
 environment: docker
 environment_options:
-  python_version: "3.13"   # 省略 = 3.12
+  python_version: "3.13"   # 省略时默认 3.12
 ```
 
-`python_version` 只选官方镜像的 CPython minor。成员 `FROM ageval-attempt:base` 会解析到版本化 tag（如 `ageval-attempt:py3.13`），3.12 与 3.13 两套镜像可以同时留在本地。形状必须是 `^\d+\.\d+$`；空串 / `latest` / `3` 一次拒绝。上游 tag 拉不到就失败，不回退 3.12。ACP 引擎版本不受这项影响。打分 Host 省略自己的 `evaluate_host.environment_options.python_version` 时沿用 job 这份。
+- `python_version` 用于指定官方基础镜像的 CPython 次版本（格式须满足 `^\d+\.\d+$`，拒绝空串、`latest` 或仅大版本号）。任务 Dockerfile 中的 `FROM ageval-attempt:base` 会自动解析至对应版本标签（如 `ageval-attempt:py3.13`），不同版本镜像可在本地共存。
+- 若上游版本标签无法拉取则直接报错，不会静默回退到 3.12。该选项不影响 ACP 引擎版本。
+- 若评估容器未单独指定 `evaluate_host.environment_options.python_version`，将自动沿用 job 的设定。
+- 构建插件层时，若宿主设置了 `AGEVAL_PIP_INDEX`，会自动作为 `PIP_INDEX_URL` 传入。
 
-插件 bake 层构建可读宿主 `AGEVAL_PIP_INDEX`，作为 `PIP_INDEX_URL`；未设置则用 pip 默认源。
+## 配置 CPU、内存与 GPU 限额
 
-## CPU、内存、GPU
-
-写在成员 `parameters` 上，不写在 `environment_options`。`environment: docker` 时，容器启动前施加。其它环境不读这些键。
+容器计算资源限额写在任务的 `parameters` 下（不写在 `environment_options` 中），仅在 `environment: docker` 下于容器启动前生效：
 
 ```yaml
 parameters:
@@ -46,20 +47,22 @@ parameters:
   verifier_gpus: 1
 ```
 
-`cpus` 或 `memory_mb` 为正时加上 `--cpus` 和 `--memory`。`gpus: 0` 且 `gpu_types` 为空时不加 GPU 旗标，省略限额的题保持今日的 `docker run` 形状。`gpus` 为正，或 `gpu_types` 非空，机器上要有对得上的 GPU（`nvidia-smi`）。对不上时，这次尝试以 `environment_gpu_unavailable` 失败，容器不起。`verifier_gpus` 是打分容器的 GPU 张数，型号过滤沿用同一份 `gpu_types`。`storage_mb` 不施加。
+- **CPU 与内存**：`cpus`、`memory_mb` 为正数时自动传入 `docker run --cpus` / `--memory`；省略时不附加限制。
+- **GPU**：当 `gpus > 0` 或 `gpu_types` 非空时，启动前会通过 `nvidia-smi` 校验宿主是否存在匹配型号与数量的 GPU；不满足时以 `environment_gpu_unavailable` 失败且不启动容器。`verifier_gpus` 控制独立评估容器的 GPU 数量，并复用相同的 `gpu_types` 过滤条件。`storage_mb` 暂不施加限制。
+- **Compose 侧车**：若 `compose.yaml` 中某侧车服务声明了 `cpus` 或 `mem_limit`，相应限额会写入 `deploy.resources.limits`；未声明限额的侧车保持原样。
 
-compose 侧车自己写了 `cpus` 或 `mem_limit` 时，同一限额会进入 `deploy.resources.limits`。没有声明限额的侧车保持原样。
+## Agent 与评估器的文件可见性边界
 
-## 谁看得见什么
+ageval 通过「运行期不挂载、评估前单独上传」实现真实的文件隔离，而非仅在配置层隐藏路径：
 
-| 目录 | 谁用 |
+| 目录 / 文件 | 用途与可见范围 |
 | --- | --- |
-| `prompts/`、`data/` 等 | 业务 / 可能进 agent 视野 |
-| `evaluation/` | 只给评测（evaluate 阶段才 upload）。**不要**放打分 Dockerfile |
-| `environment/` | Agent `Dockerfile`、`setup.sh` |
-| `environment/evaluate.Dockerfile` | 单个打分配方（`evaluate_host.isolated` 且未写 `evaluation.environments`） |
-| `environment/evaluate/<name>/` | 按名打分配方；成员 yaml 的 `evaluation.environments` |
+| `prompts/`、`data/` | 任务输入数据，可进入 Agent 视野 |
+| `environment/Dockerfile`、`environment/setup.sh` | Agent 容器构建与初始化配方 |
+| `evaluation/` | 参考答案与评分脚本；**仅在 evaluate 阶段上传**，运行期对 Agent 不可见（禁止存放 Dockerfile） |
+| `environment/evaluate.Dockerfile` | 单容器隔离评分配方（启用 `evaluate_host.isolated: true` 且未声明 `evaluation.environments` 时生效） |
+| `environment/evaluate/<name>/` | 多阶段命名评分镜像配方（配合 `task.yaml` 的 `evaluation.environments`） |
 
-真隔离靠 **不 mount + 评测前 upload**，不是靠删配置字段。这不是 `path_views`。打分 Host 的 work root 不是 Agent 的 bind-mount：harvest 的 tree 快照（含 `exclude`）在第一次 `exec` / `session(environment=)` 时拷到那个 Host。
+独立评分容器不会直接 bind-mount Agent 的运行目录：ageval 会在首次调用评分容器的 `exec` 或 `session(environment=...)` 时，将已收获的工作区快照（遵循 `exclude` 规则）与参考答案一并复制进去。
 
-多 actor 的逻辑 isolation（`shared-container` / `container-per-group`）也声明在 `profiles.yaml`，container id 与 UID 由 ageval 安排；agent 引擎与 ACP entry 在构建期写入镜像，运行期不会现场安装。
+多角色任务的逻辑隔离模式（`shared-container` / `container-per-group`）同样声明在 `profiles.yaml` 中，由 ageval 统一管理容器标识与 UID；Agent 引擎与 ACP 入口均在构建期写入镜像，运行期不会现场联网安装。

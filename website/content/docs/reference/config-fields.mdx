@@ -1,48 +1,45 @@
 ---
 title: Config field reference
-description: Fields and validation rules for ageval.yaml and task.yaml.
+description: Schema rules for ageval.yaml, task.yaml, and profiles.yaml, including ModelSpec, Docker, and Compose options.
 ---
 
-Field rules:
+Every manifest declares its version via `format`; unknown formats fail fast at `ageval lock` with `invalid_format`.
 
 ## Root `ageval.yaml`
 
 | Field | Rules |
 | --- | --- |
-| `format` | `ageval.dataset/1` |
-| `dataset_id` | 1–128; charset `^[a-z0-9]([a-z0-9._/-]*[a-z0-9])?$`; no `..` / `//` |
-| `version` | Non-empty |
-| `tasks.root` | Default `tasks` |
-| `defaults` | Only `max_concurrent_tasks` (≥1) |
-| Forbidden | `harness` / `provider` / `limits` / `evaluation` / profiles |
-
-**Not** in yaml: `n_attempts` / Always-k (CLI/job only).
-
-A dataset with no tasks fails lock. Unknown format → `invalid_format`.
+| `format` | Must be `ageval.dataset/1` |
+| `dataset_id` | 1–128 chars matching `^[a-z0-9]([a-z0-9._/-]*[a-z0-9])?$`, no `..` or `//` (recommended `org/name`) |
+| `version` | Non-empty string |
+| `tasks.root` | Task directory root, default `tasks` (empty task set fails `lock`) |
+| `assets` / `prepare` | Optional downloadable assets with `sha256` and gated prepare script |
+| `defaults` | `max_concurrent_tasks` (≥ 1) only |
+| Forbidden | `harness`, `provider`, `limits`, `evaluation`, `agent_profiles`, `n_attempts` |
 
 ## Member `task.yaml`
 
-| Block | Notes |
+`run.py`, `evaluator.py`, `environment/Dockerfile`, and `environment/setup.sh` are auto-discovered when present. Allowed top-level directories under a task are strictly: `prompts`, `schemas`, `environment`, `evaluation`, `data`, `lib`, `upstream`, `solution`.
+
+| Section | Rules |
 | --- | --- |
-| `format` | `ageval.task/1` |
-| `task_id` | = dir name = `--task` |
-| `parameters` | For `run.py` (`ctx.params`) |
-| `agent_profiles` | Role ids `{id}` only; ACP `entry` lives on root `profiles.yaml` |
-| `limits` | `wall_time_seconds` (run, default 300), `environment_seconds` (default 600), `evaluate_seconds` (default 600), `agent_invocations` (run phase only), `agent_concurrency` (simultaneous run-phase executor invokes, default 1) |
-| `artifacts` | publishable id + path |
-| `evaluation` | optional inputs / output; `evaluator.py` is recognized |
-| `provenance` | optional |
-| Forbidden | `harness:` block, `provider.kind`, `assurance`, `executor` / `api_key` on the member role |
+| `format` | Must be `ageval.task/1` |
+| `task_id` | Must match the task directory name and `--task` |
+| `parameters` | Passed to `run.py` via `ctx.params`; Docker compute limits (`cpus`, `memory_mb`, `gpus`, `gpu_types`, `verifier_gpus`) also live here |
+| `agent_profiles` | Logical role IDs (`{id}`) only; no `executor` or `api_key` |
+| `limits` | `wall_time_seconds` (run, default 300), `environment_seconds` (default 600), `evaluate_seconds` (default 600), `agent_invocations` (run phase only), `agent_concurrency` (simultaneous run-phase invokes, default 1) |
+| `artifacts.publishable` | `id`, `path`, `producer` |
+| `evaluation` | Optional `inputs`, `output`, and extended fields below |
+| `provenance` | Optional upstream attribution |
+| Forbidden | `harness`, `provider.kind`, `assurance`, `n_attempts`, and role-level `executor` / `api_key` |
 
-Optional `evaluation.*` fields:
+### Optional `evaluation.*` fields
 
-| Field | Notes |
+| Field | Meaning |
 | --- | --- |
-| `evaluation.tmpfs_mb` | in-environment evaluator `/tmp`, positive MiB, default 32. **Not** `limits.*` |
-| `evaluation.environments` | named scoring hosts (`dockerfile` and/or `docker_image`). Setting it requires job `evaluate_host.isolated: true` + `environment: docker` and ignores `evaluate.Dockerfile` |
-| `evaluation.collect` | Before scoring, copy declared absolute paths from the attempt container and compose services onto the scoring host. A row may include `command`, `service`, and `timeout_sec`. Omit or `[]` and this step does not run: workspace harvest and the scoring script's `/app` overlay are unchanged. A failed command or a missing path is an evaluate ERROR |
-
-Files present are recognized: `run.py`, `evaluator.py`, Dockerfile, `setup.sh`.
+| `evaluation.tmpfs_mb` | `/tmp` size inside the scoring container (positive integer MiB, default 32); not under `limits.*` |
+| `evaluation.environments` | Named multi-stage scoring containers (`dockerfile` and/or `docker_image`); requires `evaluate_host.isolated: true` + `environment: docker`, ignores `evaluate.Dockerfile` |
+| `evaluation.collect` | Copies declared absolute paths from the Attempt container or compose services into the scoring container before grading (supports `command`, `service`, `timeout_sec`); failures record `ERROR` |
 
 ## Job binding (`profiles.yaml`)
 
@@ -62,22 +59,20 @@ agent_profiles:
       - plugin: docker
 ```
 
-Optional `label` on a role. `--agent` is mutually exclusive with `--profiles`. `--model` requires `--agent` and writes this run’s `model.id`. Optional `overlays` paths must start with `overlays/` and stay locator-only.
+### Role and `model` contract
 
-`model` is a nested object. Omitting it is still valid. A string `model`, or a flat model key on `options` (`api`, `reasoning_effort`, `timeout`, `request_timeout`, `watchdog`, `extra_body`), fails lock. Optional leaves are `api` (`chat` or `responses`), `reasoning.effort`, `timeout`, `watchdog`, and `extra`. An omitted leaf is not sent. `reasoning.effort: max` is an alias: lock rewrites it to that model's highest pin effort tier. A model the pin cannot join, or a pin row with no effort list, fails lock. `options.upstream_stall_seconds` defaults to 3600; `0` turns that wait off. The retry interval is 60 seconds and is not a field.
+- **Nested `model` object:** May be omitted entirely, but writing a bare string or flat keys (`api`, `reasoning_effort`, `timeout`, `request_timeout`, `watchdog`, `extra_body`) under `options` fails `lock`. Supported keys: `id`, `api` (`chat` / `responses`), `reasoning.effort`, `timeout`, `watchdog`, `extra`. Unset keys are omitted from outbound requests.
+- **`reasoning.effort: max`:** Resolved at `lock` time to the highest tier listed in the model pin; fails `lock` if unmatched or if the model has no effort list.
+- **Upstream stall detection:** `options.upstream_stall_seconds` defaults to `3600` (`0` disables it; poll interval is fixed at 60 seconds).
+- **Labels and `overlays`:** Roles accept an optional `label` (defaults to `options.entry` for ACP, else `executor`). `overlays` lists Hub-published overlay files (must start with `overlays/` and contain no plaintext secrets).
 
-Optional `evaluate_host.isolated: true` (Current: docker) starts a scoring environment. Combined with member `evaluation.environments`, Core lazily starts one host per name.
+### Docker and Compose options
 
-Task `parameters` `cpus`, `memory_mb`, `gpus`, `gpu_types`, and `verifier_gpus` are docker container limits when set. A required GPU the host cannot show fails the attempt with `environment_gpu_unavailable`. Omitted limits leave today's `docker run` shape.
+- **`environment_options` (Docker):** Supports `image`, `platform`, `network`, `user`, `egress`, `egress_allow`, `python_version` (official base image minor version such as `"3.13"`, default `"3.12"`, fails without fallback).
+- **Controlled egress (`egress: llm`):** Allows internet access during `environment` setup, then switches to a private internal network before `run` with an allowlist proxy permitting only the bound profile's `base_url` host plus `egress_allow` hostnames (requires default `bridge` network and no compose sidecars; failure aborts without falling back to direct egress).
+- **Isolated evaluation (`evaluate_host`):** `evaluate_host.isolated: true` starts a dedicated Docker scoring container. `evaluate_host.environment_options` supports `network`, `egress`, `egress_allow`, `platform`, `user`, `python_version` (when omitted, inherits `platform`, `user`, and `python_version` from the job, never the Agent's `egress` or `network`).
+- **Compose sidecars (`environment/compose.yaml`):** Sidecars launch via `docker compose up -d` (stripping `depends_on` entries pointing to `main` and skipping healthcheck waits), while the Agent container runs via `docker run` and registers hostname `main` on the compose network. With `network_mode: service:<name>` (from compose `main`, `parameters.network_mode`, or `environment_options.network_mode`), the Agent shares that container's network namespace (`127.0.0.1`). `cap_add` and `main_environment` apply to the Agent `docker run` only, are omitted from lock/evidence, and do not apply to scoring containers.
 
-Optional docker `environment_options`: `image` / `platform` / `network` / `user` / `egress` / `egress_allow` / `python_version`. `python_version` is the official image CPython minor (e.g. `"3.13"`; omit = 3.12, shape `^\d+\.\d+$`); an image that cannot be pulled fails once, with no fallback. `egress: llm` lets the container prepare online, then moves it onto a private internal network where the only exit is an allowlist proxy that permits bound profile `base_url` hosts; `egress_allow` on the same map is extra hostnames (omit = none). It requires the default `bridge` network and no compose sidecars, and a failed cutover stops the attempt rather than restoring direct access. `evaluate_host.environment_options` may set `network` / `egress` / `egress_allow` / `platform` / `user` / `python_version` (not `image`); when omitted, the scoring host inherits the job's `platform` / `user` / `python_version` and does not inherit the agent's `egress` / `egress_allow` / `network`.
+## Common `ageval lock` failures
 
-A task `environment/compose.yaml` starts its services with `docker compose up -d`. The agent container is still its own `docker run`. A `depends_on` entry that names `main` is omitted for that up. Healthchecks on those services are not waited on. On the compose project network the agent container is also registered as hostname `main`, so a sidecar can dial the agent by that name. `network_mode: service:<name>` and a run with no compose file do not add that alias. `network_mode: service:<name>` — from `environment/docker-compose.yaml` service `main`, task `parameters.network_mode`, or `environment_options.network_mode` — runs the agent with `--network container:<that service's container>`. The agent and that service share one network, so `127.0.0.1` is that service's `127.0.0.1`. `cap_add` and main `environment` (`parameters.cap_add`, `parameters.main_environment`, or the same `environment_options` keys) are set on that `docker run`. The scoring container does not use them. The values stay on the `docker run` and are not copied into the lock or evidence.
-
-## Allowed top-level dirs
-
-`prompts` · `schemas` · `environment` · `evaluation` · `data` · `lib` · `upstream` · `solution`
-
-## Common lock failures
-
-id mismatch · bad format · illegal dataset_id · docker without Dockerfile · missing ACP entry · secrets in yaml · illegal folders · no tasks
+Mismatched `task_id` · invalid `format` · invalid `dataset_id` · missing Docker `Dockerfile` · missing ACP `options.entry` · plaintext secret in YAML · disallowed top-level task directory · dataset with zero tasks.

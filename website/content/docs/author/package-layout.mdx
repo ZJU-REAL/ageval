@@ -1,97 +1,111 @@
 ---
 title: Package layout
-description: Dataset root vs task members; how the two yamls split work.
+description: Understand dataset root vs task layout, shared/ modules, asset preparation, and provenance metadata.
 ---
 
-<Callout type="idea" title="Have an agent write it">
+<Callout type="idea" title="Author with a companion skill">
 
 ```bash
 npx skills add ZJU-REAL/ageval --skill ageval-config-package
 ```
 
-Install it, tell your coding agent what you need, and it writes the dataset root and `tasks/<id>/`. Hand-writing against the conventions below works just as well.
+Install the skill to let your local coding agent scaffold the dataset root and `tasks/<id>/` layout.
 
 </Callout>
 
-## Two layers
+## Two-level layout
 
-| Layer | File | Owns |
+ageval separates dataset metadata from individual task definitions. All CLI commands take the **dataset root** and select a member with `--task`.
+
+| Level | Manifest | Responsibility |
 | --- | --- | --- |
-| Dataset | Root `ageval.yaml` | Dataset identity, version, member root |
-| Task | `tasks/<id>/task.yaml` | How this task runs and is scored |
-
-CLI path is always the Dataset root; `--task` selects a member.
+| Dataset (root) | `ageval.yaml` | Dataset ID, version, task root, external assets, default concurrency |
+| Task (member) | `tasks/<id>/task.yaml` | Task parameters, logical roles, resource limits, evaluation inputs |
 
 ```text
 my-dataset/
 ├── ageval.yaml
-├── profiles.yaml           # optional job binding defaults
-├── shared/                 # optional cross-task share (in packageDigest)
-│   ├── lib/                # import as shared.lib.*
-│   ├── assets/             # read-only domain data (code paths)
+├── profiles.yaml           # Optional default job binding (publish packs all root profiles*.yaml)
+├── shared/                 # Optional cross-task code/data (included in packageDigest)
+│   ├── lib/                # Import via `from shared.lib.*`
+│   ├── assets/             # Read-only domain data
 │   └── README.md
 └── tasks/
-    └── hello/
+    └── hello/              # Directory name must equal task_id
         ├── task.yaml
         ├── run.py
         ├── evaluator.py
         ├── prompts/
-        ├── environment/    # Agent Dockerfile; scoring recipes in evaluate.Dockerfile or evaluate/<name>/
-        ├── evaluation/     # gold — not for Agent by default; no scoring Dockerfiles
-        ├── data/
-        └── lib/            # task-only; import as lib.*
+        ├── environment/    # Agent Dockerfile, setup.sh; scoring recipes in evaluate.Dockerfile or evaluate/<name>/
+        ├── evaluation/     # Reference answers (hidden from Agent by default; no Dockerfiles here)
+        ├── data/           # Task seed data
+        └── lib/            # Task-local modules (import via `from lib.*`)
 ```
 
-Allowed task top-level dirs: `prompts`, `schemas`, `environment`, `evaluation`, `data`, `lib`, `upstream`, `solution`.
+Allowed top-level subdirectories inside a task directory are strictly: `prompts`, `schemas`, `environment`, `evaluation`, `data`, `lib`, `upstream`, and `solution`. Any other top-level directory fails `ageval lock`.
 
-## Optional Dataset-level `shared/`
-
-Homogeneous multi-task packages can keep shared bridges and domain assets under root `shared/` instead of copying into every `tasks/*/lib/`.
-
-| Path | Role | Import |
-| --- | --- | --- |
-| `shared/lib/` | Cross-task Python modules | `from shared.lib…` |
-| `shared/assets/` | Read-only fixtures / policy / db | code paths |
-| `tasks/*/lib/` | Task-only extensions | `from lib…` |
-
-The Core-injected path prefix is **`[task_dir, dataset_root]`** — the `shared/lib` leaf is **not** injected as a path root.
-
-Hard rules (summary):
-
-- If present, `shared/**` **must** enter `packageDigest` / the publish blob  
-- Not Agent-mounted by default; gold stays under `tasks/*/evaluation/` only  
-- Task members must **not** own top-level name `shared` (`shared/` dir or `shared.py`) — lock fails  
-- Same stem under `shared/lib` and `tasks/*/lib` is **allowed** (namespaces differ)  
-- Core never silently COPYs `shared/` into docker images — task Dockerfile must declare it and put **dataset root** on `PYTHONPATH`  
-- Author gate: `uv run python scripts/check_shared_lib_collisions.py <dataset-root>`  
-
-**Having `shared/`, changing the import contract, or Hub Shared browse does not make the evaluation results more credible.**
-
-## Root `ageval.yaml`
+## Root `ageval.yaml` and asset preparation
 
 ```yaml
 format: ageval.dataset/1
-dataset_id: org/my-suite
+dataset_id: org/my-suite    # Recommended org/name format
 version: "0.1.0"
 tasks:
   root: tasks
-# Optional dataset-level preparation (runs before any Attempt opens):
+# Optional dataset-level assets (downloaded and verified before any Attempt starts)
 # assets:
 #   - path: tasks/clip-01/data/clip.mp4
 #     url: https://cdn.example.com/clip-01.mp4
-#     sha256: <64 hex>
-# prepare: ./prepare.sh   # gated: needs --allow-prepare or a trusted dataset
+#     sha256: <64-char hex digest>
+# prepare: ./prepare.sh     # Disabled by default; requires --allow-prepare or trust list
+# defaults:
+#   max_concurrent_tasks: 2 # Suite scheduling only; no harness or limits here
 ```
 
-Large files that a script can fetch belong in `assets`, not in git. `ageval prepare` (also run automatically by `run` / `lock`) downloads each missing asset, verifies its sha256, and places it at `path`; a mismatch stops the run before any Attempt opens. A `prepare` script is disabled by default and runs only with `--allow-prepare` or for trusted datasets; declared assets are re-verified after it runs.
+- `dataset_id` must be 1–128 characters, starting and ending with lowercase alphanumeric characters, allowing `.`, `_`, `/`, `-`, and forbidding `..` and `//`.
+- Declare downloadable large files under `assets` instead of committing them to git. `ageval prepare` (also triggered by `lock` and `run`) downloads missing assets and verifies `sha256` before starting any Attempt. `prepare` scripts are disabled by default unless `--allow-prepare` or the trust list enables them; assets are re-verified after the script finishes.
+- Do not declare `harness`, `provider`, `agent_profiles`, or `evaluation` in the root `ageval.yaml`.
 
-`dataset_id` has a strict charset; it is **not** part of scoring.  
-Do **not** put `harness` / `provider` / `agent_profiles` / `evaluation` on the root.
+## Shared cross-task code (`shared/`, optional)
 
-## parameters vs envelope
+For multi-task benchmarks that share bridges or domain fixtures, place shared files under root `shared/` instead of duplicating them in every `tasks/*/lib/`:
 
-- **`parameters`** → `run.py` (`ctx.params`)
-- **`limits` / `evaluation` / `environment/`** → Core
-- Environment and ACP entry → root `profiles.yaml`
+| Path | Purpose | Access |
+| --- | --- | --- |
+| `shared/lib/` | Cross-task Python modules | `from shared.lib...` |
+| `shared/assets/` | Read-only fixtures, policies, or databases | File path |
+| `tasks/*/lib/` | Task-local helpers | `from lib...` |
 
-No second config truth in `run.py`. Allowed runtime overrides go through `--set`.
+Rules:
+- Core prepends `[task_dir, dataset_root]` to `sys.path` (never `shared/lib` directly), so matching filenames in `shared/lib` and `tasks/*/lib` do not collide.
+- A task must not define a top-level `shared/` directory or `shared.py` (`ageval lock` rejects it).
+- `shared/` is included in `packageDigest` and published archives; edits change the dataset digest.
+- `shared/` is not mounted into the Agent workspace by default; reference answers belong exclusively in `tasks/*/evaluation/`.
+- Docker builds do not implicitly `COPY shared/`; if container code needs it, copy it explicitly in the Dockerfile and add the dataset root to `PYTHONPATH`.
+- Run `uv run python scripts/check_shared_lib_collisions.py <dataset-root>` to verify there are no import collisions.
+
+## Provenance metadata (optional)
+
+To document an upstream benchmark source, add a `provenance` block in root `ageval.yaml` (dataset default) or in an individual `task.yaml` (replaces the root default entirely):
+
+```yaml
+provenance:
+  kind: port          # port | reimplementation | wrapper | original
+  upstream:
+    name: some-bench
+    url: https://github.com/org/repo
+    ref: v0.1.0       # or commit SHA
+  parity:
+    claims: [protocol, scoring]
+    known_gaps: []
+```
+
+For `kind: port`, include `upstream.url` along with `ref` or `commit`.
+
+## Configuration ownership
+
+- **`parameters`:** Passed to `run.py` via `ctx.params`.
+- **`limits` / `evaluation` / `environment/`:** Consumed by ageval Core.
+- **Environment backend and Agent entries:** Declared in root `profiles.yaml`.
+
+Do not read a second ad-hoc config file from `run.py`; override allowlisted runtime fields with `--set`.

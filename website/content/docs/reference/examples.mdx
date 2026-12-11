@@ -1,27 +1,25 @@
 ---
 title: Repository examples
-description: When to use minimal-demo, Agent packages, or a dataset converted from an upstream bench.
+description: Explore built-in example datasets and Agent packages for single-task, multi-role, concurrent, and Harbor workflows.
 ---
 
-| Path                                                                                                                | Use when                                                                |
-| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| [`examples/datasets/minimal-demo`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/minimal-demo)     | Dialog / terminal / multi-agent cases; docker by default                |
-| [`examples/agents`](https://github.com/ZJU-REAL/ageval/tree/main/examples/agents)                                   | `dsh` / `nooa` / `miniswe` / `terminus-2` / `openhands` overlay packages for `--agent` (builtin ACP is `--agent pi`) |
-| [`examples/datasets/tau3-airline-5`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/tau3-airline-5) | Abbreviated five-task airline conversion: dual roles + separate scoring |
+The repository's `examples/` directory provides small, self-contained datasets and Agent packages you can run directly or copy as templates. Inspect any example's task list with `ageval tasks <path>`.
 
-List members with `ageval tasks <path>`. Copy layout from `minimal-demo` when authoring.
+| Example | What it demonstrates |
+| --- | --- |
+| [`examples/datasets/minimal-demo`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/minimal-demo) | Terminal aggregation, dialog, and multi-role tasks (Docker default; recommended starter template) |
+| [`examples/datasets/tau3-airline-5`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/tau3-airline-5) | 5-task subset ported from [tau2-bench](https://github.com/sierra-research/tau2-bench) airline domain, demonstrating `user`/`service` roles and root `shared/` reuse |
+| [`examples/datasets/concurrent-research`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/concurrent-research) | Multi-session concurrent fan-out inside one task |
+| [`examples/datasets/harbor-hello`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/harbor-hello) | Minimal native Harbor task executed directly via `--layout harbor` |
+| [`examples/datasets/terminus-2-min`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/terminus-2-min) | Minimal task using the `terminus-2` plugin over tmux |
+| [`examples/agents`](https://github.com/ZJU-REAL/ageval/tree/main/examples/agents) | `ageval.agent/1` packages for `dsh`, `nooa`, `miniswe`, `terminus-2`, and `openhands` (use built-in short IDs like `--agent pi` for ACP) |
 
-## `tau3-airline-5`
+## Notes on `tau3-airline-5`
 
-This dataset ports the [tau2-bench](https://github.com/sierra-research/tau2-bench) (τ³-bench) **airline** domain onto ageval’s outer lifecycle: dual-role `user` / `service` dialog over ACP, tools and DB via an in-package bridge, PASS only from `evaluator.py` (not `run.py` completion). This repository ships **five** members (`airline-00` … `airline-04`); shared bridge code and domain assets live under root `shared/lib` and `shared/assets` so each task need not ship its own `lib/` copy.
+This example demonstrates porting an upstream dialog benchmark onto ageval:
+- `user` and `service` roles converse via ACP while shared bridge code and domain assets live under root `shared/lib` and `shared/assets` across `airline-00` through `airline-04`.
+- `ageval lock` requires no extra dependencies; full local execution requires installing the pinned `tau2` dependency from the dataset's `requirements.txt`.
 
-Full runs need the `tau2` pin in the package `requirements.txt`; `ageval lock` does not. Package notes: [`examples/datasets/tau3-airline-5/README.md`](https://github.com/ZJU-REAL/ageval/blob/main/examples/datasets/tau3-airline-5/README.md). Shipping the package does not make the results more credible.
+## Full-scale benchmarks
 
-## Datasets published only on Hub
-
-`examples/datasets/` holds **minimal-demo** and a **five-task** `tau3-airline-5` cut. The full 50-task airline domain and other popular-bench conversions are **not** checked into this repository; they ship via Hub publish plus a whole-dataset upload so clone size and CI paths stay bounded:
-
-| Upstream           | Hub package id (org `my-lab`)                    | Notes                                      |
-| ------------------ | ------------------------------------------------ | ------------------------------------------ |
-| Terminal-Bench 2.0 | `terminal-bench-2` / light `terminal-bench-2-10` | docker + Harbor-style pytest verifier      |
-| MARBLE coding      | `marble-coding` / light `marble-coding-10`       | docker shared-container multi-agent coding |
+To keep repository clones and CI fast, full-scale benchmarks (such as the full 50-task airline suite, Terminal-Bench 2.0, and MARBLE coding) are distributed through Hub rather than committed to git, and can be executed directly with `ageval run <org>/<name>@<version>`.

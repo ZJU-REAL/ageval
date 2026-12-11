@@ -1,51 +1,79 @@
 ---
-title: 运行单个 Task
-description: 指定 --task，读 Result 和 logs。
+title: 运行单个任务
+description: 运行数据集中的单个任务，查看评测结果，并按需进行断点恢复、检查点分叉或终端动作重放。
 ---
 
-## 命令
+使用 `--task` 指定要执行的任务，无需运行整个数据集。
+
+## 基本用法
 
 ```bash
-ageval run <dataset> --task <task_id>
-```
+# 仅校验并锁定配置，不调用 Agent
+ageval lock examples/datasets/minimal-demo --task terminal-jsonl-agg
 
-例子：
-
-```bash
+# 运行单个任务（默认执行 1 次）
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg
 
-# Always-k：同一 task 固定 k 次独立运行（CLI only；默认 k=1）
+# 独立重复运行 k 次（默认 k=1，仅限 CLI 指定）
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg -k 5
 ```
 
-只检查配置、不跑 agent：
+- `--task` 必须与 `tasks/` 下的目录名以及 `task.yaml` 中的 `task_id` 一致。
+- 在交互式终端中，`ageval run` 输出精简摘要（包含结果状态与日志路径）；在管道中或传入 `--json` 时，输出完整的 JSON 文档。
+- `k=1` 时结果写入 `<dataset>/.ageval/runs/<run_id>/`；`k>1` 时按整套评测任务管理，结果写入 `<dataset>/.ageval/suite-runs/` 并计算 `pass@k` / `pass^k` 指标。
 
-```bash
-ageval lock examples/datasets/minimal-demo --task terminal-jsonl-agg
-```
+<Callout type="info" title="运行整个数据集">
 
-`--task` 必须等于成员目录名和 `task.yaml` 里的 `task_id`。  
-TTY 下 stdout 是短 recap（单题含 `logs` 路径）；管道或 `--json` 仍是完整文档。`k>1` 走整份 dataset 的 job，写 `.ageval/suite-runs/`。
+省略 `--task` 即可一次性运行数据集中的全部任务。运行期间可通过 `ageval status <suite_run_id> --dataset <dataset>` 查看进度，或通过 `ageval cancel <suite_run_id> --dataset <dataset>` 终止任务。
 
-## 断点恢复
+</Callout>
+
+## 结果目录与状态判定
+
+运行结束后，单次执行（Attempt）的产物保存在 `<dataset>/.ageval/runs/<run_id>/`，核心文件包括 `lock.json`（锁定配置）、`trajectory.jsonl`（执行轨迹）与 `result.json`（最终结果）。
+
+| 状态 | 触发条件 |
+| --- | --- |
+| **PASS** | 仅由 `evaluator.py` 返回 `PASS` 产生，不受 Agent 自身汇报结果影响。 |
+| **FAIL** | `evaluator.py` 返回 `FAIL`（包括低分）。若运行阶段耗尽 `wall_time_seconds` 或 `agent_invocations`，评估器仍会正常评分，同时 `result.json` 的 `limit` 字段会记录触发的限额键名。 |
+| **ERROR** | 环境启动失败、环境或评估阶段超时、模型调用发生不可恢复的传输/配置故障，或 `evaluator.py` 返回了 `PASS` / `FAIL` 之外的状态。 |
+
+## 断点恢复（`--resume`）
 
 ```bash
 ageval run <dataset> --task <task_id> --resume <attempt_id>
 ```
 
-父进程在写出 `result.json` 之前停掉、run 阶段的 Agent 调用以 `agent_invoke_failed` 封成 `ERROR`，或要继续任何已封存（`PASS` / `FAIL` / `ERROR`）但 `activity.jsonl` 头仍在的 Attempt 时，用这条命令继续同一次 Attempt。致命调用类型是不可重试的 `ModelConfigError`、未恢复的 `TransportStall`，以及任一 Agent session 抛出的 `StallExhausted`。这类错误会跳过 `evaluate`，上游故障不会被打成 `FAIL`。
+### 适用场景
 
-ageval 保留原来的 Attempt id。已经完成的步骤留在 `.ageval/runs/<attempt_id>/activity.jsonl`。仍与最后完成步骤对齐的环境会被原地接回。环境已经丢失时，会重新启动，并从最近的检查点恢复 `/attempt/workspace` 和 `/attempt/home`。宿主进程当时读不到的文件不在这份检查点里。已经完成的调用不会再执行。已经消耗的墙钟时间仍然计入限额。失败的那次调用会从头重试，不会永久吃掉 `agent_invocations`；被接纳的重试占一个逻辑额度。成功接续会原地覆盖 `result.json`，不增加 `previous[]`。
+以下三种情况均可通过 `--resume` 继续同一次 Attempt（保留原 `attempt_id`）：
 
-继续已封存的 Attempt 会先把旧判定原地归档：`result.json` 移到 `result.sealed-<n>.json`，`trajectory.jsonl` 移到 `trajectory.sealed-<n>.jsonl`（取下一个空闲序号，绝不覆盖），并向 `activity.jsonl` 追加一条 `resume` 记录，含先前状态、归档文件名和时间戳。重新封存会写出新的 `result.json`，指向该 Attempt 的 suite 槽位也会反映新的判定。若上一次封存后评估器原始判定已被裁剪，`evaluate` 会重新运行，`PASS` 仍然只来自 `evaluator.py`。
+1. **进程意外中断**：父进程在写出 `result.json` 前退出。
+2. **模型调用致命失败**：运行阶段因不可重试的 `ModelConfigError`、未恢复的 `TransportStall` 或 `StallExhausted` 终止并记录为 `ERROR`（`agent_invoke_failed`）。此类故障会跳过评估阶段，不会误判为 `FAIL`。
+3. **继续已完成的 Attempt**：对任意已有终态（`PASS` / `FAIL` / `ERROR`）但仍保留恢复数据的 Attempt 重新续跑。
 
-显式 `--resume` 接受所有锁定配置差异，但仍正常校验当前配置；不归一化模型名，也不按后缀或 provider 推断等价性。已封存和未封存的接续都会写入 `result.json.resume`，并追加 `kind: "resume"` 活动记录，带上原始日志头的 `locked_config_digest`、当前 `resumed_under_digest` 和 `lock_changed`（两份摘要是否不同）。未封存的接续没有归档文件名。自动 `--resume-suite` 仍要求摘要匹配。
+### 恢复行为
 
-两处记录都包含脱敏后的 `lock_diff` 数组：每项包含 `op`（`add`、`remove` 或 `replace`）、JSON Pointer `path`，删除或替换时的旧值 `before`，以及新增或替换时的新值 `after`。字典递归比较；数组变化记在该数组路径，只忽略顶层 `digest`。原始 `lock.json` 和日志头摘要保持不变，每次 diff 都相对原始锁定配置，而非上一次接续。原文件缺失、不可读或无效时仍允许继续，但 `lock_diff` 为 `null`，`lock_diff_error` 分别记为 `lock_summary_missing`、`lock_summary_unreadable` 或 `lock_summary_invalid`。不另写 diff JSON 文件。
+- **环境与文件恢复**：若原环境仍存活且与最后一个已完成步骤一致，ageval 会直接复用；若环境已销毁，则重新启动环境，并从最近的检查点恢复 `/attempt/workspace` 与 `/attempt/home`（检查点仅包含宿主进程可读的文件）。
+- **步骤与配额**：已完成的调用不会重复执行，失败的调用会从头重试（不重复占用 `agent_invocations` 额度）；此前消耗的墙钟时间继续计入总限额。
+- **结果归档**：对未完成的 Attempt，续跑成功后直接写入 `result.json`。对已完成的 Attempt，ageval 会先将旧结果归档为 `result.sealed-<n>.json` 与 `trajectory.sealed-<n>.jsonl`（按序号递增，不覆盖历史），再写出新的 `result.json` 并同步更新关联的 suite 槽位。若旧评估结果已被清理，评估阶段会重新执行。
 
-活动日志头缺失或属于另一任务（`activity_log_missing`）、或环境还在跑这次 Attempt（`attempt_still_busy`）时，命令以 exit 2 结束，不写新的 `result.json`。busy 检查先于接续记录和归档。活动日志损坏仍记 `ERROR`（`activity_log_corrupt`），不算成功接续。已封存的 Attempt 只有带 `--keep-recovery-state`（或 `agent_invoke_failed` 的自动例外）才保留恢复包；否则 `activity.jsonl` 与 `checkpoints/` 会被裁剪，`--resume` 报 `activity_log_missing`。
+### 配置变更与差异记录
 
-## 从保留的检查点 fork
+显式执行 `--resume` 时，允许当前配置与原锁定配置存在差异（仍会正常校验当前配置，且不做模型名归一化）。续跑会在 `result.json.resume` 与 `activity.jsonl`（`kind: "resume"`）中记录原始摘要 `locked_config_digest`、本次摘要 `resumed_under_digest`、布尔值 `lock_changed` 以及脱敏后的 `lock_diff` 数组：
+
+- `lock_diff` 始终与最初的 `lock.json` 对比（不修改原 `lock.json`），忽略顶层 `digest` 字段；每项包含 `op`（`add` / `remove` / `replace`）、JSON Pointer `path` 及变更前后的值 `before` / `after`。
+- 若原始 `lock.json` 缺失、不可读或格式无效，续跑仍可进行，但 `lock_diff` 记为 `null`，并在 `lock_diff_error` 中标注具体原因（`lock_summary_missing` / `lock_summary_unreadable` / `lock_summary_invalid`）。
+- 自动批量续跑（`--resume-suite`）仍严格要求配置摘要完全一致。
+
+### 前置条件与退出码
+
+- **保留恢复数据**：已完成的 Attempt 默认会清理 `activity.jsonl` 与 `checkpoints/`（因 `agent_invoke_failed` 终止的除外）。若后续计划恢复、分叉或重放，初次运行时需附加 `--keep-recovery-state`。
+- **拒绝续跑（exit 2）**：当恢复日志缺失或归属其他任务（`activity_log_missing`），或目标环境仍在运行当前 Attempt（`attempt_still_busy`，该检查优先于归档执行）时，命令直接以退出码 `2` 结束且不修改 `result.json`。若恢复日志损坏，则记为 `ERROR`（`activity_log_corrupt`）。
+
+## 从检查点分叉（`--fork`）
+
+当需要从同一次执行的中间状态切换模型对比表现时，可基于保留的检查点创建新的 Attempt：
 
 ```bash
 ageval run <dataset> --task <task_id> --keep-recovery-state
@@ -53,9 +81,13 @@ ageval checkpoints <dataset> --run <attempt_id>
 ageval run <dataset> --task <task_id> --fork <attempt_id> --checkpoint <seq> --model <model_id>
 ```
 
-`--keep-recovery-state` 在源 Attempt 封存后仍保留 `activity.jsonl` 和 `checkpoints/`。`ageval checkpoints` 列出切点。`--fork` 从一次已完成的 run 阶段切点新开 Attempt，使用新的环境、源 harness，以及你传入的模型。父 Attempt 保持封存。默认 pass@k 不计入这次子 Attempt。
+1. `ageval checkpoints` 列出该次运行保存的所有检查点序号。
+2. `--fork` 在全新环境中恢复指定运行阶段检查点，沿用原 harness 并切换为 `--model` 指定的模型继续执行。
+3. 源 Attempt 保持不变；分叉产生的子 Attempt 默认不计入 `pass@k` 统计。
 
-## 重放已记录的终端动作
+## 重放终端动作（`ageval replay`）
+
+在不调用求解模型的前提下，可在干净环境中按序重放一次运行记录下来的终端命令，用于复现问题或回归验证：
 
 ```bash
 ageval run <dataset> --task <task_id> --keep-recovery-state
@@ -63,26 +95,14 @@ ageval replay <dataset> --run <attempt_id>
 ageval replay <dataset> --run <attempt_id> --evaluate
 ```
 
-`ageval replay` 新开一次 Attempt，并按任务初始配置启动一个新环境。它按顺序重新执行保留下来的终端动作，不调用求解模型。报告给出源 Attempt、回放状态、第一处分歧和新的证据路径。`--evaluate` 用 `evaluator.py` 给新产物打分。不带这个开关时，回放完成不是 PASS 或 FAIL。默认 pass@k 不计入这次子 Attempt。源 Attempt 保持不变。
+- `ageval replay` 会按任务初始配置启动新环境并生成独立的 Attempt，报告中包含源 Attempt、重放状态、首处输出分歧以及新证据目录。
+- 默认仅比对执行过程，不产生 `PASS` / `FAIL` 结论；传入 `--evaluate` 后，才会调用 `evaluator.py` 对新产物评分。
+- 源 Attempt 保持不变；重放产生的子 Attempt 默认不计入 `pass@k` 统计。
 
-<Callout type="info" title="整份 dataset 跑一遍">
+## 常见故障排查
 
-不加 `--task` 就会整份跑，所有成员进同一个 job。`ageval status <suite_run_id> --dataset <dataset>` 看 progress，`ageval cancel <suite_run_id> --dataset <dataset>` 叫停。
-
-</Callout>
-
-## 跑完你会看到什么
-
-- 终端里的 **Result 摘要**（状态、分数相关字段、错误信息）  
-- **`logs` 路径**：Dataset 根下 `.ageval/runs/<run_id>/`（`k=1`）  
-- `k>1` 时：`summary.json` 里的 **pass@k / pass^k** 等 job 指标  
-
-PASS / FAIL 只来自 `evaluator.py`。低分是 FAIL。run 用尽 `wall_time_seconds` 或 `agent_invocations` 时，evaluator 照常打分，`result.json` 的 `limit` 记下对应的配额键名。environment 或 evaluate 时钟到期记 ERROR。evaluator 的 status 只许 PASS 或 FAIL，其它返回值也记 ERROR。
-
-## 常见失败
-
-| 现象 | 先查 |
+| 现象 | 排查方向 |
 | --- | --- |
-| lock 失败 | 配置 / `task_id` / 目录约定 |
-| agent 起不来 | `ageval executors -v`、凭据 |
-| 评测 FAIL | artifacts 是否写出、evaluator 输入 |
+| `ageval lock` 失败 | 检查 `ageval.yaml`、`profiles.yaml` 格式，`--task` 与目录名及 `task_id` 是否一致 |
+| Agent 无法启动 | 运行 `ageval executors -v` 检查执行器就绪状态与环境变量凭据 |
+| 结果为 `FAIL` | 查看证据目录中 `artifacts/` 是否已正确写出，核对 `evaluator.py` 的输入路径与判定逻辑 |

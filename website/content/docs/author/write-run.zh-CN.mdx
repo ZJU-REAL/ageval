@@ -1,26 +1,27 @@
 ---
 title: 编写 run.py
-description: 任务循环写在 dataset 里；用 SDK 调 agent。
+description: 使用 ageval_sdk 编写任务交互循环、发布产物并了解工具调用与原生流式输出约定。
 ---
 
-`run.py` 决定这一题怎么走：多轮对话、角色、本地工具、把产物写到声明路径。
+`run.py` 负责定义单道任务的交互流程：组织对话轮次、调度多角色、调用本地工具并将待评产物发布到 `task.yaml` 声明的路径。只要任务目录下存在 `run.py`，ageval 会自动识别，无需在 YAML 中额外声明入口字段。
 
-| 你负责 | 不要做 |
+| `run.py` 负责 | 不应放在 `run.py` 中 |
 | --- | --- |
-| loop、角色、handoff、本地 Tool | 最终 PASS、宿主凭据、自己提隔离 |
-| 经 SDK `session` / `invoke` | 把某家私有 SDK 当 Core |
+| 任务循环、角色切换与本地工具调用 | 最终 `PASS` / `FAIL` 判定（由 `evaluator.py` 负责） |
+| 通过 `ageval_sdk` 打开 `session` 并调用 `invoke` | 直接读取宿主凭据、自行启动容器或硬编码厂商私有 SDK |
+| 将产物写入已声明的发布路径 | 重写或绕过 Core 设定的资源限额 |
 
-分数由 `evaluator.py` 给出：确定性脚本比对参考答案，或参考答案就位后的可选 LLM-as-judge。
-
-<Callout type="idea" title="让 agent 代写">
+<Callout type="idea" title="使用配套 Skill 辅助编写">
 
 ```bash
 npx skills add ZJU-REAL/ageval --skill ageval-sdk-harness
 ```
 
-说清 loop 要怎么走，让本机 coding agent 写 `run.py`；下面的片段就是它要满足的约定。
+向本机 coding agent 说明任务交互流程即可生成符合 `ageval_sdk` 约定的 `run.py`。
 
 </Callout>
+
+## 最小示例
 
 ```python
 from ageval_sdk import RunContext, RunTerminal
@@ -34,17 +35,20 @@ async def run(ctx: RunContext) -> RunTerminal:
     return RunTerminal.completed("ok")
 ```
 
-`session.invoke` 可传 `tools` 与 `messages`。`openai-http` / `anthropic-http` 返回结构化 `tool_calls`；ACP 忽略工具目录，仍走文本 invoke。省略这两项就是 prompt-only。
+- 当 Agent 未完成任务或返回失败时，返回 `RunTerminal.failed(...)`。
+- 若脚本本身或数据集配置出现无法继续执行的异常，抛出 `ageval_sdk.ScriptError(title=..., message=...)`（`title` 用于聚合归类，动态细节放在 `message` 中）。
 
-`openai-http` 可在 profile 里设置 `options.stream: true`，为 Chat Completions 与 Responses 打开原生 SSE。任务拿到的 `invoke` 结果契约不变；流式只改变传输和进度证据，不改变任务契约或 PASS。流失败或未完整结束时是 `ok: false`。
-实时活动会暂存未结束的词和凭证前缀，完成安全脱敏后继续显示文本，无需等待整个回答结束。
+## 结构化工具调用
 
-有文件就认，不必再写 `harness.entrypoint`。
+`session.invoke` 支持传入可选参数 `tools` 与 `messages`：
+- `openai-http` 与 `anthropic-http` 执行器会传递工具定义并返回结构化的 `tool_calls`。
+- ACP 执行器会忽略 `tools` 目录，仍按纯文本方式执行调用。
+- 省略 `tools` 与 `messages` 即为常规的纯文本 prompt 调用。
 
-Anthropic Messages 原生流式通过角色 profile 的 `options.stream: true` 开启，默认
-`false`。可选的 `stream_first_event_timeout_seconds` 与
-`stream_idle_timeout_seconds` 区分首事件与空闲失败，不延长调用或任务的资源上限；
-ping 不算答案进展。部分输出写入活动日志，但不作为已完成回答。只有供应商要求默认
-温度时才显式设置 `omit_temperature: true`。SDK 任务代码和 evaluator 的评分职责不变。
-工具活动快照会保留脱敏后的部分参数，流取消或格式错误时仍可查看。空闲上限从响应头
-到达时开始计时，也覆盖首个 SSE 数据事件之前的等待时间。
+## HTTP 执行器的原生流式输出（SSE）
+
+在 `profiles.yaml` 中为 `openai-http`（支持 Chat Completions 与 Responses）或 `anthropic-http`（Anthropic Messages）角色设置 `options.stream: true`（默认 `false`），即可开启原生 SSE 流式传输：
+
+- **任务契约不变**：`session.invoke` 返回值结构、`run.py` 代码以及 `evaluator.py` 的评分职责均保持一致；流式传输仅改善实时活动观测，不改变最终判定。若流中断或未完整结束，`invoke` 返回 `ok: false`。
+- **脱敏与快照**：流式活动会暂存未完整边界的词元与凭据前缀，完成脱敏后才输出；工具调用活动快照会保留脱敏后的部分参数，即便流被取消或发生格式错误仍可追溯。
+- **Anthropic 流式超时选项**：可额外配置 `stream_first_event_timeout_seconds`（首事件超时）与 `stream_idle_timeout_seconds`（空闲超时，从收到响应头起计时，覆盖首条 SSE 数据事件前的等待）。这两项仅用于尽早识别流卡死，不延长任务或调用的总超时上限；`ping` 事件不计作回答进展，部分输出只写入活动日志，不作为最终回答。仅在目标供应商要求保持默认温度时显式配置 `omit_temperature: true`。

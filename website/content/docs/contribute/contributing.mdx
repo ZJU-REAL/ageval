@@ -1,20 +1,48 @@
 ---
-title: Contributing guide
-description: Track work with Issues; sync docs when wrapping up a phase or PR.
+title: Contributing and codebase map
+description: Repository layout, contributor workflow, engineering rules, and local verification commands.
 ---
 
-```text
-ARCHITECTURE.md → static module ownership and enforced seam map
-GitHub Issues   → incremental delivery and acceptance tracking
-code / tests    → runtime behavior and verification
-website/        → sole reader-facing guides and reference
+## Repository map
+
+See [`ARCHITECTURE.md`](https://github.com/ZJU-REAL/ageval/blob/main/ARCHITECTURE.md) at the repository root for the full control flow and mechanically enforced seam index.
+
+| Path | Ownership |
+| --- | --- |
+| `src/ageval/` | Core pipeline: config locking, Attempt phases, environments, plugins, evidence, and CLI |
+| `src/ageval_sdk/` | Task-author SDK (`run.py` / `evaluator.py`); must never import `ageval` |
+| `plugins/` | External runtime and harness plugins (`miniswe`, `nooa`, `dsh`, `terminus-2`, `openhands`, `acp-oneshot`, `home-files`, `agent-skills`) |
+| `services/registry/` | Self-hosted Registry HTTP service and hosted worker |
+| `apps/viewer` · `apps/hub` · `apps/shared` | Local Viewer SPA, Hub SPA, and shared UI primitives/tokens |
+| `website/` | Sole reader-facing bilingual documentation site |
+| `skills/` | User-installable coding-agent skills (`npx skills add ZJU-REAL/ageval`) |
+
+## Workflow
+
+1. Open or claim a [GitHub Issue](https://github.com/ZJU-REAL/ageval/issues).
+2. Implement and test changes in focused slices.
+3. Update `website/` only when user-facing behavior changes (and `ARCHITECTURE.md` only when top-level modules or seams move).
+4. Follow `.gitmessage` and the [PR template](https://github.com/ZJU-REAL/ageval/blob/main/.github/PULL_REQUEST_TEMPLATE.md).
+
+## Engineering boundaries
+
+- Never write plaintext secrets into YAML, lock files, logs, or evidence archives; reference credentials via `${ENV_NAME}` locators.
+- `PASS` and `FAIL` come solely from `evaluator.py`, never from trajectory text or `RunTerminal.completed`.
+- Name plugins and adapters by mechanism (`acp`, `docker`, `e2b`, `ssh`), never by benchmark name.
+- Delete obsolete paths and legacy fields directly instead of adding backward-compatibility shims.
+
+## Local verification
+
+```bash
+# Full Python / plugins / registry gate
+bash scripts/check.sh
+
+# Web SPAs (pnpm only)
+pnpm --dir apps/viewer lint && pnpm --dir apps/viewer build
+pnpm --dir apps/hub lint && pnpm --dir apps/hub build
+
+# Documentation site
+python3 scripts/check_public_terms.py && pnpm --dir website build
 ```
 
-1. Open or claim an [Issue](https://github.com/ZJU-REAL/ageval/issues).
-2. Implement and test the change in focused slices.
-3. Update `website/` only when user-visible behavior changes (and `ARCHITECTURE.md` only when top-level modules or seams move).
-4. Follow the commit template (`.gitmessage`) and PR template ([`.github/PULL_REQUEST_TEMPLATE.md`](https://github.com/ZJU-REAL/ageval/blob/main/.github/PULL_REQUEST_TEMPLATE.md)): open PR notes with `## What is this for` (background and problem statement), followed by `## Implementation` (structured points or paragraphs, with flowcharts or concise pseudocode where helpful) and `## Verification`.
-
-Do not commit plaintext secrets in YAML, lock files, or evidence archives; do not treat trajectory completion as `PASS`; and do not branch on benchmark names inside Core or plugins.
-
-Full contributor instructions: [`AGENTS.md`](https://github.com/ZJU-REAL/ageval/blob/main/AGENTS.md).
+See [`AGENTS.md`](https://github.com/ZJU-REAL/ageval/blob/main/AGENTS.md) for concise contributor instructions.

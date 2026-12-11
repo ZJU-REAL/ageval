@@ -1,68 +1,68 @@
 ---
 title: 本地结果查看器
-description: 在浏览器里查看本地运行结果。
+description: 通过 ageval view 在浏览器中浏览本地数据集、对比分数、回放轨迹与管理本地运行记录。
 ---
 
-整份 dataset 跑完，或只跑一题之后，要对照分数、点开轨迹、复制命令，用 Viewer。Jobs 读的是这一份的 `.ageval/suite-runs/` 和 `.ageval/runs/`。平时只看这些本机文件。要分给别人时，打开一份 suite 或一个 job，上传成只读链接，见 [快照分享](../share/hub.mdx)。
+运行完单道任务或整份数据集后，使用 `ageval view` 启动本地 Web 查看器（Viewer），无需连接 Registry 即可对比分数、查看阶段耗时、回放工具调用轨迹并复制复现命令。
 
-Jobs 表可以删掉本地一行 Job（先 preview 路径，再确认）。删掉 Kind 为 suite 的那一行，会把它引用的各次运行一起删掉，不会再以 single 冒出来。不能从 suite 里单独删一次运行。这是删本地结果，不是 Registry 上的删除（`ageval results delete` 是另一对象）。CLI 对等：`ageval jobs delete --local <dataset> --job <id> --yes`。
-
-置顶和备注只存在**这个浏览器**，不写进 evidence / lock / Registry。
-
-## 打开
+## 启动方式
 
 ```bash
-# 首次构建前端（生产 ageval view）
-cd apps/viewer && pnpm install && pnpm build && cd ../..
-
+# 打开单个本地数据集
 ageval view examples/datasets/minimal-demo
-# 或
+
+# 指定端口且不自动弹出浏览器
 ageval view examples/datasets/minimal-demo --no-browser --port 8765
-# 已缓存的 Hub ref（唯一命中不打 Hub）
+
+# 直接打开本地已缓存的 Hub 数据集引用
 ageval view official/demo@0.1.0
 
-# 开发：一条命令（能起 Vite 就起；否则打印两行 fallback）
-ageval view examples/datasets/minimal-demo --dev --port 8765
-
-# 跑完后深链到该 job / task / run
-ageval view examples/datasets/minimal-demo --open /jobs/<id>
-
-# 这个目录里每个 dataset 根
+# 一次扫描包含多个数据集的父目录（仅扫描一层子目录）
 ageval view examples/datasets --no-browser
+
+# 启动后直接跳转至指定 Job 详情页
+ageval view examples/datasets/minimal-demo --open /jobs/<job_id>
 ```
 
-参数是一份 dataset 根，或已经缓存的 registry ref，就只打开这一份。参数是目录、自己又不是 dataset 时，只保留子目录里 `ageval.yaml` 为 `ageval.dataset/1` 的那些。其余子项跳过。空目录也能打开。
+前端开发模式（仅在修改 `apps/viewer` 源码时需要）：
 
-顶栏是 Datasets、Jobs、Agents、Plugins。多于一份时先落到 Datasets；只有一份时落到 Jobs。Jobs 只显示你选中的那一份。Agents 和 Plugins 列出 CLI 自带的包，再加上 ageval 主目录里安装的包。点开一行是只读的：有 README 就先看 README，然后是清单，有 `profiles.yaml` 也会列出，旁边是文件树。插件这一行还会列出包里声明的接入点。运行结果仍在 Jobs，不进这棵文件树。
+```bash
+# 首次构建生产包（供 ageval view 静态托管）
+pnpm --dir apps/viewer install && pnpm --dir apps/viewer build
 
-Datasets、Jobs、Agents、Plugins 上，搜索和筛选停在滚动列顶部。Dataset 表按 `dataset_id` 里的组织拆开。Plugin 和 Agent 表显示描述；来源仍是搜索旁边的筛选项。文件名含 `env` 且以 `.example`、`.sample`、`.template` 或 `.dist` 结尾时按文本预览，包括 `.env.example`。`.env`、`.env.local`、`.env.production` 以及其他 `.env.*` 不显示内容。路径里有一段叫 `credentials` 的不提供。
+# 开发联调：同时启动本地 API（默认 8765）与 Vite（默认 5173）
+ageval view examples/datasets/minimal-demo --dev --port 8765
+```
 
-`--dev` 对着**同一套**本地 API，并尽量自己拉起 Vite。起不了会在终端打印 `pnpm --dir apps/viewer dev`。两进程：API 端口（默认 8765）+ UI 端口（默认 5173）。服务的生产包是 `apps/viewer/dist/`。端口占用就换 `--port`。
+若传入的目录本身不是 dataset，Viewer 会扫描其一级子目录并加载所有包含合法 `ageval.dataset/1` 清单的目录（空目录也可正常启动）。
 
-## 界面结构
+## 顶部导航与安全预览
 
-**Jobs → Tasks → Attempt**
+顶栏提供 **Datasets**、**Jobs**、**Agents**、**Plugins** 四个只读入口：
+- **默认落点**：打开单个数据集时直接进入 **Jobs**；打开多个数据集时先进入按组织分组的 **Datasets** 列表。
+- **包浏览**：在 Datasets、Agents、Plugins 列表中点开任意条目可只读查看 `README`、清单文件、声明的接入点及文件树（运行记录位于 Jobs，不混入包文件树）。
+- **脱敏保护**：`.env.example` / `.sample` / `.template` / `.dist` 等模板文件可正常预览；`.env`、`.env.*` 以及路径包含 `credentials` 的文件一律拒绝预览。
 
-| 层 | 内容 |
+## 三层钻取：Jobs → Tasks → Attempt
+
+| 层级 | 核心内容 |
 | --- | --- |
-| Jobs | 本地整份 dataset 的运行结果，以及只跑一题的结果（Kind：suite / single）。Kind / Source 是过滤器；suite 的 Source 只列 task id。分数列是 Pass rate 和 Mean score；数据集是你已经选中的那一份。Kind 为 suite 时可以换 Table / Pareto / Waffle。Pareto 横轴是花费、token 或时间。Waffle 一格是一次 trial。图是观测，不算 PASS |
-| Tasks | 每题状态 / 分数，以及各次 attempt 的 phase timing 平均时长。还没跑的题，时长留空。整份跑完且一题只有一次运行时，点进后直接打开那一次 |
-| Attempt | 结果条、**Timing**（有数据时还有 **Tokens**）、角色、证据页签（Trajectory / Agent / …）。fork 的 Attempt 在模型名后有 `fork` 标签；轨迹在继承前缀之后画一条切线。replay 的 Attempt 在模型名后有 `replay` 标签；轨迹是源任务原文加上在新环境里重新执行的动作和这次的观察 |
+| **Jobs** | 列出当前数据集下 `.ageval/suite-runs/`（`suite`）与 `.ageval/runs/`（`single`）的全部本地记录。支持按 Kind、Source、Harness、Model 筛选（条件同步写入 URL，支持浏览器前进/后退）。Kind 选为 `suite` 时可切换 **Table**、**Pareto**（花费/Token/耗时）与 **Waffle** 视图。 |
+| **Tasks** | 展示该次运行中每道任务的状态、分数、已完成进度、预计剩余时间及各阶段平均耗时（表格分页展示，上方耗时图保留全部任务）。单题仅含一次运行时点击可直接进入 Attempt 详情。 |
+| **Attempt** | 展示结果摘要、阶段耗时条（`phase_timing`）、Token 统计、角色列表及证据页签（Trajectory / Agent / Verifier / Artifacts / Lock / Runtime）。由 `--fork` 或 `replay` 产生的运行会在模型名后显示对应标签，并在轨迹中标出分叉线或重放动作。 |
 
-数据集、Kind、Source、harness、模型和图表选项写在地址里。浏览器返回会回到刚才的选择。Kind 为 suite 时，数量是已结束的 job / 当前列出的 job，Trials 列保持可见。
+<DocFigure src="/images/docs/viewer-jobs.png" alt="本地 Jobs 列表，筛选整份运行" caption="Jobs 列表（Kind 筛选为 suite）。" />
 
-点进一份整份运行后，任务表上方是已完成/总数，以及按最近几题用时估计的剩余时间。任务表分页。用时图仍然包含每一题。
+### 轨迹、评估检查点与分析报告
 
-<DocFigure src="/images/docs/viewer-jobs.png" alt="本地 Jobs，Kind 选的是整份运行" caption="Jobs，Kind 选的是整份运行。" />
+- **Trajectory**：按时间顺序展示思考（thought）、工具调用（`tool_call`）与最终回复。支持按步骤类型筛选、折叠/展开长输出，右侧提供步骤大纲以便快速跳转。若轨迹行携带 `elapsed_ms`，步骤头部会显示真实耗时（不会用文件时间伪造）。
+- **Verifier**：当同时存在 `evaluation/observation.jsonl` 与 `evaluation/checks.json` 时，页签右侧提供 **Trajectory / Files** 切换；在文件树中选中 `checks.json` 可结构化渲染各检查点详情与对应脚本输出。
+- **Analysis**：仅当存在 `analysis/<analyzer>/report.json`（由 `ageval results analyze` 生成）时显示。分析报告仅作观察参考，不改变 `PASS` / `FAIL` 或 `checks.json`，也不会随 Hub 上传。
 
-Timing 来自 Attempt `phase_timing`（environment / run / evaluate / record / cleanup）；hover 色条看分段耗时。  
-轨迹按轨迹文件顺序展示：一段 thought，紧接着它调用的工具，再下一段 thought。轨迹行（thought / `tool_call` / 最终 assistant）若带 `elapsed_ms`，步骤头会显示该步耗时；没有就不画标签。Viewer 不会用文件 mtime 或页面时钟补造。Trajectory 页签可以按步骤种类筛选。滚到轨迹区域后，右侧一条跳转可以对到某一步。
+<DocFigure src="/images/docs/viewer-trajectory.png" alt="轨迹页与右侧步骤跳转大纲" caption="Trajectory 视图：支持步骤筛选与右侧大纲定位。" />
 
-<DocFigure src="/images/docs/viewer-trajectory.png" alt="轨迹页，右侧跳转展开" caption="轨迹。右侧那条可以对到某一步。" />  
-Trajectory 里每条 **tool-call**（以及过长行）可折叠；观测 PASS 条上有全部展开 / 全部收起，和 Hub 上 Attempt 页一样。
+## 本地管理与快照分享
 
-**Verifier**：同时有 `evaluation/observation.jsonl` 与 `evaluation/checks.json` 时，页签行最右侧是 Trajectory / Files 切换（默认轨迹）。只有一种时就只显示那一种。在文件树里选中 `checks.json`，右侧预览渲染检查点（计数、可展开行、stdout/stderr、dataset 脚本）。没有单独的 Checks 面板。Agent 的 Trajectory 页仍只读根 `trajectory.jsonl`。
-
-当 `analysis/<analyzer>/report.json` 存在时，Attempt 页的证据页签里多一个 **Analysis**（`stats`、`hack`、`review`）。没有报告就不显示这个页签。这些报告是观察，不改变 PASS，也不改 `evaluation/checks.json`。Hub 不上传它们。
-
-平时不连 Registry。点分享才会把当前打开的 suite 或 job 传上去。远程目录走 Hub。
+- **置顶与备注**：在 Jobs 列表中为某条记录添加置顶或备注时，数据仅保存在当前浏览器的 `localStorage` 中，不会修改磁盘证据或 Registry。
+- **删除本地记录**：可在 Jobs 行菜单或批量勾选后执行删除（先预览路径、体积与级联 `run_id`，确认后删除），等价于 `ageval jobs delete --local <dataset> --job <id> --yes`。删除 `suite` 会一并删除其引用的各次 Attempt（不支持单独删除 suite 内的某一次 Attempt）；此操作仅删除本地文件，不影响远程 Registry。
+- **快照分享**：平时浏览完全离线；如需将当前结果发给他人审阅，可在已打开的 suite 或 job 页面点击分享，将其上传为只读快照链接（支持定格快照或运行中 live 链接）。详见 [Hub 快照分享](../share/hub.mdx#快照分享)。

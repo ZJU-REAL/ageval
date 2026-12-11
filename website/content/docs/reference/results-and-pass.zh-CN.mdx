@@ -1,41 +1,41 @@
 ---
-title: 结果与 PASS
-description: Result 怎么读；pass@k 是 job 指标，不是整份 dataset 的 PASS。
+title: 结果、PASS 边界与证据归档
+description: 明确 PASS/FAIL/ERROR 的判定边界、pass@k 汇总契约、证据目录保留策略与导出方式。
 ---
 
-## 不要搞混
+## 判定边界（避免误读）
 
-1. `run.py` 跑完 **≠** PASS  
-2. 轨迹 / token / agent 自述 **≠** 分数（含 `evaluation/observation.jsonl` 与 `evaluation/checks.json`）  
-3. PASS / FAIL 仅来自 `evaluator.py` 的返回值  
-4. 整份 dataset / job 汇总（含 pass@k）**≠** 整份 dataset 的 PASS  
-5. 跑完之后的 analyzer 报告 **≠** 分数，也不改写 `evaluation/checks.json`  
-6. run 阶段的上游调用失败不是能力裁决。它跳过 `evaluate`，并以 title 为 `agent_invoke_failed` 的 `ERROR` 封存
+1. `run.py` 正常结束 **不等于** `PASS`。
+2. 轨迹文本、Token 统计、`evaluation/observation.jsonl`、`evaluation/checks.json` 或 Agent 自述均 **不是** 最终分数。
+3. `PASS` / `FAIL` 结论**唯一来源**是 `evaluator.py` 的返回值。
+4. 整份数据集的汇总指标（含 `pass@k`）是统计量，不是整份数据集的二值 `PASS`。
+5. 离线分析报告（`ageval results analyze`）仅作观察，不改变 `PASS` / `FAIL` 或 `checks.json`。
+6. `run` 阶段发生上游致命调用故障时，会跳过 `evaluate` 并以 `ERROR`（`agent_invoke_failed`）封存，不误判为 `FAIL`。
 
-## 终端上
+## 状态与失败分类
 
-- **Result**：绑定到这次运行的状态与评测结论  
-- **`logs`**：这次运行的证据路径（相对 dataset 根，如 `.ageval/runs/<run_id>`；单次 `k=1` 常见）  
-- 整份跑完时的 `pass_rate` / `mean_score`：job 汇总  
-
-## Always-k 与 pass@k / pass^k
-
-用 `-k` / `--n-attempts` 跑满 k 次后，整份跑完的 `summary.json` → `metrics` 会写：
-
-| 键 | 含义 |
+| 类别 | 触发场景与字段说明 |
 | --- | --- |
-| `pass_at_k` | pass@k（至少一次成功的无偏估计；Harbor 同构） |
-| `pass_power_k` | pass^k（k 次都成功的估计） |
-| `n_attempts` | 本 job 的 Always-k 预算（来自 CLI / job，不是 `task.yaml`） |
-| `k_values` | 本 summary 计算过的 k 列表 |
-| `per_task` | 各 task 的 `n` / `c` 与 per-k 映射（审计） |
-| 整份汇总分 | 各 **task** 上该指标的 **mean**（样本不够的 task 不进分母） |
+| **配置 / lock 失败** | 未进入正式执行，在锁定配置阶段即报错退出 |
+| **PASS** | `evaluator.py` 返回 `PASS`；`result.json` 中 `error` 为空 |
+| **FAIL** | `evaluator.py` 返回 `FAIL`（包括低分）；`result.json` 中 `error` 为空 |
+| **run 阶段触达限额** | 耗尽 `wall_time_seconds` 或 `agent_invocations` 后，`evaluator.py` 照常评分并在 `limit` 字段记录触发的键名 |
+| **执行 ERROR** | 环境启动、评估脚本崩毁或 `environment` / `evaluate` 阶段超时；`error` 字段记录 `phase`、`title`（`ScriptError` 保留自定义 `title`，其他异常取类名）与 `message` |
+| **Agent 调用 ERROR** | run 阶段遇到不可重试的 `ModelConfigError`、未恢复的 `TransportStall` 或 `StallExhausted`；跳过 `evaluate` 并自动保留恢复文件供原 Attempt 重试 |
 
-带 `fork` 的 Attempt 不进入默认 pass@k 和 pass^k。它们仍作为单独的行保留。
+## Always-k 与 `pass@k` / `pass^k` 契约
 
-### `metrics.pass_at_k` / `pass_power_k` 契约
+传入 `-k N` / `--n-attempts N` 后，`<dataset>/.ageval/suite-runs/<suite_run_id>/summary.json` 的 `metrics` 会写入：
 
-每个键是 **字符串化的 k**（如 `"1"`、`"2"`、`"5"`），值为：
+| 字段 | 含义 |
+| --- | --- |
+| `pass_at_k` | 各任务无偏 `pass@k` 的平均值（样本数不足 `k` 的任务不计入分母） |
+| `pass_power_k` | 各任务 `pass^k`（`k` 次全部成功的估计）的平均值 |
+| `n_attempts` | 本次 suite 的 Always-k 预算（仅来自 CLI，不写入 `task.yaml` 或 `config_fingerprint`） |
+| `k_values` | 本次 summary 计算涵盖的 `k` 列表 |
+| `per_task` | 各任务的 `n`（样本数）、`c`（通过数）及逐 `k` 明细 |
+
+`metrics.pass_at_k` 与 `pass_power_k` 以字符串化的 `k` 为键：
 
 ```json
 {
@@ -44,47 +44,30 @@ description: Result 怎么读；pass@k 是 job 指标，不是整份 dataset 的
 }
 ```
 
-| 字段 | 含义 |
-| --- | --- |
-| `value` | 对该 k 可计算的 task 取 mean；若无 task 可算则为 `null` |
-| `n_tasks` | 进入该 k 分母的 task 数 |
-| `incomplete_tasks` | 因 `n < k`（pass@k）等原因未进入分母的 task 数 |
+- `value` 为可计算任务的均值（无可计算任务时为 `null`）；`n_tasks` 为纳入分母的任务数；`incomplete_tasks` 为因 `n < k` 被排除的任务数。
+- 由 `--fork` 或 `replay` 产生的子 Attempt 默认不计入 `pass@k` / `pass^k`。
+- 上传至 Registry 时，`ageval results upload-suite` 会自动补算 k 指标并随 `metrics` 原样入库；多 Attempt 下的 `task_refs` 会记录 `n`、`c` 与 `attempt_run_ids`。
 
-**上传 / Registry：**
+## 证据归档与导出
 
-- `ageval results upload-suite` 在本地先 **ensure / recompute**（有 `attempts[]` 或 task `n`/`c` 即可补全 k 指标），再 POST 整份 `metrics` blob。
-- Registry 原样存入 `metrics_json`，list/get **不剥除** `pass_at_k` / `pass_power_k`。
-- 主列仍是 `pass_rate` / `mean_score`；k 指标在 `metrics` 内读。
-- **不**写入 `config_fingerprint` / job identity；不同 k 的 job 可并列，身份仍是 agent×model 绑定。
-- 无 k 数据的旧上传：`metrics.pass_at_k` 缺失 → Hub 显示 `—`。
+单次运行的证据目录默认位于 `<dataset>/.ageval/runs/<run_id>/`，默认封存后保留：
+- `lock.json`、`result.json`、`trajectory.jsonl`、`summary.json`
+- `task-artifacts/**`（供 `ageval results regrade` 复用）
+- 存在时保留 `verifier-collect/**`、`evaluation/observation.jsonl` 与 `evaluation/checks.json`
 
-**`task_refs`（多 attempt）：** 可含 `n`、`c`、`attempt_run_ids`（及主 `run_id`），供审计与 `--with-attempts` 上传全样本。
+三个独立保留开关互不干扰：
 
-## Hub 上看得到什么
-
-| 上传命令 | 产物 | Hub 主界面 |
+| 开关 | 默认行为 | 开启后额外保留的内容 |
 | --- | --- | --- |
-| `ageval results upload --run …` | 单次运行 | **一般不进** Dataset Leaderboard / Task Jobs 主列表 |
-| `ageval results upload-suite --suite-run …` | 整份运行的一行 + metrics / task_refs | **完备且绑定 release** 才上 Leaderboard；缺题或 draft 绑定只出现在 Task Jobs |
-| `… --with-attempts` | 额外上传各 attempt 目录 | Jobs 可点进 Attempt 详情 / 轨迹 |
+| `--keep-recovery-state` | 完成后清理（中断与 `agent_invoke_failed` 自动保留） | `activity.jsonl`、`checkpoints/`、`replay-input.json`（供 `--resume`、`--fork`、`replay` 使用） |
+| `--keep-vendor-raw` | 完成后清理 | 单次调用的 `backend_raw/` 原始响应、中间调用事件文件与 `evaluator_raw.json` |
+| `--keep-workspace` | 清理后删除 | 宿主工作区目录 |
 
-因此：要在 Hub 上看整份 dataset 的结果，流程是 **整份跑完 → upload-suite**，并且绑定已发布 release。不是只 upload 单题。
+如需将单次运行的轨迹安全打包导出，可执行：
 
-## 本地查看
+```bash
+ageval evidence --help
+ageval run <dataset> --task <id> --keep-vendor-raw
+```
 
-`ageval view` 打开一份 dataset 根、一个放着多份 dataset 的目录，或已缓存的 registry ref。顶栏是 Datasets、Jobs、Agents、Plugins。选中的那一份走 Jobs → Tasks → Attempt。  
-Attempt 页可有 **Timing**（及有数据时的 **Tokens**）条。存在 `analysis/<analyzer>/report.json` 时，证据页签里有 **Analysis**，列出这些观察；它不是分数。轨迹按文件顺序展示（thought 紧挨着它后面的工具）。轨迹行带 `elapsed_ms` 时步骤头显示单步耗时。Verifier 会把 `evaluation/checks.json` 在文件树预览里结构化渲染（同时有 `observation.jsonl` 时用 Trajectory / Files 切换）。
-
-## 失败怎么分
-
-| 类型 | 直觉 |
-| --- | --- |
-| 配置 / lock | 还没进入正式执行 |
-| 执行 ERROR | 执行边界内出错。`error` 记下 phase、title、message。`ScriptError` 保留你传入的 title；其它异常用类名。Viewer 和 Hub 在 ERROR 旁显示这个 title。PASS 和 FAIL 的 `error` 为空 |
-| Agent 调用 ERROR | run 阶段任一 Agent session 遇到 `ModelConfigError`、未恢复的 `TransportStall` 或 `StallExhausted`。`evaluate` 不运行，恢复文件保留。显式续跑会在同一次 Attempt 里重试失败调用，并覆盖旧的 ERROR |
-| FAIL | 评测认为没过 |
-| PASS | 评测通过 |
-| run 阶段 limit | evaluator 照常打分；`limit` 为 `wall_time_seconds` 或 `agent_invocations` |
-| 阶段时钟 | environment 或 evaluate 到期记 ERROR |
-
-具体 exit code 与字段以当前 CLI 输出和 skill `ageval-cli` 为准。
+导出内容会自动经过脱敏校验，不携带明文密钥。本地结果可通过 `ageval view` 浏览；如需在 Hub 排行榜展示，请使用整份运行并执行 `ageval results upload-suite`（加 `--with-attempts` 以支持网页端查看轨迹）。

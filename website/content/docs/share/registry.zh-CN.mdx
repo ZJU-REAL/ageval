@@ -1,73 +1,73 @@
 ---
 title: Registry
-description: 发布 Dataset、组织权限、结果归档与分享。
+description: 发布数据集与版本管理、组织权限控制、Git 源注册与发布后的运维操作。
 ---
 
-Registry 是独立的 HTTP 服务：发包、管组织、存结果、登录。  
-它**不是**本地 Viewer，也**不是** ageval Core。
+Registry 是独立的 HTTP 服务，负责包发布、组织成员管理、结果归档与身份认证（它既不是本地 Viewer，也不参与 Core 本地执行）。
 
-CLI 默认连公开 Hub（`https://ageval.zjureal.com`），登录不必先填 URL。自托管再用 `AGEVAL_REGISTRY_URL` 或 `--registry-url` 覆盖。
+CLI 默认连接公开 Hub（`https://ageval.zjureal.com`），登录与拉取无需预先配置 URL；连接自托管实例时，通过 `AGEVAL_REGISTRY_URL` 或 `--registry-url` 覆盖。
 
-## 怎么用
+## 快速上手与自托管
 
-1. 按仓库 [`services/registry/README.md`](https://github.com/ZJU-REAL/ageval/blob/main/services/registry/README.md) 启动**自托管**服务。发版标签会把 Registry 与 Hub 镜像推到 GHCR，本机可用 compose 一次拉起 Postgres、对象存储、Registry 与 Hub
-2. CLI 登录后创建组织。Dataset 用 `ageval publish --draft` 覆盖当前工作树，owner 再用 `ageval release` 固化为不可变版本；也可直接 `ageval publish` 发 release。按需上传整份运行或单次运行的结果
-3. 私有结果可以分享给某个组织或用户
-4. 浏览用 Hub 网页端；Hub 走浏览器 OAuth，CLI 走 Device Flow
+1. **登录与创建组织**：CLI 通过 GitHub Device Flow 登录（`ageval login`），网页端 Hub 通过浏览器 OAuth 登录。
+2. **发布数据集**：使用 `ageval publish --draft` 迭代当前草稿，定稿后由组织 owner 运行 `ageval release` 固化为不可变版本；也可直接执行 `ageval publish` 发布正式版本。
+3. **自托管部署**：参照仓库 [`services/registry/README.md`](https://github.com/ZJU-REAL/ageval/blob/main/services/registry/README.md) 使用 `docker compose` 一键拉起 Postgres、对象存储、Registry 与 Hub（发版镜像同步推送至 GHCR）。
 
-<Callout type="warning" title="公网部署">
+<Callout type="warning" title="公网部署要求">
 
-公网必须走 Postgres + S3；TLS 加在 Hub 前面，不要把 Python 端口直接暴露出去。本机开发仍可用 `--local`。
+生产公网部署必须使用 Postgres 与 S3 兼容对象存储，并在前端代理层终结 TLS，不要直接暴露 Python 服务端口。`--local` 仅适用于本机开发。
 
 </Callout>
 
-具体命令以 `ageval --help` 和 registry README 为准。
+## 归属与权限模型
 
-## 所有权（摘要）
+| 资源对象 | 所有者 | 私有读取权限 | 删除 / 切换可见性 / `--replace` 覆盖 |
+| --- | --- | --- | --- |
+| 包（Dataset / Plugin / Agent） | **组织** | 组织成员、admin | **组织 owner**、admin |
+| 运行结果（单次 / 整份 suite） | **上传者** | 上传者、被分享组织/用户、admin | **上传者**、admin |
 
-| 对象                  | 归属       | 谁能读私有内容            | 删除 / 改公开或私有 / 覆盖上传 |
-| --------------------- | ---------- | ------------------------- | -------------------------- |
-| 包（Dataset release） | **组织**   | 组织成员 / admin          | **组织 owner** / admin     |
-| 单次运行 / 整份运行结果  | **上传者** | 本人 / 被分享对象 / admin | **上传者** / admin         |
+- 加入组织**不会**自动获得他人私有结果的读取权限，除非上传者显式分享。
+- 任意组织 `member` 均可向该组织 `publish`；删除版本、修改公开/私有状态或覆盖同版本（`--replace`）必须由组织 `owner` 操作。
+- 组织邀请码仅在创建时完整显示一次，之后只保留前缀。
+- 组织 `owner` 可按 GitHub 用户名增删成员、变更角色或转让组织（最后一位 `owner` 不能退出、降级或被移除；被操作用户不必在线）。受保护的官方组织名（默认 `official`）仅允许通过 admin bootstrap token 创建。
 
-加入组织**不会**自动看到别人的私有结果，除非对方分享给你。  
-任意组织 **member** 都可在该组织下 `publish`；**删除包 / 改包公开或私有 / `--replace` 覆盖同版本** 需要 **org owner**。  
-邀请码在创建时只完整展示一次，之后只能看到前缀。  
-owner 或 admin 按 GitHub login 加减成员（`ageval registry org-add-member` / `org-remove-member`），用 `org-set-role` 改已有成员角色，用 `org-transfer` 把组织交给现有成员（调用者变为 `member`）。最后一名 owner 不能离开、降级或被移除。对方不必在线。allowlist 上的官方 slug（默认 `official`）不能自助 create / claim，只有 admin bootstrap token 能 `org-create`。
+## 注册 Git 源数据集
 
-## Git 源 Dataset
-
-托管在 git 仓库里的 Dataset 可以直接运行（`ageval run github:org/repo@v1.0.0`，可选 `#<subdir>`），也能不上传文件就注册到 Hub：`ageval publish --repo github:org/repo@v1.0.0`。https URL 不能内嵌 userinfo（`https://<token>@host` 或 `https://user:pass@host`）；Hub 只保存无 userinfo 的 https URL，或 `git@host:path`。注册会钉住解析出的 commit，并记录只覆盖评分文件的评测摘要；同一版本评分文件变了再注册会被拒绝，只改文档则接受。来自已注册源的 suite 结果会归因到该版本；未注册源的结果照常保存但不上榜。Dataset 页面会链接到钉版 commit，并展示声明的 prepare 脚本与 assets 供审查。
-
-## 发布后 owner 操作（CLI）
-
-创建时 `--public` 只决定**当时**公开还是私有；之后可用 CLI 改，不必重新发包或重传结果：
+托管在 Git 仓库中的数据集既可以直接运行，也可以在不上传文件包的前提下注册到 Hub：
 
 ```bash
-# 按 GitHub login 加减成员（owner 或 admin；对方不必在线）
-# ageval registry org-add-member my-lab alice --role member
-# ageval registry org-set-role my-lab alice --role owner
-# ageval registry org-transfer my-lab alice
-# ageval registry org-remove-member my-lab alice
+# 直接运行钉版 Git 源（支持可选子目录 #<subdir>）
+ageval run github:org/repo@v1.0.0
 
-# 包：公开或私有 / 删除（删除必须 --yes）
-ageval registry set-visibility 'my-org/dataset@0.1.0' --visibility public
-# ageval registry delete 'my-org/dataset@0.1.0' --yes
-
-# 包：描述（owner 覆写，不重新发包；空串清除覆写，回到包内 manifest 描述）
-ageval registry set-description my-org/dataset --description '一句话描述'
-
-# 结果：公开或私有 / 取消分享 / 删除
-ageval results set-visibility <run_or_suite_id> --kind attempt|suite --visibility private
-ageval results unshare <id> --kind attempt --share-org my-lab
-# ageval results delete <id> --kind suite --yes
-# 删整份运行默认不删各次运行；显式级联：
-# ageval results delete <suite_id> --kind suite --with-attempts --yes
+# 将 Git 源注册到 Hub（不上传打包文件）
+ageval publish --repo github:org/repo@v1.0.0 --public
 ```
 
-**覆盖上传：** 同一 `dataset_id@version` / `run_id` / `suite_run_id` 默认 **409**。  
-仅 owner 可加 `--replace`（`ageval publish` / `results upload` / `upload-suite`），覆盖 blob、指标/标签与公开或私有；无静默覆盖。
+- 仅接受无 userinfo 的 `https://` URL（拒绝 `https://<token>@host`）或 `git@host:path`，且必须锁定为 tag 或 commit SHA（拒绝浮动分支）。
+- 注册会锁定解析后的 commit 并记录覆盖评分文件的评测摘要：同一版本若改动了评分文件会被拒绝，仅修改文档则允许。
+- 来自已注册 Git 源的 suite 结果会正确归属该版本并可申请上榜；未注册源的结果仍可保存但无法上榜。Dataset 详情页会直接链接至锁定 commit 并展示声明的 `prepare` 脚本与 `assets` 以便审查。
 
-命令细节见 `ageval --help`、[`src/ageval/cli/README.md`](https://github.com/ZJU-REAL/ageval/blob/main/src/ageval/cli/README.md) 与 registry README。
+## 常用发布后管理命令
 
-公网是否开放、谁能上传，由部署方决定。
+发布或上传时的 `--public` 仅决定初始可见性，之后可随时通过 CLI 调整而无需重新上传：
+
+```bash
+# 组织成员管理（owner / admin）
+ageval registry org-add-member my-lab alice --role member
+ageval registry org-set-role my-lab alice --role owner
+ageval registry org-transfer my-lab alice
+ageval registry org-remove-member my-lab alice
+
+# 包可见性、描述与删除（删除须显式传 --yes）
+ageval registry set-visibility 'my-org/dataset@0.1.0' --visibility public
+ageval registry set-description my-org/dataset --description '简短说明'
+ageval registry delete 'my-org/dataset@0.1.0' --yes
+
+# 结果可见性、取消分享与删除
+ageval results set-visibility <id> --kind attempt|suite --visibility private
+ageval results unshare <id> --kind attempt --share-org my-lab
+ageval results delete <suite_id> --kind suite --yes                  # 默认保留关联的单次 Attempt
+ageval results delete <suite_id> --kind suite --with-attempts --yes  # 级联删除关联 Attempt
+```
+
+**覆盖上传保护**：对同一 `dataset_id@version`、`run_id` 或 `suite_run_id` 重复上传默认返回 `409 Conflict`；仅所有者传入 `--replace` 时才会覆盖内容、指标与可见性，不会静默覆盖。完整参数见 [CLI 参考](../reference/cli.mdx) 或 `ageval --help`。

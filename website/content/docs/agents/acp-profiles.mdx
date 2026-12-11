@@ -1,9 +1,11 @@
 ---
 title: ACP profiles
-description: "Plug coding agents with executor: acp and - plugin: acp options.entry."
+description: "Connect coding agents with executor: acp and options.entry, verify readiness, and inspect environment projection."
 ---
 
-## Recommended config
+ageval connects coding agents through the [Agent Client Protocol (ACP)](https://agentclientprotocol.com). The parent process runs a single ACP JSON-RPC client while each entry handles adapter translation.
+
+## Recommended configuration
 
 ```yaml
 # profiles.yaml
@@ -20,43 +22,49 @@ agent_profiles:
     model:
       id: gpt-5.4-mini
       # reasoning:
-      #   effort: high   # optional; must be a value the session advertises
+      #   effort: high   # Optional; must match a value advertised by the session
+    # api_key: ${MY_ENV_NAME}
 ```
 
-| Field | Note |
+| Field | Meaning |
 | --- | --- |
-| `executor` | Use `acp` for coding agents |
-| `- plugin: acp` / `options.entry` | **Required**; discover with `ageval executors -v` |
-| `model.reasoning.effort` | Optional. Entries with an advertised thinking selector use `set_config_option`. `grok-build` adds `--reasoning-effort` on `grok agent … stdio`. Omit to leave the entry default |
-| `options.idle_timeout_seconds` | Optional stall ceiling during `session/prompt`. Any `session/update` or permission resets it. Unset / ≤0 → the phase clock only. Fires `acp_idle_timeout` (still capped by that clock: `wall_time_seconds` in run, `evaluate_seconds` in evaluate) |
-| `model.id` | Model id for that entry |
-| `api_key` | Optional env **name** |
+| `executor` | Use `acp` for coding agents (do not use legacy `executor: codex`, etc.) |
+| `- plugin: acp` / `options.entry` | **Required**; run `ageval executors -v` to list valid local entry IDs |
+| `model.id` | Model identifier forwarded to the entry |
+| `model.reasoning.effort` | Optional; entries advertising a thinking selector receive it via `set_config_option` (`grok-build` passes `--reasoning-effort`). Omit to keep the entry default |
+| `options.idle_timeout_seconds` | Optional; silence ceiling for `session/prompt` (reset on any `session/update` or permission request). Omit or set ≤ 0 to rely solely on the phase clock; triggers `acp_idle_timeout` |
+| `api_key` | Optional `${ENV_NAME}` locator |
+| `base_url` | Optional literal `http(s)` URL or `${ENV_NAME}` locator |
 
-No command/version/install in package yaml.
+Do not put `command`, `version`, or install commands in YAML; versions are pinned at install and image-build time.
 
-Evaluate-phase ACP (for example `judge`) must `Agent.session("judge", environment="<name>")` when the task declares `evaluation.environments`, the named scoring-host map; attach targets that scoring host. Naming a host during run, or omitting the name when the map is set, fails once. HTTP judges ignore `environment=`.
+When an evaluate-phase ACP role (such as `judge`) runs on a task declaring `evaluation.environments`, call `Agent.session("judge", environment="<name>")` explicitly (omitting or passing an unknown name fails immediately). HTTP judge executors ignore `environment=`.
 
-## What's installed on this machine
+## Check local readiness
 
 ```bash
 ageval executors -v
 ```
 
-`ageval executors -v` reports three signals per entry:
+Each entry reports three readiness signals:
 
 | Signal | Meaning |
 | --- | --- |
-| `engine_ready` | the entry's agent runtime (the `pi` / `codex` CLIs) is installed on this host |
-| `acp_entry_ready` | the ACP entry on top of that runtime is ready |
-| `credential_missing` | every declared credential env name is unset and the binding has no `api_key` |
+| `engine_ready` | The underlying coding-agent CLI (such as `pi` or `codex`) is installed locally |
+| `acp_entry_ready` | The ACP entry wrapper is ready |
+| `credential_missing` | All declared credential environment variables are empty and no `api_key` is bound |
 
-Entries that require a key (for example `pi`) fail `--probe` / session-open, and the run does not start; entries that document keyless (OAuth) auth warn only. The child environment is allowlisted (`PATH` / `HOME` / `LANG`, the entry’s credential names, and the binding’s `api_key` / `base_url`). Undeclared host tokens do not reach the entry.
+- Entries requiring API keys (such as `pi`) fail `--probe` and session startup when credentials are missing; OAuth or locally logged-in entries emit a warning only.
+- **Allowlist environment projection:** Child processes receive only allowlisted variables (`PATH`, `HOME`, `LANG`, declared entry credential names, and bound `api_key` / `base_url`). Undeclared host tokens are never exposed to the entry.
 
-## Runtime switch
+## Switching at runtime
 
 ```bash
-ageval run <dataset> --task <id> \
-  --set '/parameters/active_profile="main"'
+# Switch the active profile
+ageval run <dataset> --task <id> --set '/parameters/active_profile="main"'
+
+# Or bind a built-in Agent package and model directly
+ageval run <dataset> --task <id> --agent pi --model glm-4.7
 ```
 
-One ACP client in the parent process; each vendor's protocol translation runs outside the process, in the entry. `--agent pi --model glm-4.7` picks this run's agent and model directly; non-ACP agent runtimes take a whole `--profiles` file instead.
+For non-ACP runtimes (`nooa`, `dsh`, `miniswe`, `terminus-2`, `openhands`), pass an alternate plugin profile via `--profiles`.

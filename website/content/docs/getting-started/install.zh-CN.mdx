@@ -1,44 +1,64 @@
 ---
 title: 安装
-description: 用 uv 从 PyPI 安装 ageval CLI。
+description: 使用 uv 安装 ageval CLI、可选后端依赖及配套 Agent 技能。
 ---
 
-## 安装
+## 安装 CLI
+
+推荐使用 `uv` 从 PyPI 全局安装：
 
 ```bash
 uv tool install ageval-cli
 ageval -V
 ```
 
-- CPython **3.12+**（`uv` 会自行准备解释器）
-- 真实 coding agent 路径需要本机 ACP 入口与凭据。仅 `ageval lock` 不需要。
-- 升级：`uv tool upgrade ageval-cli`
+- 需要 Python **3.12+**（`uv` 会自动管理解释器）。
+- 升级至最新版本：`uv tool upgrade ageval-cli`。
+- 仅运行 `ageval lock` 校验配置不需要模型凭据；实际执行 coding agent 任务时，需要本机已安装对应的 ACP 入口并配置相应环境变量。
+- CLI 默认连接公开 Hub（`https://ageval.zjureal.com`），无需预先配置 `AGEVAL_REGISTRY_URL`。连接自托管实例时，可通过环境变量 `AGEVAL_REGISTRY_URL` 或 `--registry-url` 覆盖。
 
-CLI 装好即可用：dataset 用 registry ref（`<dataset_id>@<version>`）从 Hub 获取，或指向任意本地 dataset 根目录。默认连公开 Hub（`https://ageval.zjureal.com`），不必先设 `AGEVAL_REGISTRY_URL`；自托管或 compose 再用该变量 / `--registry-url` 覆盖。
+## 可选后端依赖（Extras）
 
-## 可选 extras
-
-可选后端以 extras 提供，按需安装；同一命令重跑即升级（uv 有缓存，开销很小）：
+云沙箱与部分外部运行时插件以可选依赖（extras）形式提供，可按需安装：
 
 ```bash
-uv tool install 'ageval-cli[all]'   # CLI 可选后端一次装全
+# 一次性安装全部 CLI 可选后端
+uv tool install 'ageval-cli[all]'
+
+# 或仅安装指定后端（示例：e2b）
+uv tool install 'ageval-cli[e2b]'
 ```
 
-| Extra | 用途 |
+| Extra | 说明 |
 | --- | --- |
-| `e2b` | [e2b](https://e2b.dev) 云沙箱环境 |
-| `daytona` | [Daytona](https://www.daytona.io) 沙箱环境 |
-| `nooa` / `dsh` / `miniswe` | 对应外部 Agent 运行时插件 |
+| `e2b` | [E2B](https://e2b.dev) 云沙箱环境 |
+| `daytona` | [Daytona](https://www.daytona.io) 云沙箱环境 |
+| `nooa` / `dsh` / `miniswe` | 对应外部 Agent 运行时插件的宿主依赖 |
 
-`terminus-2` 没有 CLI extra。用 `ageval plugin install plugins/terminus-2` 安装。OpenHands 用 `ageval plugin install plugins/openhands` 安装，SDK 跑在 Attempt 环境里。
+- `terminus-2` 与 `openhands` 不需要额外 CLI extra，直接通过 `ageval plugin install plugins/terminus-2` 或 `ageval plugin install plugins/openhands` 安装插件即可。
+- `[all]` 仅包含 CLI 侧依赖，不含自托管 Registry 服务端依赖；运行本地 Registry 服务需在仓库内执行 `uv sync --extra registry`。
+- 若缺少必需的 extra 或凭据，`ageval lock` / `ageval run` 会在报错中直接提示对应的安装命令。
 
-`[all]` 只装这些 CLI extra，不含自托管 Hub。要在本机跑 Registry 服务，用仓库里的 `uv sync --extra registry`。
+## 安装配套 Skills
 
-缺 extras 或凭据时 lock/run 过不了，报错里会带安装命令。
+如果你希望本机 coding agent 协助使用 CLI、编写 dataset、开发插件或排查评测环境问题，可以安装配套技能：
 
-## 从源码开发（贡献者）
+```bash
+npx skills add ZJU-REAL/ageval                      # 安装全部用户技能
+npx skills add ZJU-REAL/ageval --skill ageval-cli   # 仅安装单个技能
+```
 
-修改 ageval 本体或运行仓库内示例时才需要 clone：
+| Skill | 适用场景 |
+| --- | --- |
+| `ageval-cli` | 执行 CLI 命令、断点续跑、上传结果与排查命令错误 |
+| `ageval-config-package` | 编写与转换 dataset（`ageval.yaml`、`task.yaml`、`profiles.yaml`） |
+| `ageval-sdk-harness` | 使用 `ageval_sdk` 编写 `run.py` 与 `evaluator.py` |
+| `ageval-plugin` | 开发 `ageval.plugin/1` 环境或执行器插件 |
+| `eval-ops-pitfalls` | 批量评测前的环境检查与常见故障排查 |
+
+## 从源码安装（贡献者）
+
+仅在修改 ageval 源码或直接运行仓库内示例时需要克隆代码库：
 
 ```bash
 git clone https://github.com/ZJU-REAL/ageval.git
@@ -46,20 +66,3 @@ cd ageval
 uv sync --frozen --all-packages
 uv run ageval -V
 ```
-
-## Skills
-
-给本机 coding agent 安装仓库技能：
-
-```bash
-npx skills add ZJU-REAL/ageval                      # 全部技能
-npx skills add ZJU-REAL/ageval --skill ageval-cli   # 单个技能
-```
-
-| Skill | 用途 |
-| --- | --- |
-| `ageval-platform` | 边界与文档路由 |
-| `ageval-cli` | CLI |
-| `ageval-plugin` | `ageval.plugin/1` |
-| `ageval-config-package` | dataset / task |
-| `ageval-sdk-harness` | `run.py` / SDK |

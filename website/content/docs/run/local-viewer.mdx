@@ -1,66 +1,68 @@
 ---
 title: Local results viewer
-description: Browse local results in the browser.
+description: Launch ageval view to inspect local datasets, compare scores, replay trajectories, and manage local runs in the browser.
 ---
 
-After the whole dataset finishes, or after a single task, use Viewer for scores, trajectories, and copyable commands. Jobs reads that package's `.ageval/suite-runs/` and `.ageval/runs/`. Browsing stays on those files. Sharing an opened suite or job uploads a read-only snapshot; see [Snapshot share](../share/hub.mdx).
+After running a single task or full dataset, launch `ageval view` to inspect scores, phase timings, and tool-call trajectories locally without connecting to a Registry.
 
-From the Jobs table you can delete a local Job after a path preview. Deleting a suite row also deletes the runs it references; they do not come back as singles. You cannot delete one run from inside a suite. That wipes local results, not a Registry object (`ageval results delete` is different). Same command: `ageval jobs delete --local <dataset> --job <id> --yes`.
-
-Pin and notes stay in **this browser** only. They are not written to evidence, lock, or Registry.
-
-## Open
+## Launch
 
 ```bash
-cd apps/viewer && pnpm install && pnpm build && cd ../..
+# Open a single local dataset
 ageval view examples/datasets/minimal-demo
-# or
+
+# Specify a port without opening the browser automatically
 ageval view examples/datasets/minimal-demo --no-browser --port 8765
-# Cached Hub ref (a unique hit does not contact Hub)
+
+# Open a cached Hub dataset reference
 ageval view official/demo@0.1.0
 
-# Dev: one command (starts Vite when possible; otherwise prints fallback)
-ageval view examples/datasets/minimal-demo --dev --port 8765
-
-# Deep-link the run you just finished
-ageval view examples/datasets/minimal-demo --open /jobs/<id>
-
-# Every dataset root sitting in this directory
+# Scan a parent directory containing multiple datasets (one level deep)
 ageval view examples/datasets --no-browser
+
+# Deep-link directly to a job, task, or run
+ageval view examples/datasets/minimal-demo --open /jobs/<job_id>
 ```
 
-A dataset root or a cached registry ref opens that one package. A directory that is not itself a dataset keeps only the child folders whose `ageval.yaml` is `ageval.dataset/1`. Other children are skipped, and an empty directory still opens.
+Frontend development mode (only when editing `apps/viewer` source):
 
-The header is Datasets, Jobs, Agents, and Plugins. More than one dataset lands on Datasets. One dataset lands on Jobs. Jobs shows only the package you pick. Agents and Plugins list the packages shipped with the CLI, plus packages installed under your ageval home. Opening a row is read-only: README when the package has one, the manifest, `profiles.yaml` when present, and a file tree. A plugin row also shows the extension points that package declares. Run results stay on Jobs.
+```bash
+# Build production static bundle served by ageval view
+pnpm --dir apps/viewer install && pnpm --dir apps/viewer build
 
-On Datasets, Jobs, Agents, and Plugins, search and filters stay at the top of the scrolling column. Dataset tables split on the organization in `dataset_id`. Plugin and Agent tables show the description; source stays a filter beside search. A file whose name contains `env` and ends in `.example`, `.sample`, `.template`, or `.dist` previews as text, including `.env.example`. `.env`, `.env.local`, `.env.production`, and other `.env.*` files stay hidden. A path segment named `credentials` is not served.
+# Dev mode: starts local API (default 8765) and Vite (default 5173)
+ageval view examples/datasets/minimal-demo --dev --port 8765
+```
 
-`ageval view --dev` talks to the **same** local API and starts Vite when it can. If it cannot, it prints `pnpm --dir apps/viewer dev`. Two-process contract: API port (default 8765) + UI port (default 5173). Production `ageval view` serves `apps/viewer/dist/`.
+When given a directory that is not itself a dataset, Viewer scans one level deep and opens every subdirectory with a valid `ageval.dataset/1` manifest (empty directories still start cleanly).
 
-## Layout
+## Navigation and safe previews
 
-**Jobs → Tasks → Attempt**
+The top bar provides four read-only destinations: **Datasets**, **Jobs**, **Agents**, and **Plugins**.
+- **Landing route:** Opening one dataset lands on **Jobs**; opening multiple datasets lands on **Datasets** (grouped by organization).
+- **Package inspection:** Clicking a row in Datasets, Agents, or Plugins opens a read-only view with README, manifest, declared plugin slots, and file tree (run artifacts remain under Jobs).
+- **Redaction:** Template files ending in `.example`, `.sample`, `.template`, or `.dist` (such as `.env.example`) preview as text. `.env`, `.env.*`, and any path containing a `credentials` segment are blocked from preview.
 
-| Layer | Content |
+## Three-level drill-down: Jobs → Tasks → Attempt
+
+| Level | Contents |
 | --- | --- |
-| Jobs | Local results for the whole dataset, and for a single task (Kind: suite / single). Kind / Source are filters; suite Source lists task ids only. Pass rate and Mean score are the score columns; the dataset is the one you already picked. When Kind is suite, switch Table / Pareto / Waffle. Pareto axes are cost, tokens, or time. A waffle square is one trial. The chart is observational |
-| Tasks | Per-task status / score, and average duration from each attempt's phase timing. A task that has not run leaves duration blank. A suite task with one run opens that run directly |
-| Attempt | Outcome, **Timing** (and **Tokens** when present), actors, evidence tabs. A fork shows a `fork` tag after the model name; the trajectory draws a cut after the inherited prefix |
+| **Jobs** | Lists local `.ageval/suite-runs/` (`suite`) and `.ageval/runs/` (`single`) runs for the active dataset. Filters (Kind, Source, Harness, Model) and chart mode sync to the URL. When Kind is `suite`, switch between **Table**, **Pareto** (cost / tokens / time), and **Waffle** views. |
+| **Tasks** | Shows per-task status, score, completion count, estimated remaining time, and mean phase timings (table is paged while the duration plot includes all tasks). Clicking a single-attempt task jumps straight to its Attempt view. |
+| **Attempt** | Shows outcome summary, `phase_timing` bar, token usage, actors, and evidence tabs (Trajectory, Agent, Verifier, Artifacts, Lock, Runtime). Forked and replayed Attempts display a badge next to the model name and mark the fork boundary or replayed actions in the trace. |
 
-Dataset, Kind, Source, harness, model, and the suite chart are part of the address. Back returns to that selection. With Kind set to suite, the count is finished jobs over the jobs in the filter, and the Trials column stays visible.
+<DocFigure src="/images/docs/viewer-jobs.png" alt="Local Jobs list filtered to suite runs" caption="Jobs list with Kind filtered to suite." />
 
-Opening a suite shows finished tasks over the total, and a time-left estimate from recent task durations, above the task table. The table is paged. The duration plot still includes every task.
+### Trajectories, Verifier checks, and Analysis
 
-<DocFigure src="/images/docs/viewer-jobs.png" alt="Local Jobs list filtered to suite runs" caption="Jobs, with Kind set to suite." />
+- **Trajectory:** Displays thoughts, tool calls, and final assistant output in recorded order, with step-type filtering, collapsible long blocks, and a right-hand outline rail. Step headers show `elapsed_ms` only when present in the trace (never fabricated from file timestamps).
+- **Verifier:** When both `evaluation/observation.jsonl` and `evaluation/checks.json` exist, a **Trajectory / Files** toggle appears on the tab row. Selecting `checks.json` renders structured check rows, stdout/stderr, and dataset scripts.
+- **Analysis:** Appears only when `analysis/<analyzer>/report.json` exists (generated by `ageval results analyze`). Reports are observational only: they do not modify `PASS` / `FAIL` or `checks.json`, and are not uploaded to Hub.
 
-Timing comes from Attempt `phase_timing` (`environment` / `run` / `evaluate` / `record` / `cleanup`); hover bar segments for durations.  
-Trajectory steps follow the sealed file order: a thought, then the tools that thought invoked, then the next thought. When a sealed step (thought, `tool_call`, or final assistant) carries `elapsed_ms`, the step header shows that duration. Missing timing is omitted — Viewer does not invent it from file mtimes or the page clock. The Trajectory tab can filter steps by kind. Once the trajectory has scrolled into view, a rail on the right jumps to a step.
+<DocFigure src="/images/docs/viewer-trajectory.png" alt="Trajectory tab with the step rail open" caption="Trajectory view with step filter and right-hand outline rail." />
 
-<DocFigure src="/images/docs/viewer-trajectory.png" alt="Trajectory tab with the step rail open" caption="Trajectory. The rail on the right jumps to a step." />  
-Each **tool-call** row (and other long rows) can collapse; the observational PASS note has expand-all / collapse-all, same as the Hub Attempt page.
+## Local management and snapshot sharing
 
-**Verifier:** When both `evaluation/observation.jsonl` and `evaluation/checks.json` are present, a Trajectory / Files toggle sits on the far right of the tab row (trajectory first). Otherwise the tab shows the one surface that exists. Selecting `checks.json` in the file tree renders the checkpoints in the preview (counts, expandable rows, stdout/stderr, package script). There is no separate Checks panel. The Agent Trajectory tab still reads only root `trajectory.jsonl`. A replay Attempt shows a `replay` chip after the model name. Its trajectory is the source task text plus the actions executed in the fresh environment and their new observations.
-
-When `analysis/<analyzer>/report.json` exists, the Attempt page adds an **Analysis** evidence tab (`stats`, `hack`, or `review`). The tab is omitted when no report is present. Those reports are observations. They do not change PASS or `evaluation/checks.json`. Hub does not upload them.
-
-Browsing does not read Registry. The share control on an opened suite or job uploads a snapshot. Remote catalogs stay on the Hub.
+- **Pins and notes:** Pinned rows and notes are stored in browser `localStorage` only and never written to evidence, lock files, or Registry.
+- **Local delete:** Delete individual or selected Jobs from the Jobs list (previews paths, bytes, and cascaded `run_id`s before confirming), equivalent to `ageval jobs delete --local <dataset> --job <id> --yes`. Deleting a `suite` cascades to its referenced Attempts (individual inner Attempts cannot be deleted). Deletion affects local disk only, not Registry.
+- **Snapshot sharing:** Browsing stays strictly local. From an opened suite or job, you can upload a read-only snapshot link (frozen or live) to Hub; see [Snapshot sharing](../share/hub.mdx#snapshot-sharing).

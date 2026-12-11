@@ -1,9 +1,13 @@
 ---
 title: Multi-agent and multi-role
-description: Several profiles, role maps, run.py scheduling.
+description: Declare multiple roles in one task, coordinate handoffs in run.py, and inspect per-role traces in Viewer.
 ---
 
-A task can declare multiple `agent_profiles`; **`run.py`** opens sessions per role.
+A single task can declare multiple logical roles (`agent_profiles`) so `run.py` can open distinct `Agent.session` instances for collaboration, planning/execution splits, or simulated user-service dialogs.
+
+## Example configuration
+
+Map logical role names in `task.yaml` and bind each role to its executor, entry, and model in root `profiles.yaml`:
 
 ```yaml
 # task.yaml
@@ -18,22 +22,24 @@ environment: docker
 agent_profiles:
   planner-pi:
     executor: acp
-    options:
-      entry: pi
     extensions:
       - plugin: acp
+        options:
+          entry: pi
       - plugin: docker
   worker-codex:
     executor: acp
-    options:
-      entry: codex
     extensions:
       - plugin: acp
+        options:
+          entry: codex
       - plugin: docker
 ```
 
-- `run.py` decides **when** to invoke whom; Core owns bounds and trajectory
-- Per-profile invokes land in evidence; Viewer groups by `profile_id`
-- On docker, multi-actor must use the same SDK surface as local: `Agent.session(...).invoke`. YAML declares logical isolation only (`shared-container` / `container-per-group`); container id / UID stay with Core. This round does not promise a true multi-group scheduled run (lock with topology is enough)
+## Execution and archiving rules
 
-`examples/datasets/minimal-demo` has multi-role examples.
+- **Separation of concerns:** `run.py` orchestrates turn order and role handoffs; ageval Core enforces quotas (`limits.agent_concurrency`), isolation boundaries, and trajectory recording.
+- **Per-role evidence:** Invocations are archived per `profile_id`, and both `ageval view` and Hub group trajectories and Agent file trees by `profile_id`.
+- **Uniform SDK surface:** Task code uses the same `Agent.session(...).invoke` API on both `local` and `docker`. Logical isolation (`shared-container` / `container-per-group`) is declared in `profiles.yaml`, while container IDs and UIDs are managed by ageval.
+
+See `multiagent-env-min` in `examples/datasets/minimal-demo` and `examples/datasets/tau3-airline-5` for working multi-role examples.

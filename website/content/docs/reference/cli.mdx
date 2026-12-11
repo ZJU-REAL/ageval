@@ -1,120 +1,123 @@
 ---
 title: CLI reference
-description: Commands, --task, Always-k, --set allowlist.
+description: Command quick reference, ageval run options, job control commands, and the --set JSON Pointer allowlist.
 ---
 
-Trust `ageval --help`. On a TTY, commands print a short recap (no digest / sha256); a pipe still writes JSON. `ageval run --json` forces the full document.
+Run `ageval --help` (or `ageval <cmd> --help`) for exact flags. On an interactive terminal, commands print a concise summary (omitting digests/sha256); in a pipe or with `--json`, commands emit full JSON documents.
+
+## Command quick reference
 
 ```bash
-ageval tasks <dataset>
+# Inspect tasks, prepare assets, lock, and run
+ageval tasks   <dataset>
 ageval prepare <dataset> [--allow-prepare]
-ageval lock <dataset> --task <id>
-ageval lock <dataset> --task <id> --probe
-ageval run <dataset> --task <id>
-ageval run <dataset> --task <id> --probe
-ageval run <dataset>
-ageval run official/demo@0.1.0 --dir tmp --task <id>
-ageval run <dataset> --max-concurrent-tasks 2
-ageval run <dataset> --max-tasks 5
-ageval run <dataset> --resume-suite <suite_run_id> --max-tasks 5
-ageval run <dataset> -k 5
-ageval run <dataset> --task <id> --resume <attempt_id>
+ageval lock    <dataset> --task <id> [--probe]
+ageval run     <dataset> --task <id> [--probe]
+ageval run     <dataset>                         # Full dataset
+ageval run     official/demo@0.1.0 --dir tmp --task <id>
+ageval run     <dataset> --max-concurrent-tasks 2 --max-tasks 5 -k 5
+
+# Resume, fork, replay, and regrade
+ageval run         <dataset> --task <id> --resume <attempt_id>
 ageval checkpoints <dataset> --run <attempt_id>
-ageval replay <dataset> --run <attempt_id> [--evaluate]
-ageval run <dataset> --task <id> --fork <attempt_id> --checkpoint <seq> --model <model_id>
-ageval run <dataset> --resume-suite <suite_run_id> --task <id> -k 5
-ageval run <dataset> --resume-suite <suite_run_id> --retry-errors
+ageval run         <dataset> --task <id> --fork <attempt_id> --checkpoint <seq> --model <model_id>
+ageval replay      <dataset> --run <attempt_id> [--evaluate]
+ageval run         <dataset> --resume-suite <suite_run_id> [--max-tasks 5] [--retry-errors]
 ageval results regrade <dataset> --run <attempt_id>
+
+# Parameter sweeps, job control, and local inspection
 ageval campaign <dataset> --task <id> ...
-ageval status <suite_run_id> --dataset <dataset>
-ageval cancel <suite_run_id> --dataset <dataset>
-ageval executors -v
-ageval plugin install <path|ref>
-ageval plugin list
-ageval plugin uninstall <plugin_id>
-ageval agent install <path|ref>
-ageval agent list
-ageval agent uninstall <agent_id>
-ageval evidence --help
-ageval view <dataset|directory|id@version> [--dev] [--open /jobs/<id>]
-# Harbor task directory or task-set: view opens it and its .ageval/suite-runs.
-# run and lock read that tree only with --layout harbor.
+ageval status   <suite_run_id> --dataset <dataset>
+ageval cancel   <suite_run_id> --dataset <dataset>
+ageval preempt  <suite_run_id> --dataset <dataset> [--task <id>]
+ageval view     <dataset|directory|id@version> [--dev] [--open /jobs/<id>]
 ageval jobs delete --local <dataset> --job <id> --yes
-# Registry / results (login required)
+ageval evidence --help
+
+# Executors, plugins, and Agent packages
+ageval executors -v
+ageval plugin install <path|ref> | list | uninstall <plugin_id>
+ageval agent  install <path|ref> | list | uninstall <agent_id>
+
+# Registry, result uploads, offline analysis, and snapshot sharing (requires login)
 ageval publish <dataset> --org <org> [--draft] [--public] [--replace]
 ageval publish --repo github:org/repo@v1.0.0 [--public]
 ageval release <dataset_id> [--public] [--replace]
-ageval registry list|show|set-visibility|delete|org-create|org-list|org-add-member|org-set-role|org-transfer|org-remove-member …
-ageval results upload-suite <dataset|id@version> --suite-run <8-hex>
+ageval registry list|show|set-visibility|delete|org-create|org-list|org-add-member|org-set-role|org-transfer|org-remove-member ...
+ageval results upload-suite <dataset|id@version> --suite-run <8-hex> [--public] [--with-attempts]
 ageval results analyze <dataset> (--run <id> | --suite-run <id>) [--analyzer stats|hack|review]
-ageval results upload|attach-agent|request|inbox|decide|share|unshare|set-visibility|delete …
+ageval results upload|attach-agent|request|inbox|decide|share|unshare|set-visibility|delete ...
 ageval results share-snapshot <dataset> --suite-run <id> [--run <run_id>] [--live]
-ageval results sync-snapshot <dataset> --suite-run <id> [--heartbeat]
+ageval results sync-snapshot  <dataset> --suite-run <id> [--heartbeat]
 ageval results revoke-snapshot <token-or-url>
 ```
 
-Path = dataset root. `run` / `lock` / `view` / `upload-suite` also accept a Hub ref (`id@version`) or a pinned git source (`github:org/repo@<tag|sha>`, `https://…@<tag|sha>`, optional `#<subdir>` for one Dataset inside a repo); branch refs are rejected, and an https URL must not embed userinfo. `--dir` only with a Hub ref. `tasks` / `campaign` stay local directories. `publish --repo <git ref>` registers the source on the Hub without uploading files. `run` / `lock` first run dataset preparation (declared `assets` downloads, verified by sha256); a declared `prepare` script needs `--allow-prepare`. `--agent` and `--profiles` are mutually exclusive. `--model` requires `--agent`. `ageval agent install` also installs declared non-contrib plugins. Destructive commands require `--yes`; overwrite same identity requires `--replace` (default 409). `AGEVAL_REGISTRY_URL` / `--registry-url` override the Registry origin; omit them to use the public Hub (`https://ageval.zjureal.com`).
+### Input conventions
 
-`results analyze` reads one sealed run (`--run`) or one suite (`--suite-run`) and writes `analysis/<analyzer>/report.json`. A suite also writes `analysis/<analyzer>/summary.json`. The default analyzer is `stats`. `hack` and `review` can call an existing `openai-http` or `anthropic-http` agent: pass `--agent` and `--model` (required when that package has no model). `--base-url` overrides that binding and must be an `http(s)` URL. This `--model` is not `ageval run --model` and not `results upload-suite --model`. Analysis does not change PASS or `evaluation/checks.json`, and Hub does not upload it.
+- **Dataset paths:** `run`, `lock`, `view`, and `upload-suite` accept a local dataset root, a Hub reference (`id@version`), or a pinned Git source (`github:org/repo@<tag|sha>` or `https://...@<tag|sha>`, optional `#<subdir>`; branches and URLs with embedded userinfo are rejected). `--dir` applies to Hub references only; `tasks` and `campaign` take local paths.
+- **Asset preparation:** `lock` and `run` download and verify declared `assets` by `sha256` automatically. Datasets with a `prepare` script require `--allow-prepare`.
+- **Safety guards:** Destructive deletes require `--yes`. Overwriting an existing version or result returns `409` unless `--replace` is passed.
+- **Registry endpoint:** Defaults to the public Hub (`https://ageval.zjureal.com`); override with `AGEVAL_REGISTRY_URL` or `--registry-url`.
 
-`share-snapshot` prints `{hub}/s/{token}`. It does not change visibility or leaderboard listing. `sync-snapshot` updates a live link. See [Hub](../share/hub.mdx).
+### Harbor layout and offline analysis
 
-With `--layout harbor`, the built-in run sends `instruction.md` once to role `solver`. That role id is fixed. Bind it from the root `profiles.yaml`, `--profiles`, or `--agent` (`solver` or `*`). Lock fails with `missing_binding` when none of those supply it. `--oracle` runs `solution/solve.sh` in the environment phase and does not send `instruction.md` to the agent.
+- **Harbor layout (`--layout harbor`):** Reads unmodified Harbor task directories or a parent directory of Harbor tasks (`registry.json` indexes are rejected; `--task` is disallowed on a single Harbor task). The built-in runner invokes the fixed role `solver` once with `instruction.md`, binding from `profiles.yaml`, `--profiles`, or `--agent` (`missing_binding` if absent from all three). `--oracle` executes `solution/solve.sh` in the `environment` phase without invoking an Agent. `ageval view` opens Harbor directories and their `.ageval/suite-runs/` directly.
+- **Offline analysis (`ageval results analyze`):** Inspects an archived run (`--run`) or suite (`--suite-run`) and writes `analysis/<analyzer>/report.json` (plus `summary.json` for suites). Default analyzer is `stats`; `hack` and `review` can invoke an `openai-http` or `anthropic-http` package via `--agent`, `--model`, and optional `--base-url`. Analysis never alters `PASS` / `FAIL` or `evaluation/checks.json` and is not uploaded to Hub.
 
-## Common `ageval run` flags
+## `ageval run` options
 
-| Flag | Meaning |
+| Option | Meaning |
 | --- | --- |
-| `--task <id>` | One member; omit = run the whole dataset. Repeatable with `--layout harbor` |
-| `--layout harbor` | Read an unmodified Harbor task directory or a parent of task directories. Omit keeps the ageval package layout. A single Harbor task rejects `--task`. `registry.json` indexes are rejected |
-| `--oracle` | With `--layout harbor`, run `solution/solve.sh` and skip the agent. Omit leaves `solution/` unused |
-| `--max-concurrent-tasks N` | Max concurrent units; **speeds wall time only** |
-| `--max-tasks N` | Run up to N distinct eligible tasks in plan order (integer ≥ 1). Resume skips settled slots before selecting tasks; each selected task keeps all remaining Always-k slots. Unscheduled tasks have no result/cancel placeholders. CLI/job only; excluded from config fingerprint and Dataset defaults. Cannot combine with `--replace-slot`. Omit to run all eligible tasks |
-| `--n-attempts` / `-k N` | Always-k: N independent Attempts per task (default 1); **CLI/job only** |
-| `--resume <attempt_id>` | Continue a retained sealed (PASS / FAIL / ERROR) or unsealed Attempt with the same id. Accepts all lock differences after normal current-config validation; no model-name normalization or provider equivalence rules. Both `result.json.resume` and a `kind: "resume"` activity record carry both digests, `lock_changed`, and a redacted `lock_diff` against the unchanged original lock. Prior sealed result/trajectory files are archived as `result.sealed-<n>.json` / `trajectory.sealed-<n>.jsonl`; suite references are refreshed. Requires one matching `--task`. Missing activity or task mismatch, or a busy environment, exits 2 without a new result; busy is checked before recording or archiving. Corrupt activity remains ERROR. See [resume details](../run/single-task.mdx#resume-a-retained-attempt) |
-| `--resume-suite <suite_run_id>` | Continue an existing suite. Skip PASS, FAIL, and ordinary ERROR. An unfinished slot, or an `agent_invoke_failed` ERROR with its recovery bundle, continues in place when its suite/task/attempt-index identity and lock digest match. A slot with no matching header or bundle starts a new Attempt. Recompute pass@k / pass^k |
-| `--retry-errors` | With `--resume-suite`: continue `agent_invoke_failed` in the same Attempt and re-run every other ERROR row in this filter as a new Attempt. PASS / FAIL stay skipped. A new Attempt keeps the old row in `previous[]` |
-| `--replace-slot` | With `--resume-suite --task`: re-run that finished slot; new Attempt; old row stays in `previous[]` |
-| `--attempt-index N` | Always-k slot to replace (default 0). Only with `--replace-slot` |
-| `--keep-workspace` | Keep the environment work root after cleanup (default: delete). Uploads never pack it. Docker volumes are still removed. Does not keep `activity.jsonl` or `checkpoints/` |
-| `--keep-recovery-state` / `--no-keep-recovery-state` | After `result.json` and `trajectory.jsonl` exist, keep or delete `activity.jsonl`, `checkpoints/`, and `replay-input.json`. Default: delete. An interrupted Attempt always keeps them, and `agent_invoke_failed` retains them for same-Attempt resume. Unset falls back to `AGEVAL_KEEP_RECOVERY_STATE`. Independent of `--keep-workspace` |
-| `--keep-vendor-raw` | After seal, keep vendor raw and intermediate invocation event files. Default: drop. `task-artifacts/` stays either way. Independent of `--keep-workspace` |
-| `--dir <path>` | Hub ref only. Looks at `<path>/<dataset_id>/`; reuses a matching child |
-| `--agent` | Bind an `ageval.agent/1` Agent package (`pi`, `org/name@version`, or a local path); mutually exclusive with `--profiles` |
-| `--fork <attempt_id>` | Start a new Attempt from a retained checkpoint of that source. Requires `--checkpoint` and `--model`. Mutually exclusive with `--resume`. Rejects `--agent` and `--profiles` |
+| `--task <id>` | Run one task; omit to run the full dataset (repeatable under `--layout harbor`) |
+| `--layout harbor` | Read tasks using Harbor directory layout |
+| `--oracle` | Harbor only: execute `solution/solve.sh` without calling an Agent |
+| `--max-concurrent-tasks N` | Max parallel tasks (speeds up execution only; never changes `k` or verdicts) |
+| `--max-tasks N` | Run at most N distinct eligible tasks in plan order (integer ≥ 1); mutually exclusive with `--replace-slot`; excluded from config fingerprint |
+| `-k N` / `--n-attempts N` | Always-k: run N independent Attempts per task (default 1) |
+| `--resume <attempt_id>` | Continue a retained unsealed or settled Attempt in place (requires matching `--task`). Accepts lock differences and records `lock_diff`; archives prior settled outputs to `result.sealed-<n>.json`. Exits `2` if log is missing or environment is busy. See [Run a single task](../run/single-task.mdx) |
+| `--resume-suite <suite_run_id>` | Continue an existing suite: skip settled slots, resume matching unsealed or `agent_invoke_failed` slots in place, and recompute `pass@k` |
+| `--retry-errors` | With `--resume-suite`: resume `agent_invoke_failed` in place and re-run other `ERROR` slots as fresh Attempts (prior rows move to `previous[]`) |
+| `--replace-slot` | With `--resume-suite --task`: replace that slot with a new Attempt and archive the previous row into `previous[]` |
+| `--attempt-index N` | Target slot index for `--replace-slot` under Always-k (default 0) |
+| `--fork <attempt_id>` | Start a new Attempt from a retained run-phase checkpoint (requires `--checkpoint` and `--model`; mutually exclusive with `--resume`, `--agent`, `--profiles`) |
+| `--checkpoint <seq>` | Checkpoint sequence number for `--fork` |
+| `--agent <id>` | Bind a built-in or installed `ageval.agent/1` package; mutually exclusive with `--profiles` |
+| `--model <id>` | Override `model.id` for this run (requires `--agent`; with `--fork`, switches only the continuation model without requiring `--agent`) |
+| `--profiles <path>` | Replace the dataset's default `profiles.yaml` |
+| `--set <pointer=json>` | Override an allowlisted field via JSON Pointer (repeatable) |
+| `--probe` | Run lock and preflight readiness checks only; exits `1` if unmet |
+| `--keep-workspace` | Retain the environment workspace directory after cleanup (independent of recovery state and vendor raw) |
+| `--keep-recovery-state` / `--no-keep-recovery-state` | Keep or prune `activity.jsonl`, `checkpoints/`, and `replay-input.json` after sealing (pruned by default; retained automatically on interruption or `agent_invoke_failed`; falls back to `AGEVAL_KEEP_RECOVERY_STATE`) |
+| `--keep-vendor-raw` | Keep raw invocation responses and intermediate events after sealing (pruned by default; `task-artifacts/` is always kept) |
+| `--dir <path>` | With a Hub reference, checkout under `<path>/<dataset_id>/` |
+| `--json` | Force full JSON document output on stdout |
 
-`ageval replay <dataset> --run <attempt_id>` re-executes retained terminal actions in a new environment. It does not call the solver model. `--evaluate` grades the new artifacts. Without it, completion is not PASS or FAIL. The source Attempt is unchanged. Default pass@k skips the child.
-| `--checkpoint <seq>` | Activity seq to fork. The cut must be a completed run-phase snapshot before solver sealing |
-| `--model` | Override `model.id` on roles `--agent` bound. Requires `--agent`, except with `--fork`, where it sets the continuation model and does not replace the harness. Not `results upload-suite --model`. `results analyze --model` is a separate flag and still requires `--agent` |
-| `--set` / `--profiles` | Overrides / alternate job binding |
-| `--probe` | Feasibility only: plan + readiness for this binding/`environment`. No Agent, no image write, no lock digest change. Exit 1 if the selected path is unsatisfied. |
-| `--json` | Write the full result document on stdout. A TTY defaults to a short recap (suite: `summary` path plus `ageval view` / `upload-suite`); a pipe still defaults to JSON. |
+## `status`, `cancel`, and `preempt`
 
-## `status` / `cancel` / `preempt`
-
-| Command | Meaning |
+| Command | Action |
 | --- | --- |
-| `ageval status <run_id\|suite_run_id>` | ControlStore; add `--dataset` for suite `progress.json` (system suite id defaults to 8 hex) |
-| `ageval cancel <run_id\|suite_…>` | One Run or suite job; suite may use `--dataset` → `cancel.requested`. In-flight units finish. |
-| `ageval preempt <suite_…> [--task <id>]` | Suite only. `--dataset` writes `preempt.requested`. Does not signal the controller. In-flight units stop after the current turn and stay unsealed; `--resume-suite` continues them. |
+| `ageval status <id> [--dataset <path>]` | Show status and progress for a run or suite |
+| `ageval cancel <id> [--dataset <path>]` | Write `cancel.requested`, stop scheduling new units, and send `SIGTERM` to active processes |
+| `ageval preempt <suite_id> --dataset <path> [--task <id>]` | Write `preempt.requested`; running units stop cleanly after the current model turn without sealing so `--resume-suite` can continue in place |
 
-## `--set`
+## `--set` allowlist
 
-| Pointer | Meaning |
+Format: `<JSON Pointer>=<JSON value>` (repeatable). Any pointer outside this table fails at `ageval lock`.
+
+| JSON Pointer | Meaning |
 | --- | --- |
-| `/parameters/seed` | Seed etc. |
-| `/parameters/harbor_oracle` | With `--layout harbor`, same switch as `--oracle` |
-| `/parameters/active_profile` | Profile id |
-| `/agent_profiles/<role>/model` | Nested model object |
-| `/agent_profiles/<role>/model/id` | Model id |
+| `/parameters/seed` | Task seed or runtime parameter |
+| `/parameters/active_profile` | Active profile selector |
+| `/parameters/harbor_oracle` | Harbor only; equivalent to `--oracle` |
+| `/agent_profiles/<role>/model` | Nested `ModelSpec` object |
+| `/agent_profiles/<role>/model/id` | Model identifier |
 | `/agent_profiles/<role>/model/api` | `chat` or `responses` |
-| `/agent_profiles/<role>/model/timeout` | Per-request HTTP timeout |
-| `/agent_profiles/<role>/model/watchdog` | Abort clock |
-| `/agent_profiles/<role>/model/reasoning/effort` | Thinking effort. Omit means do not send. `max` is the pin's highest tier |
-| `/agent_profiles/<role>/executor` | Executor id |
-| `/agent_profiles/<role>/api_key` | Env locator name |
-| `/agent_profiles/<role>/base_url` | Literal URL or env locator |
-| `/agent_profiles/<role>/options/<key>` | Job binding override (`entry`, plugin `agent`, …; ACP still rejects `command` / engine keys) |
-| Intent `limits.*` | **Not** overridable via `--set` |
+| `/agent_profiles/<role>/model/timeout` | Per-request HTTP timeout in seconds |
+| `/agent_profiles/<role>/model/watchdog` | Request watchdog timeout in seconds |
+| `/agent_profiles/<role>/model/reasoning/effort` | Reasoning effort tier (`max` resolves to the highest tier in the model pin) |
+| `/agent_profiles/<role>/executor` | Executor ID |
+| `/agent_profiles/<role>/api_key` | Environment variable locator name |
+| `/agent_profiles/<role>/base_url` | Literal `http(s)` URL or environment variable locator |
+| `/agent_profiles/<role>/options/<key>` | Executor or plugin option (ACP still rejects `command` and engine install keys) |
 
-Anything else fails at lock. Details: `src/ageval/cli/README.md` · skill `ageval-cli`.
+`limits.*` (phase timers, `agent_invocations`, `agent_concurrency`) belong to the task contract and cannot be overridden with `--set`.

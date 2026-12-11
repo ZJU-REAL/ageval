@@ -1,73 +1,73 @@
 ---
 title: Registry
-description: Publish Datasets, org access, result archives, and sharing.
+description: Package publishing, organization permissions, Git-source datasets, and post-publish management via CLI.
 ---
 
-Registry is a standalone HTTP service: publish packages, manage orgs, store results, sign in.  
-It is **not** the local Viewer and **not** ageval Core.
+Registry is a standalone HTTP service for package distribution, organization permissions, result storage, and authentication (distinct from local Viewer and ageval Core).
 
-The CLI defaults to the public Hub at `https://ageval.zjureal.com`; login does not require a URL first. Override with `AGEVAL_REGISTRY_URL` or `--registry-url` to self-host.
+The CLI targets the public Hub (`https://ageval.zjureal.com`) by default. To use a self-hosted instance, set `AGEVAL_REGISTRY_URL` or pass `--registry-url`.
 
-## Flow
+## Getting started and self-hosting
 
-1. Start a **self-hosted** service per [`services/registry/README.md`](https://github.com/ZJU-REAL/ageval/blob/main/services/registry/README.md). Release tags push Registry and Hub images to GHCR; compose starts Postgres, object storage, Registry, and Hub together
-2. After CLI login: create an org. Upload a Dataset draft with `ageval publish --draft`; an owner promotes it with `ageval release`. Direct `ageval publish` still creates a release. Upload suite / Attempt results as needed
-3. Share private results with an org or user when you want
-4. Browse on the Hub web UI; Hub uses browser OAuth, CLI uses Device Flow
+1. **Authenticate and create an org:** The CLI signs in via GitHub Device Flow (`ageval login`); Hub uses browser OAuth.
+2. **Publish datasets:** Iterate with `ageval publish --draft` and freeze an immutable release with `ageval release`, or run `ageval publish` directly to create a release.
+3. **Self-host:** Follow [`services/registry/README.md`](https://github.com/ZJU-REAL/ageval/blob/main/services/registry/README.md) to launch Postgres, object storage, Registry, and Hub with Docker Compose (official release images are published to GHCR).
 
-<Callout type="warning" title="Production deployment">
+<Callout type="warning" title="Public deployment requirements">
 
-Public mode needs Postgres + S3. Put TLS in front of the Hub and do not expose the Python port. Local development can stay on `--local`.
+Public deployments must use Postgres and S3-compatible object storage behind TLS termination rather than exposing the Python port directly. `--local` is for local development only.
 
 </Callout>
 
-Exact commands: `ageval --help` and the registry README.
+## Ownership and permissions
 
-## Ownership (summary)
+| Resource | Owner | Private read access | Delete / visibility / `--replace` |
+| --- | --- | --- | --- |
+| Package (Dataset / Plugin / Agent) | **Organization** | Org members, admins | **Org owners**, admins |
+| Results (Attempt / Suite) | **Uploader** | Uploader, shared orgs/users, admins | **Uploader**, admins |
 
-| Object                    | Owner            | Who can read private          | Delete / set visibility / replace |
-| ------------------------- | ---------------- | ----------------------------- | --------------------------------- |
-| Package (Dataset release) | **organization** | org members / admin           | **org owner** / admin             |
-| Attempt / suite result    | **uploader**     | owner / share targets / admin | **uploader** / admin              |
+- Joining an organization does **not** grant automatic access to another member's private results unless explicitly shared.
+- Any org `member` can `publish`; deleting releases, toggling visibility, or overwriting an existing version with `--replace` requires an org `owner`.
+- Invite codes are shown in full only once at creation time.
+- Org `owner`s manage membership by GitHub login (`org-add-member`, `org-set-role`, `org-transfer`, `org-remove-member`; the last remaining owner cannot leave, be demoted, or be removed). Reserved official org slugs (default `official`) require the admin bootstrap token.
 
-Joining an org does **not** reveal others’ private results until they share.  
-Any org **member** may `publish` under that org; **package delete / set-visibility / `--replace`** require **org owner**.  
-Invite keys show the full secret only once at create time; later you only see a prefix.  
-Owners or admins add / remove members by GitHub login (`ageval registry org-add-member` / `org-remove-member`); change an existing member’s role with `org-set-role`; hand the org to a current member with `org-transfer` (caller becomes `member`). The last owner cannot leave, be demoted, or be removed. The person need not be logged in. Allowlisted official slugs (default `official`) cannot be self-serve created or claimed — only an admin bootstrap token can `org-create` them.
+## Git-source datasets
 
-## Git-sourced datasets
-
-A Dataset hosted in a git repository can be run directly (`ageval run github:org/repo@v1.0.0`, optionally `#<subdir>`) and registered on the Hub without uploading files: `ageval publish --repo github:org/repo@v1.0.0`. An https URL must not embed userinfo (`https://<token>@host` or `https://user:pass@host`); the Hub stores only an https URL without userinfo, or `git@host:path`. Registration pins the resolved commit and an evaluation digest over the scoring files; re-registering the same version with different scoring files is rejected, while documentation-only changes are accepted. Suite results from a registered source are attributed to that version; results from unregistered sources are stored but not ranked. The Dataset page links to the pinned commit and shows any declared prepare script and assets for review.
-
-## Owner ops after create (CLI)
-
-`--public` at create time only sets **initial** visibility. Owners can change it later without republishing:
+Datasets hosted in Git repositories can be run directly or registered on Hub without uploading package archives:
 
 ```bash
-# Members by GitHub login (owner or admin; target need not be logged in)
-# ageval registry org-add-member my-lab alice --role member
-# ageval registry org-set-role my-lab alice --role owner
-# ageval registry org-transfer my-lab alice
-# ageval registry org-remove-member my-lab alice
+# Run a pinned Git source directly (optional #<subdir> selects a dataset inside the repo)
+ageval run github:org/repo@v1.0.0
 
-# Package: visibility / delete (delete requires --yes)
-ageval registry set-visibility 'my-org/dataset@0.1.0' --visibility public
-# ageval registry delete 'my-org/dataset@0.1.0' --yes
-
-# Package: description (owner override, no republish; empty string clears back to the manifest description)
-ageval registry set-description my-org/dataset --description 'One-line description'
-
-# Results: visibility / unshare / delete
-ageval results set-visibility <run_or_suite_id> --kind attempt|suite --visibility private
-ageval results unshare <id> --kind attempt --share-org my-lab
-# ageval results delete <id> --kind suite --yes
-# Suite delete does not cascade attempts by default:
-# ageval results delete <suite_id> --kind suite --with-attempts --yes
+# Register a Git source on Hub without uploading files
+ageval publish --repo github:org/repo@v1.0.0 --public
 ```
 
-**Replace:** same `dataset_id@version` / `run_id` / `suite_run_id` still **409** by default.  
-Owners may pass `--replace` on `ageval publish` / `results upload` / `upload-suite` to overwrite blob, metrics/labels, and visibility — never silent.
+- Only `https://` URLs without embedded userinfo (no `https://<token>@host`) or `git@host:path` are accepted, and refs must be pinned tags or commit SHAs (branches are rejected).
+- Registration pins the resolved commit and records a digest covering grading files: re-registering the same version fails if grading files changed, while doc-only updates are accepted.
+- Suite uploads from registered Git sources attribute cleanly to that release and can be listed on leaderboards; unregistered sources still archive results without leaderboard listing. The dataset page links to the pinned commit and displays declared `prepare` scripts and `assets` for auditability.
 
-Details: `ageval --help`, [`src/ageval/cli/README.md`](https://github.com/ZJU-REAL/ageval/blob/main/src/ageval/cli/README.md), and the registry README.
+## Post-publish CLI operations
 
-Whether the service is public is an ops choice.
+`--public` sets only initial visibility; change visibility, descriptions, sharing, or deletion later without re-uploading:
+
+```bash
+# Organization membership (owner / admin)
+ageval registry org-add-member my-lab alice --role member
+ageval registry org-set-role my-lab alice --role owner
+ageval registry org-transfer my-lab alice
+ageval registry org-remove-member my-lab alice
+
+# Package visibility, description override, and deletion (--yes required)
+ageval registry set-visibility 'my-org/dataset@0.1.0' --visibility public
+ageval registry set-description my-org/dataset --description 'Short summary'
+ageval registry delete 'my-org/dataset@0.1.0' --yes
+
+# Result visibility, unshare, and deletion
+ageval results set-visibility <id> --kind attempt|suite --visibility private
+ageval results unshare <id> --kind attempt --share-org my-lab
+ageval results delete <suite_id> --kind suite --yes                  # Keeps referenced Attempts
+ageval results delete <suite_id> --kind suite --with-attempts --yes  # Cascades to Attempts
+```
+
+**Overwrite protection:** Re-uploading the same `dataset_id@version`, `run_id`, or `suite_run_id` returns `409 Conflict` by default. Only owners can pass `--replace` to overwrite blobs, metrics, tags, and visibility explicitly. See [CLI reference](../reference/cli.mdx) or `ageval --help` for all flags.

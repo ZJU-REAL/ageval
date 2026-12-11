@@ -1,132 +1,126 @@
 ---
-title: Run the whole dataset
-description: Run every task; optional Always-k and pass@k.
+title: Run a full dataset
+description: Run every task in a dataset with concurrency controls, batching, Always-k sampling, resume/regrade, and Hub uploads.
 ---
 
-Omit `--task` and `ageval run` schedules **every** member by default — each locks, runs, and evaluates independently:
+Omitting `--task` runs every task in the dataset as an independent locked Attempt and writes the suite summary under `<dataset>/.ageval/suite-runs/<suite_run_id>/` (default `suite_run_id` is an 8-character hex id).
 
 ```bash
+# Run all tasks in a dataset
 ageval run examples/datasets/minimal-demo
+
+# Cap concurrent tasks
 ageval run examples/datasets/minimal-demo --max-concurrent-tasks 2
 ```
 
-## Task count, concurrency, and Always-k
+## Concurrency, batching, and Always-k
 
-| Axis | Purpose | Not for |
+| Flag | Purpose | Notes |
 | --- | --- | --- |
-| **Task budget** `--max-tasks N` | Run the first N eligible tasks in plan order | Does not limit the number of Attempts per task |
-| **Concurrency** `--max-concurrent-tasks` | **Finish sooner** — more units in flight | Does not change k or PASS/FAIL |
-| **Always-k** `--n-attempts` / `-k` | Fixed k independent Attempts per task for **pass@k / pass^k** samples | Not conditional “retry on fail”; **not** a `task.yaml` / fingerprint field |
+| `--max-concurrent-tasks N` | Run up to N tasks in parallel to reduce wall-clock time | Does not change `k` or task verdicts |
+| `--max-tasks N` | Run at most N distinct eligible tasks in plan order (integer ≥ 1) | CLI/job-only; excluded from `config_fingerprint` and `task.yaml`; mutually exclusive with `--replace-slot` |
+| `-k N` / `--n-attempts N` | **Always-k:** run N independent Attempts per task for `pass@k` / `pass^k` | Not a conditional retry; forbidden in `task.yaml`; excluded from `config_fingerprint` |
+
+### Common batch commands
 
 ```bash
-# Full suite, k=5 per task (CLI/job only)
+# Full dataset with k=5 Attempts per task and concurrency 2
 ageval run examples/datasets/minimal-demo -k 5 --max-concurrent-tasks 2
 
-# Always-k on one task
-ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg -k 5
-
-# Continue an existing suite: recover unfinished or fatal-invoke slots in place
-ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --task terminal-jsonl-agg -k 5
-
-# Replace one finished row (PASS / FAIL / ERROR): new Attempt, same suite id
-ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --task terminal-jsonl-agg --replace-slot
-# Always-k: one (task_id, attempt_index)
-# ageval run examples/datasets/minimal-demo --resume-suite <id> --task terminal-jsonl-agg --replace-slot --attempt-index 1
-
-# Continue fatal invokes in place; retry other ERRORs as new Attempts (PASS / FAIL stay skipped)
-ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --retry-errors
-
-# Regrade one finished Attempt from its harvested artifacts (new Attempt; the agent does not run)
-ageval results regrade examples/datasets/minimal-demo --run <attempt_id>
-```
-
-## Run a bounded slice
-
-```bash
+# Run in batches of 5 tasks until finished
 ageval run <dataset> --max-tasks 5 -k 2 --max-concurrent-tasks 3
 ageval run <dataset> --resume-suite <suite_run_id> --max-tasks 5 -k 2
-# Omit the cap to finish all remaining tasks
-ageval run <dataset> --resume-suite <suite_run_id> -k 2
-```
+ageval run <dataset> --resume-suite <suite_run_id> -k 2   # Omit cap to finish remaining tasks
 
-`--max-tasks N` requires an integer ≥ 1 and counts distinct tasks. Each selected task runs all its remaining Always-k slots. Resume skips PASS / FAIL and ordinary ERROR slots before selecting the next N unfinished tasks. A recoverable `agent_invoke_failed` ERROR remains eligible in its existing Attempt. A partially finished task uses one task budget. `--retry-errors` makes other ERROR slots eligible again; the cap applies to the resulting pending work in plan order.
-
-The slice is selected before concurrent workers start. Tasks beyond it remain unscheduled, with no result rows or cancellation placeholders. Finishing the slice writes a normal `complete` summary and preserves the usual result-derived exit code. The summary records this invocation's `max_tasks`; its `task_ids` and metrics include earlier recorded tasks plus the newly settled slice. The cumulative task count can exceed N after resume. The Hub still checks coverage against every task in the bound dataset version for public Leaderboards.
-
-Omitting the cap runs all eligible tasks; a cap at least as large as the remaining task count has the same effect. The cap is CLI/job only, excluded from `config_fingerprint`, and is not a `task.yaml` or Dataset `defaults` field. It cannot be combined with `--replace-slot`. With Harbor, apply it after the explicit task filter, preserving the filter order:
-
-```bash
+# Harbor layout applies explicit --task filters before taking the first N tasks
 ageval run <harbor-set> --layout harbor --task a --task b --task c --max-tasks 2
 ```
 
-Hard rules:
+Batching (`--max-tasks N`) behavior:
+- Eligible tasks are selected before concurrent workers start. Each selected task runs all of its remaining Always-k slots, and a partially completed task counts as 1 task toward the cap.
+- Tasks beyond the cap stay unscheduled (no result or cancel placeholders). The batch writes a normal `complete` summary whose `task_ids` and metrics accumulate prior settled tasks plus the new batch.
 
-- `n_attempts` is **not** allowed in `task.yaml` and is **not** part of `config_fingerprint`  
-- Resume without `--replace-slot` or `--retry-errors` skips PASS / FAIL and ordinary ERROR. An unfinished slot whose `activity.jsonl` header matches this suite, task, attempt index, and lock digest continues in place. A `run`-phase `agent_invoke_failed` ERROR with its recovery bundle also continues in its existing Attempt: `evaluate` did not run, and the failed invoke restarts from its beginning. A slot with no matching header or bundle, or a digest mismatch, starts a new Attempt. Missing Always-k indices are still appended
-- `--retry-errors` (with `--resume-suite`) continues `agent_invoke_failed` in place and re-runs every other finished ERROR row in this filter. PASS and FAIL stay skipped. A new Attempt keeps the old row in `previous[]`; same-Attempt continuation overwrites its current row and adds no sample or history entry
-- A fatal invoke does not permanently consume `agent_invocations`. Its retry occupies one logical slot, so repeated failed resumes leave both progress and quota where they were. `--replace-slot` still mints a new Attempt
-- `--replace-slot` writes a **new** Attempt; the old row stays on disk and in `previous[]`; metrics use the new current only  
-- `ageval results regrade` mints a new Attempt, copies the source Attempt’s `task-artifacts/` onto the scoring host, and runs evaluate only. Gold and `evaluator.py` come from the dataset. The source `result.json` stays. A missing harvest is ERROR. Trajectory text is not a verdict. There is no task field that turns regrade on or off  
-- `task-artifacts/` stays after the default slim. Cleaning up the live workspace does not remove that snapshot  
-- Hub / Viewer history is `patch N` plus that Attempt’s start time (not the suite replace clock, not the `run_id`)  
-- Rows that only have a **suite-cancel placeholder** (never actually ran) are **retried** on resume so pass@k is not permanently deflated
-- Progress / cancel below; Hub Leaderboard shows pass@k / pass^k / n_attempts when `metrics.pass_at_k` is present; local `metrics` are always written after Always-k  
-- Default system `suite_run_id` is **8 hex** (no `suite_` prefix)
+## Resume, retry, replace, and regrade
 
+```bash
+# Resume a suite: skip PASS / FAIL / ordinary ERROR; continue unsealed or agent_invoke_failed slots in place
+ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> -k 5
 
-## Aggregate metrics
+# Retry ERROR slots: agent_invoke_failed continues in place; other ERRORs start fresh Attempts
+ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --retry-errors
 
-Under `.ageval/suite-runs/<suite_run_id>/summary.json` → `metrics`:
+# Replace one task slot (creates a new Attempt; archives previous row into previous[])
+ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --task terminal-jsonl-agg --replace-slot
+ageval run examples/datasets/minimal-demo --resume-suite <suite_run_id> --task terminal-jsonl-agg --replace-slot --attempt-index 1
+
+# Re-run evaluator.py on archived task-artifacts without re-running the Agent
+ageval results regrade examples/datasets/minimal-demo --run <attempt_id>
+```
+
+Rules:
+- **In-place continuation:** Unsealed slots whose `activity.jsonl` header matches the suite, task, attempt index, and locked digest — as well as `agent_invoke_failed` slots whose recovery state remains — continue inside the same Attempt. Retrying a fatal call does not permanently consume `agent_invocations`. If the header or digest does not match, a new Attempt starts.
+- **Canceled placeholders:** Slots skipped due to cancellation are re-executed on `--resume-suite` so `pass@k` is not artificially depressed.
+- **Slot replacement (`--replace-slot`):** Creates a new Attempt while keeping the old row on disk in `previous[]` and recomputing metrics from current pointers. Hub and Viewer list slot history as `patch N` with each Attempt's start time.
+- **Regrading (`results regrade`):** Copies retained `task-artifacts/` (preserved by default after slimming) into the scoring environment and runs the current dataset's `evaluator.py` as a new Attempt without modifying the source `result.json`.
+
+## Summary metrics and local visualization
+
+Suite metrics are written to `<dataset>/.ageval/suite-runs/<suite_run_id>/summary.json` under `metrics` (with live progress in `progress.json`):
 
 | Field | Meaning |
 | --- | --- |
-| `pass_rate` / `mean_score` | Mean over tasks in this job |
-| `pass_at_k` | **pass@k** (Harbor-style unbiased); suite score = **mean over tasks** |
-| `pass_power_k` | **pass^k** (all-k success estimate); also mean over tasks |
-| `n_attempts` | Job k budget |
+| `pass_rate` / `mean_score` | Mean pass rate and score across tasks in this suite |
+| `pass_at_k` | Mean unbiased `pass@k` across tasks |
+| `pass_power_k` | Mean `pass^k` (probability all `k` attempts pass) across tasks |
+| `n_attempts` | Configured Always-k budget for the suite |
 
-Tasks with too few samples are **omitted** from that k’s denominator.
+Tasks with fewer than `k` samples are excluded from that `k`'s denominator. Open the dataset in `ageval view` and filter Kind to `suite` to inspect phase timings and switch between **Table**, **Pareto**, and **Waffle** views:
 
-Same directory: `progress.json`. Attempt `result.json` may include `phase_timing` (`environment` / `run` / `evaluate` / `record` / `cleanup`).
+<DocFigure src="/images/docs/viewer-waffle.png" alt="Local suite jobs as a waffle" caption="Suite results as a Waffle grid: one square per trial, with model above harness in the column header." />
 
 ## Progress, cancel, and preempt
 
 ```bash
-ageval status <suite_run_id> --dataset examples/datasets/minimal-demo
-ageval cancel <suite_run_id> --dataset examples/datasets/minimal-demo
+ageval status  <suite_run_id> --dataset examples/datasets/minimal-demo
+ageval cancel  <suite_run_id> --dataset examples/datasets/minimal-demo
 ageval preempt <suite_run_id> --dataset examples/datasets/minimal-demo
 ageval preempt <suite_run_id> --dataset examples/datasets/minimal-demo --task <task_id>
 ```
 
-- **status** — ControlStore record + suite progress when present
-- **cancel** — writes `cancel.requested` (no new units); in-flight units finish; SIGTERM stored pid if any
-- **preempt** — writes `preempt.requested` and does not signal the controller. In-flight units stop after the current model turn, keep their workspace, and stay unsealed. `--resume-suite` continues those same Attempts. Repeat `--task` to name specific tasks. Omit it to preempt the whole suite. Units that have not started get the same placeholders as cancel. Settled PASS and FAIL rows stay.  
+- **`status`:** Displays ControlStore state and readable `progress.json`.
+- **`cancel`:** Writes `cancel.requested`, stops scheduling new units, and sends `SIGTERM` to active processes.
+- **`preempt`:** Writes `preempt.requested` without signaling the control process. Running units pause cleanly after the current model turn, retain their workspace, and skip writing `result.json` so `--resume-suite` can continue the same Attempt. Settled `PASS` / `FAIL` verdicts remain unchanged. Pass repeatable `--task` flags to preempt specific tasks only.
 
-Running the whole dataset is the **task axis**; campaign sweeps **parameters on one task**. Always-k is **not** the campaign matrix axis.
+## Parameter matrix (Campaign)
 
-Results land under `.ageval/suite-runs/`. Open the dataset in the local viewer to see Timing bars. With Kind set to suite, those jobs can also switch to a waffle: one square is one trial.
-
-<DocFigure src="/images/docs/viewer-waffle.png" alt="Local suite jobs as a waffle" caption="The same jobs as a waffle. One square is one trial. The column title is the model, with the harness under it." />
-
-## Upload to Hub (Leaderboard / Jobs)
-
-Hub **Dataset → Leaderboard** and **Task → Jobs** list whole-dataset results in Registry, not a feed of single-task uploads.
-
-| Step | Command |
-| --- | --- |
-| 1. Run suite | `ageval run <dataset>` (**omit** `--task`; optional `--profiles`) |
-| 2. Note id | `suite_run_id` in stdout / `summary.json` (default 8 hex) |
-| 3. Upload suite | `ageval results upload-suite <dataset> --suite-run <id> --public` (or `id@version`) |
-| 4. Deep-link trajectory | Add `--with-attempts` |
+Full-dataset runs vary the task. To hold **one task fixed** and sweep allowed parameters (`seed`, profiles, or `--set` pointers), use `ageval campaign`:
 
 ```bash
+ageval campaign <dataset> --task <task_id> ...
+```
+
+| Mode | Axis | Primary use | Command |
+| --- | --- | --- | --- |
+| Full suite | Multiple tasks | Benchmark regression and leaderboards | `ageval run <dataset>` |
+| Always-k | Repeated independent runs of one task | `pass@k` / `pass^k` estimation | `ageval run <dataset> -k N` |
+| Campaign | Parameter combinations on one task | Sweeping `seed`, model, or profile bindings | `ageval campaign <dataset> --task <id>` |
+
+Campaign overrides follow the `--set` allowlist; see `ageval campaign --help` for matrix flags.
+
+## Upload to Hub Leaderboards
+
+Hub **Dataset Leaderboards** and **Task Jobs** read suite-level uploads (`upload-suite`), not lone single-Attempt uploads (`ageval results upload`):
+
+```bash
+# 1. Run the full dataset (omit --task)
 ageval run examples/datasets/minimal-demo --profiles examples/datasets/minimal-demo/profiles.yaml
-# suite_run_id e.g. d3e5fba6
+
+# 2. Upload by suite_run_id (add --with-attempts to enable trajectory inspection on Hub)
 ageval results upload-suite examples/datasets/minimal-demo \
   --suite-run d3e5fba6 --public --with-attempts \
   --agent acp-pi --model zai-coding-cn/glm-5.2
 ```
 
-**Common mistake:** only `ageval run … --task X` then `ageval results upload --run …` — the attempt may exist in Registry, but **Leaderboard usually still has no row**. Leaderboard needs a suite job + `upload-suite`.
-
-The public board has two more gates: the suite must be **complete** (every task on the bound version has a result; FAIL / ERROR still count) and bound to a **release**. Incomplete or draft-bound rows stay on Task **Jobs**. Upload a working tree with `ageval publish --draft`, then an owner runs `ageval release` — or `ageval publish` a release directly.
+Public leaderboard rows require two gates:
+1. **Complete coverage:** Every task in the bound dataset version has a result (including `FAIL` or `ERROR`).
+2. **Release binding:** The run targets a released version (`ageval publish --draft` followed by `ageval release`, or `ageval publish` directly). Incomplete or draft-bound suites appear only in **Internal** views and Task **Jobs**.

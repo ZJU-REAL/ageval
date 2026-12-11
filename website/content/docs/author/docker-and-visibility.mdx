@@ -1,41 +1,42 @@
 ---
-title: Docker and what the agent can see
-description: When to use docker, the Dockerfile, and what the agent can see.
+title: Docker, resource limits, and visibility
+description: Choose local vs docker environments, configure official Python versions and CPU/memory/GPU limits, and understand Agent vs evaluator file isolation.
 ---
 
-## local vs docker
+## Choosing an environment
 
-The environment is on **`profiles.yaml`**, not `provider.kind` on the task:
+Declare the execution environment in root `profiles.yaml` (never via legacy `provider.kind` in `task.yaml`):
 
 ```yaml
 # profiles.yaml
 format: ageval.profiles/1
-environment: docker    # or local / e2b / ssh / daytona
+environment: docker    # local | docker | e2b | ssh | daytona
 ```
 
-| Environment | Fit |
+| Environment | Best for |
 | --- | --- |
-| `local` | Dev and most examples |
-| `docker` | Container boundary |
-| `e2b` / `ssh` / `daytona` | Cloud environments; missing keys fail `--probe` |
+| `local` | Fast local iteration without container boundaries |
+| `docker` | Deterministic images and container isolation |
+| `e2b` / `ssh` / `daytona` | Cloud or remote sandboxes (`--probe` fails if credentials are missing) |
 
-`docker` (and `e2b` / `daytona`) need **`environment/Dockerfile`** (or an image option) or lock fails. Same recipe for all three.
+When using `docker`, `e2b`, or `daytona`, each task must provide `environment/Dockerfile` (or set an explicit `image` option); all three backends share the same recipe. Missing recipes fail at `ageval lock`.
 
-## Official image Python
+## Official base image Python version
 
 ```yaml
 environment: docker
 environment_options:
-  python_version: "3.13"   # omit = 3.12
+  python_version: "3.13"   # Defaults to 3.12 when omitted
 ```
 
-`python_version` selects the official image CPython minor. A task `FROM ageval-attempt:base` is rewritten onto the versioned tag (e.g. `ageval-attempt:py3.13`), so 3.12 and 3.13 images can both stay on the machine. The shape must be `^\d+\.\d+$`; empty / `latest` / `3` are rejected once. An image that cannot be pulled fails with no fallback to 3.12. ACP engine versions are unaffected. When the scoring host omits its own `evaluate_host.environment_options.python_version`, it inherits this job value.
+- `python_version` selects the CPython minor version of the official base image (must match `^\d+\.\d+$`; empty strings, `latest`, or major-only values are rejected). Task Dockerfiles using `FROM ageval-attempt:base` resolve to the versioned tag (such as `ageval-attempt:py3.13`), allowing multiple versions to coexist locally.
+- If the upstream tag cannot be pulled, the build fails immediately without falling back to 3.12. ACP engine versions are unaffected.
+- Isolated scoring containers inherit the job's `python_version` unless overridden under `evaluate_host.environment_options.python_version`.
+- If the host sets `AGEVAL_PIP_INDEX`, plugin layer builds pass it as `PIP_INDEX_URL`.
 
-Plugin bake layers read host `AGEVAL_PIP_INDEX` as `PIP_INDEX_URL`; unset keeps pip's default index.
+## CPU, memory, and GPU limits
 
-## CPU, memory, and GPU
-
-Put these on the task `parameters`, not on `environment_options`. Docker applies them when the container starts. Other environment kinds leave them unread.
+Declare container compute limits under task `parameters` (not `environment_options`). Limits are enforced before container launch under `environment: docker`:
 
 ```yaml
 parameters:
@@ -46,20 +47,22 @@ parameters:
   verifier_gpus: 1
 ```
 
-A positive `cpus` or `memory_mb` adds `--cpus` and `--memory`. `gpus: 0` and an empty `gpu_types` add nothing, so a task that omits limits keeps today's `docker run` shape. A positive `gpus`, or a non-empty `gpu_types`, requires a matching GPU on the machine (`nvidia-smi`). If the host cannot provide it, the attempt fails with `environment_gpu_unavailable` and does not start the container. `verifier_gpus` is the scoring container's GPU count and uses the same `gpu_types` list. `storage_mb` is not applied.
+- **CPU and memory:** Positive `cpus` and `memory_mb` values map to `docker run --cpus` and `--memory`; omitted values apply no cap.
+- **GPUs:** When `gpus > 0` or `gpu_types` is non-empty, ageval checks host availability via `nvidia-smi` before launch and fails with `environment_gpu_unavailable` if unmatched. `verifier_gpus` sets GPU count for the scoring container using the same `gpu_types` filter. `storage_mb` is not enforced.
+- **Compose sidecars:** Sidecar services declaring `cpus` or `mem_limit` in `compose.yaml` carry those limits into `deploy.resources.limits`; services without limits remain unchanged.
 
-A compose sidecar that already declares `cpus` or `mem_limit` also receives that limit as `deploy.resources.limits`. A sidecar that declares no limit stays as authored.
+## File visibility boundaries
 
-## What the agent can see
+Real isolation relies on keeping reference material unmounted during `run` and uploading it only during `evaluate`:
 
-| Path | Who |
+| Directory / file | Visibility and purpose |
 | --- | --- |
-| `prompts/`, `data/`, … | Business / maybe agent-visible |
-| `evaluation/` | Evaluator only (uploaded at evaluate). **Not** scoring Dockerfiles |
-| `environment/` | Agent `Dockerfile`, `setup.sh` |
-| `environment/evaluate.Dockerfile` | Single scoring recipe (`evaluate_host.isolated`, and no `evaluation.environments`) |
-| `environment/evaluate/<name>/` | Named scoring recipes; `evaluation.environments` on the member yaml |
+| `prompts/`, `data/` | Task seed inputs visible during `run` |
+| `environment/Dockerfile`, `environment/setup.sh` | Agent container build and setup recipe |
+| `evaluation/` | Reference answers and grading scripts; **uploaded during `evaluate` only** (never place Dockerfiles here) |
+| `environment/evaluate.Dockerfile` | Single isolated scoring image (used when `evaluate_host.isolated: true` and `evaluation.environments` is unset) |
+| `environment/evaluate/<name>/` | Named multi-stage scoring images referenced by `evaluation.environments` in `task.yaml` |
 
-Real isolation is **unmounted + upload at evaluate**, not deleted yaml fields. That is not `path_views`. A scoring host's work root is not the Agent bind-mount: the harvested tree snapshot (with `exclude`) is copied onto that host on first `exec` / `session(environment=)`.
+An isolated scoring container never bind-mounts the Agent's live workspace: ageval copies the harvested workspace snapshot (honoring `exclude` rules) and reference files into the scoring container on its first `exec` or `session(environment=...)` call.
 
-Multi-actor isolation (`shared-container` / `container-per-group`) is declared on `profiles.yaml` too; ageval owns container ids and UIDs. Agent engines and ACP entries are written into the image at build time — nothing is installed at invoke time.
+Multi-actor isolation modes (`shared-container` / `container-per-group`) are also declared in `profiles.yaml`, with container IDs and UIDs managed by ageval. Agent engines and ACP entries are baked at image build time rather than installed on the fly during execution.

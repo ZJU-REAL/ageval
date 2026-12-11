@@ -1,44 +1,64 @@
 ---
 title: Install
-description: Install the ageval CLI from PyPI with uv.
+description: Install the ageval CLI with uv, optional backend extras, and companion coding-agent skills.
 ---
 
-## Install
+## Install the CLI
+
+Install from PyPI using `uv`:
 
 ```bash
 uv tool install ageval-cli
 ageval -V
 ```
 
-- CPython **3.12+** (`uv` prepares the interpreter itself)
-- A real coding-agent path needs a host ACP entry and credentials. `ageval lock` does not.
-- Upgrade: `uv tool upgrade ageval-cli`
-
-Once installed, datasets come from the Hub by registry ref (`<dataset_id>@<version>`), or point at any local dataset root. The CLI defaults to the public Hub at `https://ageval.zjureal.com` — you do not need `AGEVAL_REGISTRY_URL` first. Override it (or `--registry-url`) for self-host / compose.
+- Requires Python **3.12+** (`uv` provisions the interpreter automatically).
+- Upgrade to the latest release: `uv tool upgrade ageval-cli`.
+- `ageval lock` works without model credentials. Running live coding-agent tasks requires the corresponding ACP entry and credentials on your machine.
+- The CLI connects to the public Hub (`https://ageval.zjureal.com`) by default. To target a self-hosted instance, set `AGEVAL_REGISTRY_URL` or pass `--registry-url`.
 
 ## Optional extras
 
-Optional backends ship as extras. Install on demand; rerunning the same command upgrades in place (uv caches, so this is cheap):
+Cloud sandboxes and external runtime plugins ship as optional extras:
 
 ```bash
-uv tool install 'ageval-cli[all]'   # every CLI extra
+# Install all optional CLI backends
+uv tool install 'ageval-cli[all]'
+
+# Or install a single backend (for example, e2b)
+uv tool install 'ageval-cli[e2b]'
 ```
 
-| Extra | For |
+| Extra | Purpose |
 | --- | --- |
-| `e2b` | [e2b](https://e2b.dev) cloud sandbox environment |
-| `daytona` | [Daytona](https://www.daytona.io) sandbox environment |
-| `nooa` / `dsh` / `miniswe` | The matching external agent-runtime plugins |
+| `e2b` | [E2B](https://e2b.dev) cloud sandbox environment |
+| `daytona` | [Daytona](https://www.daytona.io) cloud sandbox environment |
+| `nooa` / `dsh` / `miniswe` | Host dependencies for the corresponding runtime plugins |
 
-`terminus-2` has no CLI extra. Install it with `ageval plugin install plugins/terminus-2`. OpenHands installs with `ageval plugin install plugins/openhands`. Its SDK runs inside the attempt environment.
+- `terminus-2` and `openhands` require no CLI extra; install them with `ageval plugin install plugins/terminus-2` or `ageval plugin install plugins/openhands`.
+- `[all]` covers CLI extras only and excludes the self-hosted Registry server (`uv sync --extra registry` in the repo).
+- Missing extras or credentials fail fast with the exact install command in the error output.
 
-`[all]` is those CLI extras, not a self-hosted Hub. To run the Registry service from a checkout: `uv sync --extra registry`.
+## Install companion skills
 
-Missing extras or credentials fail lock/run. The error names the install command.
+Install the repository skills so your local coding agent can operate the CLI, author datasets or plugins, and troubleshoot evaluation runs:
 
-## Develop from source (contributors)
+```bash
+npx skills add ZJU-REAL/ageval                      # All user skills
+npx skills add ZJU-REAL/ageval --skill ageval-cli   # One skill
+```
 
-Clone only when changing ageval itself or running the in-repo examples:
+| Skill | Purpose |
+| --- | --- |
+| `ageval-cli` | CLI workflows, resume, result uploads, and command troubleshooting |
+| `ageval-config-package` | Dataset authoring and benchmark conversion (`ageval.yaml`, `task.yaml`, `profiles.yaml`) |
+| `ageval-sdk-harness` | Writing `run.py` and `evaluator.py` with `ageval_sdk` |
+| `ageval-plugin` | Authoring `ageval.plugin/1` environment or executor plugins |
+| `eval-ops-pitfalls` | Pre-run environment checks and batch troubleshooting |
+
+## Source install (contributors)
+
+Clone the repository only when developing ageval itself or running in-repo examples:
 
 ```bash
 git clone https://github.com/ZJU-REAL/ageval.git
@@ -46,20 +66,3 @@ cd ageval
 uv sync --frozen --all-packages
 uv run ageval -V
 ```
-
-## Skills
-
-Install the repo skills into your local coding agent:
-
-```bash
-npx skills add ZJU-REAL/ageval                      # all skills
-npx skills add ZJU-REAL/ageval --skill ageval-cli   # one skill
-```
-
-| Skill | Use |
-| --- | --- |
-| `ageval-platform` | Boundaries and doc routing |
-| `ageval-cli` | CLI |
-| `ageval-plugin` | `ageval.plugin/1` |
-| `ageval-config-package` | dataset / task |
-| `ageval-sdk-harness` | `run.py` / SDK |

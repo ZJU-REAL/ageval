@@ -1,19 +1,42 @@
 ---
 title: Switch agent and model
-description: Swap coding-agent entries with profiles, --agent, --model, or --set.
+description: Swap the evaluated agent runtime and model using profiles.yaml, --agent, --model, or --set without modifying task code.
 ---
 
-One task can declare several `agent_profiles` and pick which to use at run time.
+Tasks declare logical role IDs (such as `solver`) while execution configuration binds those roles to concrete agent runtimes and models.
 
-## What’s on this host?
+## 1. Check local executors
+
+Before switching targets, verify which entries and credentials are ready on your machine:
 
 ```bash
 ageval executors -v
 ```
 
-Check `engine_ready` / `acp_entry_ready` per ACP entry.
+Check `engine_ready` and `acp_entry_ready` for the target entry. A valid profile still fails at runtime if the entry binary or credentials are missing locally.
 
-## Declare in config
+## 2. Quick switch with `--agent` and `--model`
+
+An `ageval.agent/1` package bundles an executor, entry, and optional overlays. Pass `--agent` to bind a package for a run (mutually exclusive with `--profiles`):
+
+```bash
+# Use a built-in Agent short ID and override the model
+ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg --agent pi --model glm-4.7
+
+# Install a custom Agent package and run with it
+ageval agent install examples/agents/dsh-default
+ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg --agent local/dsh-default@0.1.0
+```
+
+| Goal | Usage |
+| --- | --- |
+| Built-in Agent | Pass `--agent <id>` directly (`pi`, `opencode`, `codex`, `claude-code`, `grok-build`, `openai-http`, `anthropic-http`); no install required |
+| Custom / Hub Agent package | Run `ageval agent install <org>/<name>@<version>` (or a local path) first; install also fetches declared external plugins and fails fast if `host_requires` are unmet |
+| Override model for this run | Pass `--model <id>` together with `--agent` (defaults to the package's `model.id` if omitted). Distinct from `ageval results upload-suite --model` |
+
+## 3. Declare bindings in `profiles.yaml`
+
+For repeatable, version-controlled runs, declare bindings in `profiles.yaml`:
 
 ```yaml
 # profiles.yaml
@@ -26,39 +49,26 @@ agent_profiles:
       - plugin: acp
         options:
           entry: pi
+          # idle_timeout_seconds: 120
     model:
       id: gpt-5.4-mini
+      # reasoning:
+      #   effort: high
+    # api_key: ${OPENAI_API_KEY}
 ```
 
-ACP `entry` lives on `executor: acp` and `options.entry`. Packaged ids are the built-ins below. `$AGEVAL_HOME/acp-entries.json` (default `~/.ageval/acp-entries.json`) can add an id; it cannot replace a packaged id. The process that starts is that entry's pinned package binary. The official Attempt image does not include entries from that file. `--agent` still resolves only the packaged ids.
+- **Custom ACP entries:** Add custom entry IDs in `$AGEVAL_HOME/acp-entries.json` (defaults to `~/.ageval/acp-entries.json`); built-in IDs cannot be overridden. Official Attempt images do not bake entries from this file, and `--agent` resolves built-in IDs only.
+- **Credentials:** Always reference secrets via `${ENV_NAME}` locators in `api_key`, never plaintext values.
+- **Non-ACP runtimes:** `nooa`, `dsh`, `miniswe`, `terminus-2`, and `openhands` ship as plugins. Install with `ageval plugin install plugins/<name>`, declare matching `executor` and `extensions` entries in a profiles file, and pass `--profiles`.
 
-## Agent packages (`--agent`)
+## 4. Override individual fields with `--set`
 
-`ageval.agent/1` is an Agent package (executor, entry, overlays); `model.id` is the default when `--model` is omitted, not identity.
-
-| Goal | How |
-| --- | --- |
-| Built-in package | `--agent pi`. Built-ins `pi` / `opencode` / `codex` / `claude-code` / `grok-build` / `openai-http` / `anthropic-http` ship with ageval — no install |
-| Custom overlay pack | `ageval agent install org/name@0.1.0` first, then bind. Install also pulls `binding.extensions[].plugin` (skips contrib; a missing plugin or unsatisfied `host_requires` rejects the whole install) |
-| Model for this run only | `--model <name>` (with `--agent`; omit to keep the package default. Not `ageval results upload-suite --model` — that is an observational upload label) |
-
-`--agent` and `--profiles` are mutually exclusive.
-
-```bash
-ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg --agent pi --model glm-4.7
-ageval agent install examples/agents/dsh-default
-ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg --agent local/dsh-default@0.1.0
-```
-
-## Temporary switch
+Override allowlisted fields on the command line via JSON Pointer without editing files:
 
 ```bash
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
-  --set '/agent_profiles/solver/options/entry="codex"'
+  --set '/agent_profiles/solver/options/entry="codex"' \
+  --set '/agent_profiles/solver/model/reasoning/effort="high"'
 ```
 
-Only allowlisted `--set` pointers work, e.g. `/agent_profiles/solver/model/reasoning/effort="high"`. The CLI page lists the pointers.
-
-`api_key` is always an env **name**, never the secret. Optional profile fields: `model.reasoning.effort` (thinking level), `options.idle_timeout_seconds` (stall ceiling), and `base_url`.
-
-Non-ACP agent runtimes (nooa / dsh / miniswe / terminus-2 / openhands) switch with a whole `--profiles` file. They ship as plugins: `ageval plugin install plugins/<name>`, then set `executor:` to that name and attach the matching `plugin:` line in profiles. openhands runs the pinned SDK on the attempt workspace and reads the task instruction from a file there.
+See the full `--set` allowlist in the [CLI reference](../reference/cli.mdx).

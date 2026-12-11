@@ -1,41 +1,35 @@
 ---
-title: Swap Agent or environment with plugins
-description: Install a plugin, flip one line in profiles, run the same dataset.
+title: Swap agent or environment with plugins
+description: Install and bind external executor or environment plugins without modifying the dataset.
 ---
 
-Swapping the Agent or the environment does not rewrite the dataset: install the
-plugin and switch it in `profiles.yaml`.
+Changing the agent runtime or execution environment does not require editing the dataset: install the plugin and switch bindings in `profiles.yaml`.
 
-ACP is the default path (pi / Codex / Claude Code / OpenCode). dsh, nooa,
-miniswe, terminus-2, and openhands are the same kind of plugin. Switching `environment: docker` to `e2b`,
-`ssh`, or `daytona` changes that one line in the ACP profiles — not ACP code.
+The default coding-agent path uses ACP (`pi`, `codex`, `claude-code`, `opencode`, `grok-build`); `dsh`, `nooa`, `miniswe`, `terminus-2`, `openhands`, and `acp-oneshot` connect through the same plugin mechanism. Switching `environment: docker` to `e2b`, `ssh`, or `daytona` changes only the `environment` line.
 
-## Install
+## Install and uninstall plugins
 
 ```bash
+# Install from a local path or Hub reference
 ageval plugin install plugins/nooa
-# or: ageval plugin install plugins/dsh
-# or: ageval plugin install plugins/miniswe   # model on the host; bash via environment.exec
-# or: ageval plugin install plugins/terminus-2  # model on the host; tmux via environment.exec
-# or: ageval plugin install plugins/openhands  # pinned SDK inside the attempt environment
-# or: ageval plugin install plugins/acp-oneshot  # one-shot ACP pair in the environment; exec only
+ageval plugin install plugins/dsh
+ageval plugin install plugins/miniswe      # Model calls on host; bash via environment.exec
+ageval plugin install plugins/terminus-2   # Model calls on host; tmux via environment.exec
+ageval plugin install plugins/openhands    # Pinned OpenHands SDK inside the Attempt environment
+ageval plugin install plugins/acp-oneshot  # Single-run ACP client+server inside environment (exec only)
+
+# List and uninstall
 ageval plugin list
-```
-
-Install updates `$AGEVAL_HOME/plugins` (default `~/.ageval/plugins`) only. It **never**
-rewrites `profiles.yaml`, `ageval.yaml`, or `task.yaml`.
-
-`plugin.yaml` may include `description`: one paragraph Hub shows above Install (CLI). Markdown links (`[text](https://…)`) render there.
-
-Uninstall:
-
-```bash
 ageval plugin uninstall nooa
 ```
 
-## Switch in config
+- `ageval plugin install` writes only to `$AGEVAL_HOME/plugins` (default `~/.ageval/plugins`) and never modifies `profiles.yaml`, `ageval.yaml`, or `task.yaml`.
+- `plugin.yaml` supports an optional `description` field (including Markdown links) rendered at the top of the Hub plugin page.
+
+## Enable a plugin in `profiles.yaml`
 
 ```yaml
+# profiles.yaml
 format: ageval.profiles/1
 environment: local
 agent_profiles:
@@ -48,49 +42,51 @@ agent_profiles:
           method: "run"
 ```
 
-`executor:` selects the Agent for this profiles file. Plugin options live on that
-plugin's `extensions` row. Docker image layers are written when the environment
-starts. ACP `entry` lives on `- plugin: acp` / `options.entry` and is written
-into the image; switching model does not rebuild.
+- `executor` selects the active executor for the role; plugin-specific parameters live under that plugin's `extensions[].options`.
+- Under Docker, declared plugin layers are baked into the image at build time. Changing only `model` does not rebuild the image, while changing ACP `options.entry` does. Installed plugins omitted from `extensions` are not baked.
+- Pass an alternate profiles file with `--profiles` to switch runtimes without editing the dataset:
 
 ```bash
+# Check host dependencies, Docker daemon, and credential locator names before running
+ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
+  --profiles examples/datasets/minimal-demo/profiles.dsh.yaml --probe
+
+# Run with the alternate profile
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
   --profiles examples/datasets/minimal-demo/profiles.nooa.yaml
 ```
 
-`ageval lock` writes the resolved graph as `extension_bindings`. If capabilities
-or credentials do not match, the check fails and the run does not start.
+`ageval lock` resolves the extension dependency graph and records it in `extension_bindings`. Missing capabilities or credentials fail before execution starts.
 
-```bash
-ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
-  --profiles examples/datasets/minimal-demo/profiles.dsh.yaml --probe
-```
+## Four readiness states
 
-`--probe` checks whether this **`environment`** can open here: `host_requires`, Docker daemon (docker), locator **names**. If something is missing, the command exits non-zero and the run does not start.
+Installing a plugin does not automatically make it runnable. Distinguish these four states when diagnosing issues:
 
-## Installed is not the same as runnable
-
-| What you see | Meaning |
+| State | Meaning |
 | --- | --- |
-| **install / list** | This machine recognizes the plugin |
-| **host can run** | Declared `host_requires` satisfied |
-| **profiles bind** | This profiles file selected that executor / environment |
-| **image layers** | docker: `image_layers` present and written |
+| **Installed (`plugin list`)** | Registered under local `$AGEVAL_HOME/plugins` |
+| **Host ready (`host_ready`)** | Declared `host_requires` dependencies are satisfied on this host |
+| **Bound in profile** | Referenced by `executor` / `extensions` in the active `profiles.yaml` |
+| **Baked into image** | Under Docker, declared `image_layers` are built into the target image |
 
-`ageval executors.host_ready` is not “installed” and not “layers are in the image”. Installed plugins that are not listed in `extensions` stay off this run's image.
+## Executor capabilities matrix
 
-## Relation to ACP
+| Executor | Execution model | Required environment capabilities |
+| --- | --- | --- |
+| `acp` (default) | Single ACP JSON-RPC client on the parent process | `attach_stdio` |
+| `acp-oneshot` | Single-run ACP client+server inside the environment | `exec` |
+| `miniswe` | Model requests on host; shell commands via environment | `exec` |
+| `terminus-2` | Model requests on host; manages `tmux` inside environment (auto-installed if missing) | `exec` |
+| `dsh` / `nooa` / `openhands` | Runs the corresponding SDK/worker inside the workspace | `exec`, `upload` (`openhands` also requires `download`) |
 
-The default coding-agent path remains `executor: acp` + `options.entry` (parent JSON-RPC, needs `attach_stdio`). `acp-oneshot` is the other path: a one-shot client+server inside the environment, over `exec` only. Plugins are optional; the same dataset switches only via profiles. miniswe keeps the model on the host and sends bash through `environment.exec`. terminus-2 does the same with a tmux pane: the plugin installs tmux in the attempt environment when it is missing. Missing `exec` fails at lock. openhands runs the pinned SDK on the attempt workspace (`exec`, `upload`, `download`). The instruction is a file in that environment.
+Regardless of which executor plugin runs, `PASS` / `FAIL` still comes solely from `evaluator.py`.
 
-PASS still comes only from `evaluator.py`.
-
-<Callout type="idea" title="Writing your own?">
+<Callout type="idea" title="Authoring a custom plugin">
 
 ```bash
 npx skills add ZJU-REAL/ageval --skill ageval-plugin
 ```
 
-Everything above **uses** an existing plugin. To author your own `ageval.plugin/1` (`plugin.yaml`, plus capability and parameter tables in the README), install `ageval-plugin` and describe the capabilities and parameters to your coding agent. Hand-writing works too — the skill documents the format.
+To author your own `ageval.plugin/1` package (`plugin.yaml` plus standardized Capabilities and Parameters tables), install the `ageval-plugin` skill for your local coding agent or follow its conventions directly.
 
 </Callout>

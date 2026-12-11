@@ -1,26 +1,27 @@
 ---
 title: Write run.py
-description: The task loop lives in the dataset; call the agent through the SDK.
+description: Implement the task interaction loop with ageval_sdk, publish artifacts, and understand tool-calling and SSE streaming behavior.
 ---
 
-`run.py` owns the loop, roles, local tools, and published artifacts.
+`run.py` defines how a task interacts with the evaluated Agent: managing turns, coordinating roles, running local tools, and publishing artifacts declared in `task.yaml`. ageval discovers `run.py` automatically when present — do not declare a separate entrypoint key in YAML.
 
-| You own | Do not |
+| Owned by `run.py` | Must stay outside `run.py` |
 | --- | --- |
-| loop, roles, tools | PASS, host credentials, isolation |
-| SDK `session` / `invoke` | A vendor SDK as Core |
+| Turn loop, role handoffs, and local tools | Final `PASS` / `FAIL` verdicts (owned by `evaluator.py`) |
+| Calling `session` / `invoke` through `ageval_sdk` | Reading host secrets, launching containers, or hardcoding vendor SDKs |
+| Publishing declared artifacts | Overriding Core `limits` |
 
-Scoring lives in `evaluator.py`: a deterministic script against gold, or an optional LLM-as-judge after gold lands.
-
-<Callout type="idea" title="Have an agent write it">
+<Callout type="idea" title="Author with a companion skill">
 
 ```bash
 npx skills add ZJU-REAL/ageval --skill ageval-sdk-harness
 ```
 
-Describe the loop you need and let your coding agent produce `run.py`; the snippet below is what it must satisfy.
+Describe your task loop to your local coding agent to generate a compliant `run.py`.
 
 </Callout>
+
+## Minimal example
 
 ```python
 from ageval_sdk import RunContext, RunTerminal
@@ -34,26 +35,20 @@ async def run(ctx: RunContext) -> RunTerminal:
     return RunTerminal.completed("ok")
 ```
 
-`session.invoke` may take `tools` and `messages`. `openai-http` /
-`anthropic-http` return structured `tool_calls`; ACP ignores the catalog
-and stays on text invoke. Omit both for prompt-only.
+- Return `RunTerminal.failed(...)` when the Agent fails to complete the task.
+- Raise `ageval_sdk.ScriptError(title=..., message=...)` when the task script or dataset itself cannot proceed (keep `title` stable for grouping and place variable details in `message`).
 
-For `openai-http`, set `options.stream: true` in the profile to consume native
-SSE for Chat Completions and Responses. The task still receives the same
-`invoke` result; streaming changes transport and progress evidence, not the
-task contract or PASS. A failed or incomplete stream is an `ok: false` result.
-Live activity holds unfinished tokens and credential prefixes until they can be
-redacted safely, then publishes safe text without waiting for the whole response.
+## Structured tool calling
 
-Files present are recognized. Do not declare a harness entrypoint.
+`session.invoke` accepts optional `tools` and `messages` arguments:
+- `openai-http` and `anthropic-http` executors return structured `tool_calls`.
+- ACP executors ignore the tool catalog and continue with text prompts.
+- Omitting both arguments performs standard prompt-only invocation.
 
-For native Anthropic Messages SSE, set `options.stream: true` in the role profile
-(default `false`). Optional `stream_first_event_timeout_seconds` and
-`stream_idle_timeout_seconds` report first-event/idle failures without extending
-invocation or task limits; pings are not answer progress. Partial output is visible
-in activity and is not a completed response. Set `omit_temperature: true` only
-when the provider requires its default temperature. SDK task code and evaluator
-ownership are unchanged.
-Tool-use activity snapshots retain redacted partial arguments even when a stream
-is cancelled or malformed. The idle limit starts at response headers, including
-the interval before the first SSE data event.
+## Native SSE streaming for HTTP executors
+
+Set `options.stream: true` (default `false`) on an `openai-http` (Chat Completions or Responses) or `anthropic-http` (Anthropic Messages) role in `profiles.yaml` to enable native SSE streaming:
+
+- **Unchanged task contract:** The `invoke` return shape, task code, and evaluator responsibilities stay identical; streaming changes only transport and live activity logging. An interrupted or incomplete stream returns `ok: false`.
+- **Redaction and snapshots:** Live activity buffers incomplete tokens and credential prefixes before emitting redacted text. Tool-activity snapshots retain redacted partial arguments even when a stream cancels or errors.
+- **Anthropic streaming timeouts:** Optional `stream_first_event_timeout_seconds` and `stream_idle_timeout_seconds` (measured from response headers, including the wait before the first SSE data event) detect stalled streams early without extending outer invoke or task limits. Keep-alive `ping` events do not count as progress, and partial output is written only to the activity log rather than returned as a completed reply. Set `omit_temperature: true` only when a provider requires its default temperature.

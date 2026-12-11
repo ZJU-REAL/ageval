@@ -1,51 +1,79 @@
 ---
 title: Run a single task
-description: Use --task, read the Result and logs path.
+description: Run one task from a dataset, inspect results, and resume, fork, or replay a retained Attempt.
 ---
 
-## Command
+Use `--task` to execute a single task without running the full dataset.
+
+## Basic usage
 
 ```bash
-ageval run <dataset> --task <task_id>
-```
+# Validate and lock configuration without invoking an Agent
+ageval lock examples/datasets/minimal-demo --task terminal-jsonl-agg
 
-Example:
-
-```bash
+# Run one task once (default k=1)
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg
 
-# Always-k: fixed k independent Attempts for one task (CLI only; default k=1)
+# Run k independent Attempts for the same task (CLI only)
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg -k 5
 ```
 
-Config only, no agent:
+- `--task` must match both the directory name under `tasks/` and `task_id` in `task.yaml`.
+- On an interactive terminal, `ageval run` prints a concise summary (status and `logs` path). When piped or given `--json`, it outputs the full JSON document.
+- With `k=1`, artifacts are written to `<dataset>/.ageval/runs/<run_id>/`. With `k>1`, the run is managed as a suite job under `<dataset>/.ageval/suite-runs/` with `pass@k` and `pass^k` metrics in `summary.json`.
 
-```bash
-ageval lock examples/datasets/minimal-demo --task terminal-jsonl-agg
-```
+<Callout type="info" title="Running the full dataset">
 
-`--task` must match the member directory name and `task_id` in `task.yaml`.  
-On a TTY, stdout is a short recap (single task: `logs` path). A pipe or `--json` still writes the JSON document. With `k>1`, the run is a suite job under `.ageval/suite-runs/`.
+Omit `--task` to run every task in the dataset as one suite job. Track progress with `ageval status <suite_run_id> --dataset <dataset>` and stop a running job with `ageval cancel <suite_run_id> --dataset <dataset>`.
 
-## Resume a retained Attempt
+</Callout>
+
+## Output and verdict semantics
+
+Each single Attempt writes its archive under `<dataset>/.ageval/runs/<run_id>/`, including `lock.json` (locked configuration), `trajectory.jsonl` (execution trace), and `result.json` (final verdict).
+
+| Status | Meaning |
+| --- | --- |
+| **PASS** | Produced solely when `evaluator.py` returns `PASS`, independent of what the Agent reports. |
+| **FAIL** | Returned by `evaluator.py` (including low scores). If the run exhausts `wall_time_seconds` or `agent_invocations`, the evaluator still runs and `result.json` records the triggered key in `limit`. |
+| **ERROR** | Environment startup failure, environment/evaluate timeout, unrecoverable model invocation failure, or any status from `evaluator.py` other than `PASS` or `FAIL`. |
+
+## Resume from a checkpoint (`--resume`)
 
 ```bash
 ageval run <dataset> --task <task_id> --resume <attempt_id>
 ```
 
-Use this when the parent process stopped before `result.json` was written, when a run-phase Agent invoke sealed `ERROR` with title `agent_invoke_failed`, or to continue any settled Attempt (`PASS` / `FAIL` / `ERROR`) whose `activity.jsonl` header still survives. The fatal invoke classes are a non-retryable `ModelConfigError`, an unrecovered `TransportStall`, and `StallExhausted` from any Agent session. They skip `evaluate`, so a provider failure is never scored as `FAIL`.
+### When to use
 
-ageval keeps the Attempt id. Completed steps stay in `.ageval/runs/<attempt_id>/activity.jsonl`. A live environment that still matches the last completed step is reused. A lost environment is started again and restored from the latest checkpoint of `/attempt/workspace` and `/attempt/home`. Files the host process could not read are absent from that checkpoint. Completed calls are not run again. Wall-clock time already spent stays charged. The failed invoke restarts from its beginning; it does not permanently consume `agent_invocations`, and its admitted retry takes one logical slot. A successful continuation overwrites `result.json` in place without adding a `previous[]` entry.
+Use `--resume` to continue an existing Attempt (keeping the same `attempt_id`) in three situations:
 
-Continuing a settled Attempt archives the prior verdict in place first: `result.json` moves to `result.sealed-<n>.json` and `trajectory.jsonl` to `trajectory.sealed-<n>.jsonl` (next free index, never overwritten), and a `resume` record is appended to `activity.jsonl` with the previous status, the archived filenames, and a timestamp. Re-sealing writes a fresh `result.json`, and any suite slot naming the Attempt reflects the new settlement. When the retained evaluator verdict was slimmed after the earlier seal, `evaluate` runs again so `PASS` still comes only from `evaluator.py`.
+1. **Interrupted process:** The parent process stopped before `result.json` was written.
+2. **Fatal invocation error:** A run-phase Agent call ended in `ERROR` (`agent_invoke_failed`) due to a non-retryable `ModelConfigError`, unrecovered `TransportStall`, or `StallExhausted`. These errors skip `evaluate` so upstream failures are not scored as `FAIL`.
+3. **Settled Attempt:** Any completed Attempt (`PASS` / `FAIL` / `ERROR`) whose `activity.jsonl` header is still retained.
 
-Explicit `--resume` accepts all lock configuration differences after validating the current configuration normally. No model-name normalization or suffix/provider equivalence rules apply. Both sealed and unsealed continuations write `result.json.resume` and a `kind: "resume"` activity record with the original header's `locked_config_digest`, the current `resumed_under_digest`, and `lock_changed` (whether the digests differ). Unsealed continuations have no archived filenames. Automatic `--resume-suite` stays digest-matched.
+### How resumption works
 
-Both records include a redacted `lock_diff` array: each entry has `op` (`add`, `remove`, or `replace`), a JSON Pointer `path`, `before` for removals/replacements, and `after` for additions/replacements. Dictionaries are compared recursively; changed arrays are recorded at the array path. Only the top-level `digest` is excluded. The original `lock.json` and header digest stay unchanged, so each diff compares against the original lock, not the previous resume. If that file is missing, unreadable, or invalid, continuation is still allowed: `lock_diff` is `null`, with `lock_diff_error` set to `lock_summary_missing`, `lock_summary_unreadable`, or `lock_summary_invalid`, respectively. No separate diff JSON file is written.
+- **Environment and workspace:** If the live environment still matches the last completed step, ageval reattaches to it. If the environment is gone, ageval starts a fresh one and restores `/attempt/workspace` and `/attempt/home` from the latest checkpoint (files unreadable by the host process are excluded).
+- **Steps and quotas:** Completed calls are not re-executed. A failed call restarts from the beginning without permanently consuming `agent_invocations` (the admitted retry takes one logical slot). Previously elapsed wall-clock time remains charged.
+- **Archiving prior results:** Unsealed continuations write `result.json` in place. Continuing a settled Attempt first archives the previous verdict to `result.sealed-<n>.json` and `trajectory.sealed-<n>.jsonl` (using the next free index without overwriting), writes a fresh `result.json`, and updates any referencing suite slot. If prior evaluator outputs were pruned, `evaluate` runs again.
 
-The command exits 2 without writing a new `result.json` when the activity header is missing or belongs to another task (`activity_log_missing`), or the environment is still running this Attempt (`attempt_still_busy`). The busy check happens before any resume record or archival. A corrupt activity log remains `ERROR` (`activity_log_corrupt`), not a successful continuation. A settled Attempt keeps its recovery bundle only with `--keep-recovery-state` (or the automatic `agent_invoke_failed` exception); otherwise `activity.jsonl` and `checkpoints/` are pruned and `--resume` reports `activity_log_missing`.
+### Configuration changes and `lock_diff`
 
-## Fork a retained checkpoint
+Explicit `--resume` validates the current configuration and accepts differences from the original lock (without normalizing model names or inferring equivalence). Both sealed and unsealed continuations record `locked_config_digest`, `resumed_under_digest`, `lock_changed`, and a redacted `lock_diff` array in `result.json.resume` and in `activity.jsonl` (`kind: "resume"`):
+
+- `lock_diff` always compares against the original `lock.json` (which stays unmodified), excluding only the top-level `digest`. Each entry contains `op` (`add`, `remove`, or `replace`), a JSON Pointer `path`, and `before` / `after` values.
+- If the original `lock.json` is missing, unreadable, or invalid, resumption still proceeds with `lock_diff: null` and `lock_diff_error` set to `lock_summary_missing`, `lock_summary_unreadable`, or `lock_summary_invalid`.
+- Automated `--resume-suite` still requires an exact configuration digest match.
+
+### Prerequisites and refusal codes
+
+- **Retaining recovery state:** Settled Attempts prune `activity.jsonl` and `checkpoints/` by default (except for `agent_invoke_failed`). Pass `--keep-recovery-state` on the initial run if you plan to resume, fork, or replay after completion.
+- **Refusal (exit 2):** If the activity log header is missing or belongs to another task (`activity_log_missing`), or the environment is still running this Attempt (`attempt_still_busy`, checked before archiving), the command exits `2` without modifying `result.json`. A corrupt activity log remains `ERROR` (`activity_log_corrupt`).
+
+## Fork from a checkpoint (`--fork`)
+
+To compare another model starting from an intermediate step of a previous run, fork a retained checkpoint into a new Attempt:
 
 ```bash
 ageval run <dataset> --task <task_id> --keep-recovery-state
@@ -53,9 +81,13 @@ ageval checkpoints <dataset> --run <attempt_id>
 ageval run <dataset> --task <task_id> --fork <attempt_id> --checkpoint <seq> --model <model_id>
 ```
 
-`--keep-recovery-state` keeps `activity.jsonl` and `checkpoints/` after the source has sealed. `ageval checkpoints` lists the cuts. `--fork` starts a new Attempt from one completed run-phase cut, on a fresh environment, with the source harness and the model you pass. The parent Attempt stays sealed. Default pass@k skips the child.
+1. `ageval checkpoints` lists all retained checkpoint sequence numbers for the run.
+2. `--fork` restores a completed run-phase checkpoint into a fresh environment using the source harness and the model passed to `--model`.
+3. The parent Attempt remains untouched, and forked child Attempts are excluded from default `pass@k` calculations.
 
-## Replay recorded terminal actions
+## Replay recorded terminal actions (`ageval replay`)
+
+To reproduce behavior or verify regressions without calling the solver model, replay the terminal actions recorded during an earlier run in a fresh environment:
 
 ```bash
 ageval run <dataset> --task <task_id> --keep-recovery-state
@@ -63,26 +95,14 @@ ageval replay <dataset> --run <attempt_id>
 ageval replay <dataset> --run <attempt_id> --evaluate
 ```
 
-`ageval replay` starts a new Attempt and a fresh environment from the task's initial setup. It re-executes the retained terminal actions in order and does not call the solver model. The report names the source Attempt, the replay status, the first divergence, and the new evidence path. `--evaluate` grades the new artifacts with `evaluator.py`. Without it, replay completion is not PASS or FAIL. Default pass@k skips the child. The source Attempt is left unchanged.
-
-<Callout type="info" title="The whole dataset">
-
-Omit `--task` to run every member in one job. `ageval status <suite_run_id> --dataset <dataset>` shows progress; `ageval cancel <suite_run_id> --dataset <dataset>` stops it.
-
-</Callout>
-
-## What you get
-
-- A **Result** summary on the terminal  
-- A **`logs` path** under the Dataset root: `.ageval/runs/<run_id>/` (when `k=1`)  
-- For `k>1`: job metrics such as **pass@k / pass^k** in suite `summary.json`  
-
-PASS / FAIL comes only from `evaluator.py`. A low score is FAIL. When the run hits `wall_time_seconds` or `agent_invocations`, the evaluator still scores and `result.json` records that key in `limit`. An environment or evaluate clock expiry, or an evaluator status other than PASS or FAIL, is ERROR.
+- `ageval replay` starts a new Attempt from the task's initial setup, re-executes recorded terminal actions in order, and reports the source Attempt, replay status, first divergence, and new evidence path.
+- By default, replay checks execution divergence only and does not assign `PASS` or `FAIL`; pass `--evaluate` to grade the resulting artifacts with `evaluator.py`.
+- The source Attempt remains untouched, and replayed child Attempts are excluded from default `pass@k` calculations.
 
 ## Common failures
 
-| Symptom | Check |
+| Symptom | What to check |
 | --- | --- |
-| Lock fails | Config / ids / layout |
-| Agent won’t start | `ageval executors -v`, credentials |
-| Eval FAIL | Artifacts / evaluator inputs |
+| `ageval lock` fails | Verify `ageval.yaml` / `profiles.yaml` schema and confirm `--task` matches the task directory name and `task_id` |
+| Agent fails to start | Run `ageval executors -v` to inspect executor readiness and required credential environment variables |
+| Verdict is `FAIL` | Check whether expected files were written under `artifacts/` and inspect `evaluator.py` inputs and assertions |

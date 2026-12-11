@@ -1,9 +1,13 @@
 ---
 title: 多 Agent 与多角色
-description: 多个 profile、角色映射与 run.py 调度。
+description: 在单道任务中声明多个角色，通过 run.py 协调多 Agent 协作并在查看器中按角色归档轨迹。
 ---
 
-一题里可以声明多个 `agent_profiles`，由 **`run.py`** 按角色打开不同 session。
+单道任务可以同时声明多个逻辑角色（`agent_profiles`），由 `run.py` 在运行期按需打开不同角色的 `Agent.session` 进行协作或对抗评测。
+
+## 配置示例
+
+在 `task.yaml` 中声明逻辑角色映射，在根目录 `profiles.yaml` 中为每个角色绑定各自的执行器、入口或模型：
 
 ```yaml
 # task.yaml
@@ -18,22 +22,24 @@ environment: docker
 agent_profiles:
   planner-pi:
     executor: acp
-    options:
-      entry: pi
     extensions:
       - plugin: acp
+        options:
+          entry: pi
       - plugin: docker
   worker-codex:
     executor: acp
-    options:
-      entry: codex
     extensions:
       - plugin: acp
+        options:
+          entry: codex
       - plugin: docker
 ```
 
-- `run.py` 负责**何时** invoke 谁；Core 负责边界与轨迹
-- 每个 profile 的 invoke 会进各自证据；Viewer 可按 `profile_id` 分组
-- docker 上多 actor 必须与 local 相同 SDK 表面：`Agent.session(...).invoke`。YAML 只声明逻辑 isolation（`shared-container` / `container-per-group`）；container id / UID 由 Core 拥有。本轮不承诺多 group 真调度 run（lock 有 topology 即可）
+## 运行与归档约定
 
-`examples/datasets/minimal-demo` 里有多角色例子。
+- **职责分离**：`run.py` 控制何时调用哪个角色以及消息如何在角色间传递；ageval Core 负责资源边界、并发上限（`limits.agent_concurrency`）与轨迹记录。
+- **按角色归档**：每个 `profile_id` 的调用记录独立归档，本地查看器（`ageval view`）与 Hub 均会按 `profile_id` 分组展示轨迹与 Agent 文件树。
+- **多角色隔离声明**：无论运行在 `local` 还是 `docker` 环境，任务代码均使用完全一致的 `Agent.session(...).invoke` 接口。Docker 下的逻辑隔离策略（`shared-container` / `container-per-group`）声明在 `profiles.yaml` 中，具体容器标识与 UID 由 ageval 统一管理。
+
+仓库内的 `examples/datasets/minimal-demo`（`multiagent-env-min`）与 `examples/datasets/tau3-airline-5` 提供了完整的多角色示例。

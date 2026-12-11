@@ -1,36 +1,32 @@
 ---
-title: 用插件换 Agent 或环境
-description: 装插件，在 profiles 里切一行，同一份 dataset 原样跑。
+title: 使用插件切换 Agent 与环境
+description: 安装并配置外部执行器或环境插件，在不修改 dataset 的前提下切换评测后端。
 ---
 
-换 Agent 或环境不必改 dataset：装上对应插件，在 `profiles.yaml` 里切换。
+更换 Agent 运行时或执行环境无需修改 dataset：安装对应插件后，在 `profiles.yaml` 中切换配置即可。
 
-默认走 ACP（pi / Codex / Claude Code / OpenCode）。dsh、nooa、miniswe、terminus-2、openhands 也是同一类插件。把 `environment: docker` 换成 `e2b` / `ssh` / `daytona` 时，ACP 的 profiles 只改环境那一行。
+默认 coding agent 路径基于 ACP（`pi`、`codex`、`claude-code`、`opencode`、`grok-build`）；`dsh`、`nooa`、`miniswe`、`terminus-2`、`openhands` 与 `acp-oneshot` 同样通过插件机制接入。将 `environment: docker` 改为 `e2b`、`ssh` 或 `daytona` 时，ACP 配置只需修改环境一行。
 
-## 安装
+## 安装与卸载插件
 
 ```bash
+# 按需安装外部插件（可传入本地目录或 Hub 引用）
 ageval plugin install plugins/nooa
-# 或：ageval plugin install plugins/dsh
-# 或：ageval plugin install plugins/miniswe   # 模型在本机，bash 走 environment.exec
-# 或：ageval plugin install plugins/terminus-2  # 模型在本机，tmux 走 environment.exec
-# 或：ageval plugin install plugins/openhands  # Attempt 环境内的固定版本 SDK
-# 或：ageval plugin install plugins/acp-oneshot  # 环境内一次性 ACP client+server，只要 exec
+ageval plugin install plugins/dsh
+ageval plugin install plugins/miniswe      # 模型在本机调用，bash 通过 environment.exec 执行
+ageval plugin install plugins/terminus-2   # 模型在本机调用，通过 environment.exec 驱动容器内 tmux
+ageval plugin install plugins/openhands    # 在 Attempt 环境内运行固定版本 OpenHands SDK
+ageval plugin install plugins/acp-oneshot  # 在环境内运行单次 ACP client+server，仅需 exec
+
+# 查看与卸载
 ageval plugin list
-```
-
-安装只更新 `$AGEVAL_HOME/plugins`（默认 `~/.ageval/plugins`），**不会**改写
-`profiles.yaml`、`ageval.yaml` 或 `task.yaml`。
-
-`plugin.yaml` 可写 `description`：一段功能说明，Hub 插件详情画在 Install (CLI) 上方。Markdown 链接（`[text](https://…)`）会渲染成可点的链接。
-
-卸载：
-
-```bash
 ageval plugin uninstall nooa
 ```
 
-## 在配置里切换
+- `ageval plugin install` 仅更新 `$AGEVAL_HOME/plugins`（默认 `~/.ageval/plugins`），**不会**改写任何 `profiles.yaml`、`ageval.yaml` 或 `task.yaml`。
+- 插件清单 `plugin.yaml` 支持 `description` 字段（支持 Markdown 链接），会直接展示在 Hub 插件详情页的顶部说明区。
+
+## 在配置中启用插件
 
 ```yaml
 # profiles.yaml
@@ -46,47 +42,51 @@ agent_profiles:
           method: "run"
 ```
 
-`executor:` 选出这份配置里的 Agent。插件自己的选项写在该插件的 `extensions` 行上。docker 的镜像层由环境在启动时写入。ACP 的 `entry` 写在 `- plugin: acp` / `options.entry`；该 entry 会写入镜像，换模型不重建。
-
-用另一份 profiles 切换，不必改 dataset：
+- `executor` 指定当前角色使用的执行器；插件专属参数写在对应 `extensions` 项的 `options` 下。
+- Docker 环境下，绑定的插件镜像层会在构建期写入镜像；仅更换模型不会触发镜像重建，更换 ACP `options.entry` 会触发重建。未在 `extensions` 中声明的已安装插件不会进入镜像。
+- 通过 `--profiles` 传入另一份配置文件即可直接切换，无需改动原 dataset：
 
 ```bash
+# 先用 --probe 检查本机依赖、Docker 引擎与凭据变量名是否就绪
+ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
+  --profiles examples/datasets/minimal-demo/profiles.dsh.yaml --probe
+
+# 正式运行
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
   --profiles examples/datasets/minimal-demo/profiles.nooa.yaml
 ```
 
-`ageval lock` 把解析后的扩展图写入摘要中的 `extension_bindings`。缺能力或凭证时检查不过，不会开始跑。
+`ageval lock` 会解析插件依赖图并将结果记录到锁文件的 `extension_bindings` 中；若缺少所需环境能力或凭据，将在运行前直接报错退出。
 
-```bash
-ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
-  --profiles examples/datasets/minimal-demo/profiles.dsh.yaml --probe
-```
+## 区分四种就绪状态
 
-`--probe` 按 **`environment`** 检查本机能否开这个环境：`host_requires`、Docker daemon（docker）、locator **名**。缺项则非零退出，这次运行不会开始。
+插件「已安装」并不等同于「当前可运行」，排查时请区分以下四个阶段：
 
-## 装上不等于能跑
-
-| 你看到的 | 含义 |
+| 状态 | 含义 |
 | --- | --- |
-| **install / list** | 本机认得这个插件 |
-| **本机具备条件** | 声明的 `host_requires` 满足，能在本机构造 |
-| **profiles 绑定** | 这份配置选了该 executor / environment |
-| **写入镜像** | docker 下 `image_layers` 存在且已写入 |
+| **已安装（`plugin list`）** | 插件包已登记到本机 `$AGEVAL_HOME/plugins` |
+| **宿主就绪（`host_ready`）** | 本机已满足插件声明的 `host_requires` 依赖，可在本机实例化 |
+| **配置已绑定** | 当前 `profiles.yaml` 在 `executor` / `extensions` 中显式选用了该插件 |
+| **镜像层已写入** | Docker 环境下插件声明的 `image_layers` 已构建进目标镜像 |
 
-`ageval executors.host_ready` 不是「已安装」也不是「镜像层已写入」。已安装但未写入 `extensions` 的插件不会进这次运行的镜像。
+## 各执行器插件与环境能力要求
 
-## 和 ACP 的关系
+| 执行器 | 运行方式 | 依赖的环境能力 |
+| --- | --- | --- |
+| `acp`（默认） | 宿主进程维护单一 ACP JSON-RPC 客户端 | `attach_stdio` |
+| `acp-oneshot` | 在目标环境内启动单次 ACP client+server | `exec` |
+| `miniswe` | 模型请求由宿主发出，命令在目标环境执行 | `exec` |
+| `terminus-2` | 模型请求由宿主发出，在目标环境内操作 `tmux`（缺失时自动安装） | `exec` |
+| `dsh` / `nooa` / `openhands` | 在目标环境工作区内运行对应 SDK/worker | `exec`、`upload`（`openhands` 另需 `download`） |
 
-默认 coding-agent 路径仍是 `executor: acp` + `options.entry`（parent JSON-RPC，要 `attach_stdio`）。`acp-oneshot` 是另一条路径：环境内一次性 client+server，只要 `exec`。插件是可选的；同一份 dataset 只靠 profiles 切换。miniswe 把模型放在本机，bash 只经 `environment.exec`。terminus-2 同样把模型放在本机，在环境里开 tmux 窗格；环境里没有 tmux 时由插件安装。缺 `exec` 则 lock 失败。openhands 在 Attempt 工作区里跑固定版本的 SDK（`exec`、`upload`、`download`）。任务说明放在环境内的文件里。
+无论使用哪种执行器插件，最终 `PASS` / `FAIL` 判定始终只由 `evaluator.py` 给出。
 
-PASS 仍只来自 `evaluator.py`。
-
-<Callout type="idea" title="想自己写一份插件？">
+<Callout type="idea" title="开发自定义插件">
 
 ```bash
 npx skills add ZJU-REAL/ageval --skill ageval-plugin
 ```
 
-上面各节是**使用**已有插件。想自己写 `ageval.plugin/1`（`plugin.yaml`、README 里的能力表和参数表），装好后把要接的能力和参数说给本机 coding agent 即可；手写也可以，格式约定看 skill。
+如需自行编写 `ageval.plugin/1`（包含 `plugin.yaml` 与规范化的能力/参数说明表），可安装 `ageval-plugin` 技能由本机 coding agent 辅助生成，或直接参考技能内的结构约定手动编写。
 
 </Callout>

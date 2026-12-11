@@ -1,20 +1,48 @@
 ---
-title: 贡献指南
-description: 使用 Issues 跟踪交付；在阶段收尾或提交 PR 时同步更新文档。
+title: 贡献指南与代码结构
+description: 仓库目录分工、协作流程、工程红线与本地验证命令。
 ---
 
-```text
-ARCHITECTURE.md → 静态模块归属与边界地图
-GitHub Issues   → 增量需求与验收跟踪
-代码 / 测试     → 运行时实现与验证
-website/        → 唯一面向读者的教程与参考
+## 代码结构速览
+
+详细的调用链、模块归属与自动化架构测试索引见仓库根目录的 [`ARCHITECTURE.md`](https://github.com/ZJU-REAL/ageval/blob/main/ARCHITECTURE.md)。
+
+| 目录 | 职责 |
+| --- | --- |
+| `src/ageval/` | 核心流水线：配置锁定、Attempt 阶段执行、环境与插件机制、证据归档与 CLI |
+| `src/ageval_sdk/` | 面向任务作者的 SDK（`run.py` / `evaluator.py`），禁止反向导入 `ageval` |
+| `plugins/` | 外部运行时与执行器插件（`miniswe`、`nooa`、`dsh`、`terminus-2`、`openhands`、`acp-oneshot`、`home-files`、`agent-skills`） |
+| `services/registry/` | 自托管 Registry HTTP 服务与 hosted worker |
+| `apps/viewer` · `apps/hub` · `apps/shared` | 本地查看器 SPA、Hub 门户 SPA 与共享 UI 组件/令牌 |
+| `website/` | 唯一面向读者的双语文档站（本站） |
+| `skills/` | 面向外部用户通过 `npx skills add ZJU-REAL/ageval` 安装的配套技能 |
+
+## 开发与提交流程
+
+1. 在 [GitHub Issues](https://github.com/ZJU-REAL/ageval/issues) 中创建或认领任务。
+2. 按独立功能切片实现代码并补充对应单测。
+3. 仅在用户可见行为发生变化时同步更新 `website/`；仅在顶层模块或边界调整时更新 `ARCHITECTURE.md`。
+4. 遵循 `.gitmessage` 与 [PR 模板](https://github.com/ZJU-REAL/ageval/blob/main/.github/PULL_REQUEST_TEMPLATE.md) 提交说明与验证结果。
+
+## 核心工程红线
+
+- 严禁将明文密钥写入 YAML、lock 文件、日志或证据归档，统一使用 `${ENV_NAME}` 环境变量引用。
+- `PASS` / `FAIL` 只能由 `evaluator.py` 给出，禁止依据轨迹文本或 `RunTerminal.completed` 推断通过。
+- 插件与适配器一律按协议或机制命名（如 `acp`、`docker`、`e2b`、`ssh`），禁止在 Core 或插件内按具体 benchmark 名称编写分支。
+- 废弃路径与旧字段直接删除，不保留向后兼容封装层。
+
+## 本地验证
+
+```bash
+# Python / 插件 / Registry 全量检查
+bash scripts/check.sh
+
+# 前端应用（仅使用 pnpm）
+pnpm --dir apps/viewer lint && pnpm --dir apps/viewer build
+pnpm --dir apps/hub lint && pnpm --dir apps/hub build
+
+# 文档站
+python3 scripts/check_public_terms.py && pnpm --dir website build
 ```
 
-1. 创建或认领 [Issue](https://github.com/ZJU-REAL/ageval/issues)。
-2. 按功能切片完成代码实现与测试验证。
-3. 仅在用户可见行为变化时更新 `website/`（仅顶层模块或边界变化时更新 `ARCHITECTURE.md`）。
-4. 遵循仓库的 Commit 模板（`.gitmessage`）与 PR 模板（[`.github/PULL_REQUEST_TEMPLATE.md`](https://github.com/ZJU-REAL/ageval/blob/main/.github/PULL_REQUEST_TEMPLATE.md)）：PR 说明以 `## What is this for` 开头介绍背景与要解决的问题，随后在 `## Implementation` 中分点或分段说明实现方式（可结合流程图或伪代码），并附上 `## Verification` 验证结果。
-
-请勿将明文密钥写入 YAML、lock 或证据目录；请勿将轨迹完成当作 `PASS`；请勿在 Core 或插件中按特定 benchmark 名称编写条件分支。
-
-完整协作规范见 [`AGENTS.md`](https://github.com/ZJU-REAL/ageval/blob/main/AGENTS.md)。
+更多贡献约定见 [`AGENTS.md`](https://github.com/ZJU-REAL/ageval/blob/main/AGENTS.md)。

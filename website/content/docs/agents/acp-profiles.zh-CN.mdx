@@ -1,9 +1,11 @@
 ---
-title: ACP Profiles
-description: "用 executor: acp 与 - plugin: acp 的 options.entry 接 coding agent。"
+title: ACP 配置
+description: "使用 executor: acp 与 options.entry 接入各类 coding agent，检查就绪状态与环境变量投影。"
 ---
 
-## 推荐配置
+ageval 通过 [Agent Client Protocol (ACP)](https://agentclientprotocol.com) 统一接入各类 coding agent。父进程只维护单一 ACP JSON-RPC 客户端，协议适配由对应的入口进程完成。
+
+## 标准配置
 
 ```yaml
 # profiles.yaml
@@ -20,45 +22,49 @@ agent_profiles:
     model:
       id: gpt-5.4-mini
       # reasoning:
-      #   effort: high   # 可选；必须是该 session 广告的 value
+      #   effort: high   # 可选；须为该 entry 声明支持的档位
     # api_key: ${MY_ENV_NAME}
 ```
 
 | 字段 | 说明 |
 | --- | --- |
-| `executor` | coding agent 用 `acp`（不要用已废弃的 `executor: codex` 等） |
-| `- plugin: acp` / `options.entry` | **必填**；本机可用 id 以 `ageval executors -v` 为准 |
-| `model.reasoning.effort` | 可选；广告了 thinking selector 的 entry 走 `set_config_option`。`grok-build` 写进 `grok agent --reasoning-effort … stdio`。省略则保留 entry 缺省 |
-| `options.idle_timeout_seconds` | 可选；`session/prompt` 静默上限。任意 `session/update` 或 permission 会重置。省略或 ≤0 只用当前阶段的时钟。触发 `acp_idle_timeout`（仍受该时钟封顶：run 用 `wall_time_seconds`，evaluate 用 `evaluate_seconds`） |
-| `model.id` | 交给该 entry 的模型 |
-| `api_key` | 可选；`${ENV_NAME}` locator |
-| `base_url` | 可选；字面 URL 或 `${ENV_NAME}` |
+| `executor` | 接入 coding agent 时固定填 `acp`（不要使用已废弃的 `executor: codex` 等写法） |
+| `- plugin: acp` / `options.entry` | **必填**；本机可用入口 ID 以 `ageval executors -v` 输出为准 |
+| `model.id` | 传给该入口的模型标识 |
+| `model.reasoning.effort` | 可选；声明支持 thinking selector 的入口通过 `set_config_option` 下发（`grok-build` 传给 `--reasoning-effort`）；省略则沿用入口默认值 |
+| `options.idle_timeout_seconds` | 可选；单次 `session/prompt` 的静默上限（任意 `session/update` 或权限请求均会重置计时）。省略或 ≤ 0 时仅受阶段总时钟约束；超时报 `acp_idle_timeout` |
+| `api_key` | 可选；填写 `${ENV_NAME}` 环境变量引用 |
+| `base_url` | 可选；字面 `http(s)` URL 或 `${ENV_NAME}` 环境变量引用 |
 
-不要在 yaml 里写 command / version / install。版本钉在安装与镜像构建。
+不要在 YAML 中手写 `command`、`version` 或安装脚本；入口版本固定在安装与镜像构建阶段。
 
-evaluate 阶段的 ACP（如 `judge`）在 task.yaml 写了 `evaluation.environments`（按名的打分环境表）时，必须 `Agent.session("judge", environment="<name>")`，连到对应的那个打分 Host。run 阶段写了名字、或表里有名字时省略名字，一次失败。HTTP judge 忽略 `environment=`。
+若评估阶段的 ACP 角色（如 `judge`）运行在声明了 `evaluation.environments` 的任务中，必须通过 `Agent.session("judge", environment="<name>")` 显式指定目标评分环境（省略或传入未知名称会立即失败）；HTTP 裁判执行器会忽略 `environment=`。
 
-## 本机是否已安装
+## 检查本机就绪状态
 
 ```bash
 ageval executors -v
 ```
 
-`ageval executors -v` 按 entry 报三个信号：
+输出按入口汇报三项状态：
 
 | 信号 | 含义 |
 | --- | --- |
-| `engine_ready` | 该 entry 的 agent 运行时（`pi` / `codex` 这些 CLI）已装在本机 |
-| `acp_entry_ready` | 运行时之上的 ACP 入口已就绪 |
-| `credential_missing` | 声明的 credential 环境变量全空、binding 又没写 `api_key` |
+| `engine_ready` | 该入口依赖的底层 coding agent CLI（如 `pi`、`codex`）已在本机就绪 |
+| `acp_entry_ready` | 对应的 ACP 入口包装已就绪 |
+| `credential_missing` | 声明的凭据环境变量全部为空且配置未提供 `api_key` |
 
-需要密钥的 entry（如 `pi`）在 `--probe` / session-open 过不了检查就不能进入运行；支持 OAuth / 本机登录的 entry 只警告。子进程环境只投影 allowlist（`PATH` / `HOME` / `LANG`、entry 声明的 credential 名、binding 的 `api_key` / `base_url`）；宿主里未声明的 token 进不了 entry。
+- 需要 API Key 的入口（如 `pi`）在缺少凭据时，`--probe` 或会话初始化会直接失败；支持 OAuth 或本地登录的入口仅给出警告。
+- **最小环境变量投影**：子进程仅接收白名单内的环境变量（`PATH`、`HOME`、`LANG`、入口声明的凭据变量名以及配置中的 `api_key` / `base_url`），宿主环境中其他未声明的 token 不会泄漏进 Agent 进程。
 
-## 运行时切换
+## 运行期切换
 
 ```bash
-ageval run <dataset> --task <id> \
-  --set '/parameters/active_profile="main"'
+# 切换当前激活的 profile
+ageval run <dataset> --task <id> --set '/parameters/active_profile="main"'
+
+# 或直接通过内置 Agent 短 ID 与模型运行
+ageval run <dataset> --task <id> --agent pi --model glm-4.7
 ```
 
-父进程只维护**一个** ACP 客户端；各家协议翻译在 entry 进程外完成。也可以用 `--agent pi --model glm-4.7` 直接指定这次的 agent 与模型；非 ACP 的 Agent 运行时用 `--profiles` 整份替换。
+如需切换为非 ACP 运行时（`nooa`、`dsh`、`miniswe`、`terminus-2`、`openhands`），通过 `--profiles` 指定对应的插件配置文件即可。

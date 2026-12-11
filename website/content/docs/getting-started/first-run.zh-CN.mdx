@@ -1,50 +1,67 @@
 ---
 title: 首次运行
-description: 锁定配置、跑一道 task，找到结果目录。
+description: 检查本机环境、锁定配置、运行一道示例任务并在本地查看结果。
 ---
 
-CLI 的 dataset 参数始终是 **dataset 根**（含 `ageval.yaml` 的目录）或 **registry ref**（`<dataset_id>@<version>`），不是 `tasks/<id>/`。
+在 ageval 中，命令的第一个位置参数始终指向 **dataset 根目录**（包含 `ageval.yaml` 的目录）或 **Hub 引用**（`<org>/<name>@<version>`），而不是单个子目录 `tasks/<id>/`。
 
-## 从 Hub 运行
+## 运行前检查
+
+先确认本机可用的执行器与凭据状态；如果目标配置使用 Docker 环境，请先启动本机 Docker 引擎：
+
+```bash
+ageval executors -v
+```
+
+在输出中关注对应入口的 `engine_ready` 与 `acp_entry_ready` 状态；缺少所需环境变量时会标注 `credential_missing`。
+
+## 方式一：直接运行 Hub 上的公开数据集
+
+无需克隆仓库，直接通过 Hub 引用即可拉取、缓存并运行已发布的数据集（缓存可通过 `ageval cache` 查看或清理）：
 
 ```bash
 ageval registry list
 ageval lock official/minimal-demo@0.1.3 --task terminal-jsonl-agg
 ageval run  official/minimal-demo@0.1.3 --task terminal-jsonl-agg
-ageval lock <org>/<name>@<version> --task <task-id>
-ageval run  <org>/<name>@<version> --task <task-id>
 ```
 
-登录与 `registry list` 默认连公开 Hub（`https://ageval.zjureal.com`），不必先设 `AGEVAL_REGISTRY_URL`。registry ref 会把已发布的 dataset 下载并缓存到本机（`ageval cache` 查看 / 清理），再按锁定配置执行。默认 profiles 多为 **docker** 环境，需要本机 Docker 引擎；实际运行 coding agent 还需要 ACP 入口与凭据。
+## 方式二：运行仓库内的本地示例
 
-## 仓库内示例
-
-公开示例 [`examples/datasets/minimal-demo`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/minimal-demo) 随仓库 checkout 提供：
-
-<Callout type="info" title="开始之前">
-
-minimal-demo 默认 docker 环境，先确认 Docker 引擎已启动；再用 `ageval executors -v` 确认要用的 agent 是 `engine_ready` / `acp_entry_ready`，缺密钥会标 `credential_missing`。
-
-</Callout>
+如果已克隆仓库，可以直接运行 [`examples/datasets/minimal-demo`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/minimal-demo)：
 
 ```bash
+# 查看数据集包含的任务列表
 ageval tasks examples/datasets/minimal-demo
+
+# 锁定配置，或使用 --probe 仅检查环境与凭据就绪情况（不调用 Agent）
 ageval lock examples/datasets/minimal-demo --task terminal-jsonl-agg
-ageval run  examples/datasets/minimal-demo --task terminal-jsonl-agg
 ageval run  examples/datasets/minimal-demo --task terminal-jsonl-agg --probe
+
+# 正式运行单题
+ageval run  examples/datasets/minimal-demo --task terminal-jsonl-agg
 ```
 
-`ageval run` 在 TTY 下打印短 recap（单题含 `logs` 路径，整份 dataset 含 `summary` 路径）。管道或 `--json` 仍输出 JSON 文档。证据在 `.ageval/runs/<id>/`。
+## 查看结果
 
-| 词 | 说明 |
-| --- | --- |
-| **dataset** | 根 `ageval.yaml` + 若干 task |
-| **一次运行** | 一次 lock 之后的执行；目录 `.ageval/runs/<id>/` |
-| **环境** | 本机 / Docker / e2b / ssh / daytona |
+- 交互式终端下，`ageval run` 会打印精简摘要（单题含 `logs` 路径，整套数据集含 `summary` 路径）；在管道中或传入 `--json` 时输出完整 JSON 文档。
+- 单次运行的归档产物位于 `<dataset>/.ageval/runs/<run_id>/`。
+- 启动本地查看器以可视化方式浏览分数、阶段耗时与工具调用轨迹：
 
 ```bash
-ageval executors -v
 ageval view examples/datasets/minimal-demo --no-browser
 ```
 
-`--probe` 只做 lock + preflight，不 invoke。`--profiles` 整份替换配置文件。`--agent` 与 `--profiles` 互斥。`--model` 须配合 `--agent`。
+## 核心概念速览
+
+| 概念 | 含义 |
+| --- | --- |
+| **Dataset** | 以根 `ageval.yaml` 为入口的任务集合，包含一个或多个 task |
+| **Attempt** | 锁定配置后对单个 task 的一次独立执行，产物保存在 `.ageval/runs/<run_id>/` |
+| **Environment** | 运行隔离后端，支持 `local`、`docker`、`e2b`、`ssh` 与 `daytona` |
+
+## 常用运行开关
+
+- `--probe`：仅执行配置锁定与前置环境检查，不调用 Agent。
+- `--profiles <path>`：使用指定配置文件替换数据集默认的 `profiles.yaml`。
+- `--agent <id>`：绑定内置或已安装的 Agent 包（与 `--profiles` 互斥）。
+- `--model <id>`：临时覆盖本次运行的 `model.id`（须与 `--agent` 配合使用）。

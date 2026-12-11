@@ -1,27 +1,25 @@
 ---
 title: 仓库示例
-description: 怎么选 minimal-demo、Agent 包，以及从上游转过来的 dataset。
+description: 浏览仓库自带的数据集与 Agent 配置包示例，快速上手单任务、多角色、并发与 Harbor 评测。
 ---
 
-| 路径                                                                                                                | 适合                                                 |
-| ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| [`examples/datasets/minimal-demo`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/minimal-demo)     | 对话 / 终端 / 多 agent 案例；默认 docker             |
-| [`examples/agents`](https://github.com/ZJU-REAL/ageval/tree/main/examples/agents)                                   | `dsh` / `nooa` / `miniswe` / `terminus-2` / `openhands` 配方包，配合 `--agent`（内置 ACP 用 `--agent pi`） |
-| [`examples/datasets/tau3-airline-5`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/tau3-airline-5) | 上游 airline 对话域转换的五题缩略：双角色 + 独立评分 |
+仓库 `examples/` 目录内置了若干轻量、自包含的示例，适合在编写自己的数据集或插件前直接运行和参考。运行前可先通过 `ageval tasks <path>` 查看包含的任务列表。
 
-先 `ageval tasks <path>` 看成员列表。写自己的包时从 `minimal-demo` 抄结构最省事。
+| 示例路径 | 覆盖场景 |
+| --- | --- |
+| [`examples/datasets/minimal-demo`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/minimal-demo) | 终端命令聚合、对话与多角色综合示例（默认 Docker，推荐作为新数据集模板） |
+| [`examples/datasets/tau3-airline-5`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/tau3-airline-5) | 移植自 [tau2-bench](https://github.com/sierra-research/tau2-bench) airline 域的 5 题缩略集，演示 `user`/`service` 双角色与根目录 `shared/` 复用 |
+| [`examples/datasets/concurrent-research`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/concurrent-research) | 单任务内并发开启多个 Agent 会话的扇出示例 |
+| [`examples/datasets/harbor-hello`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/harbor-hello) | 使用 `--layout harbor` 直接运行原生 Harbor 目录结构的最小示例 |
+| [`examples/datasets/terminus-2-min`](https://github.com/ZJU-REAL/ageval/tree/main/examples/datasets/terminus-2-min) | 使用 `terminus-2` 插件驱动容器内 tmux 的最小示例 |
+| [`examples/agents`](https://github.com/ZJU-REAL/ageval/tree/main/examples/agents) | `dsh`、`nooa`、`miniswe`、`terminus-2`、`openhands` 的 `ageval.agent/1` 配方包（配合 `--agent` 使用；内置 ACP 直接用 `--agent pi` 等短 ID） |
 
-## `tau3-airline-5`
+## 关于 `tau3-airline-5`
 
-这是把 [tau2-bench](https://github.com/sierra-research/tau2-bench)（τ³-bench）的 **airline** 域接到 ageval 外层生命周期上的 dataset：`user` / `service` 双角色经 ACP 对话，工具与 DB 在包内 bridge 中执行，PASS 仅来自 `evaluator.py`（与 `run.py` 完成态分离）。本仓库只收 **五题**（`airline-00` … `airline-04`）；跨 task 的 bridge 与领域资产放在根目录 `shared/lib`、`shared/assets`，避免每个 task 再复制一份 `lib/`。
+该示例展示了如何将外部对话基准接入 ageval：
+- `user` 与 `service` 双角色通过 ACP 交互，工具与数据库桥接逻辑统一放在根目录 `shared/lib` 与 `shared/assets`，避免在 5 道题（`airline-00` 至 `airline-04`）下重复拷贝代码。
+- 仅执行 `ageval lock` 无需安装额外依赖；本地完整运行需按其 `requirements.txt` 安装固定版本的 `tau2`。
 
-本机完整 run 需要包内 `requirements.txt` 里的 `tau2` pin；只做 `ageval lock` 不必装。包内说明见仓库 [`examples/datasets/tau3-airline-5/README.md`](https://github.com/ZJU-REAL/ageval/blob/main/examples/datasets/tau3-airline-5/README.md)。入仓或发布都不会让评测结果更可信。
+## 完整规模基准数据集
 
-## 只在 Hub 上发布的 dataset
-
-本仓库 `examples/datasets/` 收录 **minimal-demo** 与 **五题缩略**的 `tau3-airline-5`。完整 50 题 airline 与其他热门 bench 的转换**不**再放进这个仓库，只通过 Hub 发布 + 上传整份运行结果，用来控制 clone 体积与 CI 路径：
-
-| 上游               | Hub 包 id（组织 `my-lab`）                      | 说明                                    |
-| ------------------ | ----------------------------------------------- | --------------------------------------- |
-| Terminal-Bench 2.0 | `terminal-bench-2` / 轻量 `terminal-bench-2-10` | docker + Harbor 风格 pytest 评测        |
-| MARBLE coding      | `marble-coding` / 轻量 `marble-coding-10`       | docker shared-container 多 agent coding |
+为控制仓库克隆体积与 CI 开销，完整规模的公开基准（如完整 50 题 airline、Terminal-Bench 2.0、MARBLE coding 等）不直接提交至代码仓库，而是通过 Hub 发布并直接用 `ageval run <org>/<name>@<version>` 拉取运行。

@@ -1,50 +1,47 @@
 ---
 title: 配置字段参考
-description: ageval.yaml / task.yaml 的字段和校验规则。
+description: ageval.yaml、task.yaml 与 profiles.yaml 的字段定义、校验规则及 Docker/Compose 运行选项。
 ---
 
-字段规则如下。
+所有配置文件均以 `format` 声明版本；未知格式会在 `ageval lock` 阶段立即报错（`invalid_format`）。
 
-## 根 `ageval.yaml`
+## 根目录 `ageval.yaml`
 
 | 字段 | 规则 |
 | --- | --- |
-| `format` | `ageval.dataset/1` |
-| `dataset_id` | 1–128；`^[a-z0-9]([a-z0-9._/-]*[a-z0-9])?$`；禁 `..` / `//`；推荐 `org/name` |
-| `version` | 非空 |
-| `tasks.root` | 默认 `tasks` |
-| `defaults` | 仅 `max_concurrent_tasks`（≥1） |
-| 禁止 | `harness` / `provider` / `limits` / `evaluation` / `agent_profiles` |
+| `format` | 固定为 `ageval.dataset/1` |
+| `dataset_id` | 1–128 字符，匹配 `^[a-z0-9]([a-z0-9._/-]*[a-z0-9])?$`，禁止 `..` 与 `//`（推荐 `org/name`） |
+| `version` | 非空字符串 |
+| `tasks.root` | 任务目录路径，默认 `tasks`（不包含任何任务时 `lock` 失败） |
+| `assets` / `prepare` | 可选数据集级下载资产（含 `sha256`）与受门控的准备脚本 |
+| `defaults` | 仅支持 `max_concurrent_tasks`（≥ 1） |
+| 禁止字段 | `harness`、`provider`、`limits`、`evaluation`、`agent_profiles`、`n_attempts` |
 
-**不在** yaml 里：`n_attempts` / Always-k（只走 CLI/job）。
+## 成员任务 `task.yaml`
 
-没有 task 的 dataset → lock 失败。未知 format → `invalid_format`。
+存在 `run.py`、`evaluator.py`、`environment/Dockerfile`、`environment/setup.sh` 时会自动识别，无需重复声明入口。成员一级子目录白名单为：`prompts`、`schemas`、`environment`、`evaluation`、`data`、`lib`、`upstream`、`solution`。
 
-## 成员 `task.yaml`
-
-| 区块 | 要点 |
+| 区块 | 规则 |
 | --- | --- |
-| `format` | `ageval.task/1` |
-| `task_id` | = 目录名 = `--task` |
-| `parameters` | 给 `run.py`（`ctx.params`） |
-| `agent_profiles` | 成员只写 `{id}`；ACP `entry` 写在根 `profiles.yaml` |
-| `limits` | `wall_time_seconds`（run，缺省 300）、`environment_seconds`（缺省 600）、`evaluate_seconds`（缺省 600）、`agent_invocations`（只计 run 阶段）、`agent_concurrency`（同时进行的 run 阶段 executor invoke，缺省 1） |
-| `artifacts.publishable` | id + path + producer |
-| `evaluation` | 可选 inputs / output；有 `evaluator.py` 就认 |
-| `provenance` | 可选 |
-| 禁止 | `harness:` 块、`provider.kind`、`assurance`、角色上的 `executor` / `api_key` |
+| `format` | 固定为 `ageval.task/1` |
+| `task_id` | 必须等于任务目录名及 `--task` 参数 |
+| `parameters` | 传给 `run.py`（`ctx.params`）；Docker 下的 `cpus`、`memory_mb`、`gpus`、`gpu_types`、`verifier_gpus` 也写在此处 |
+| `agent_profiles` | 仅声明逻辑角色 `{id}`，不写具体 `executor` 或 `api_key` |
+| `limits` | `wall_time_seconds`（run 阶段，默认 300）、`environment_seconds`（默认 600）、`evaluate_seconds`（默认 600）、`agent_invocations`（仅计 run 阶段）、`agent_concurrency`（run 阶段最大并发调用数，默认 1） |
+| `artifacts.publishable` | 声明 `id`、`path`、`producer` |
+| `evaluation` | 可选 `inputs`、`output` 及下表扩展字段 |
+| `provenance` | 可选上游来源与对齐声明 |
+| 禁止字段 | `harness`、`provider.kind`、`assurance`、`n_attempts`，以及角色上的 `executor` / `api_key` |
 
-可选的 `evaluation.*` 字段：
+### `evaluation.*` 可选字段
 
 | 字段 | 说明 |
 | --- | --- |
-| `evaluation.tmpfs_mb` | 环境内 evaluator `/tmp`（正整数 MiB），省略 32。**不是** `limits.*` |
-| `evaluation.environments` | 按名打分 Host（`dockerfile` 和/或 `docker_image`）。写出则必须 job `evaluate_host.isolated: true` + `environment: docker`，并忽略 `evaluate.Dockerfile` |
-| `evaluation.collect` | 打分前把声明的绝对路径从 attempt 容器和 compose service 拷到打分 Host。一条可以带 `command`、`service`、`timeout_sec`。省略或 `[]` 时这一步不跑：workspace 收获和打分脚本里的 `/app` 合并保持原样。命令失败或路径拷不到，这次 evaluate 是 ERROR |
+| `evaluation.tmpfs_mb` | 评估容器内 `/tmp` 容量（正整数 MiB，默认 32）；不属于 `limits.*` |
+| `evaluation.environments` | 命名多阶段评分镜像表（`dockerfile` 和/或 `docker_image`）；需配合 `evaluate_host.isolated: true` + `environment: docker`，并忽略 `evaluate.Dockerfile` |
+| `evaluation.collect` | 评分前从 Attempt 容器或 compose 服务复制指定绝对路径至评分容器（支持 `command`、`service`、`timeout_sec`）；复制或命令失败会记为 `ERROR` |
 
-有文件就认：`run.py`、`evaluator.py`、`environment/Dockerfile`、`environment/setup.sh`。
-
-## Job binding（`profiles.yaml`）
+## 运行配置 `profiles.yaml`
 
 ```yaml
 format: ageval.profiles/1
@@ -62,24 +59,20 @@ agent_profiles:
       - plugin: docker
 ```
 
-role 上可选 `label`。缺省：ACP 用 `options.entry`，其它路径用 `executor`。**不要**把 `options.agent` 当展示名。`--agent` 与 `--profiles` 互斥。`--model` 须配合 `--agent`，写入这次运行的 `model.id`。
+### 角色与 `model` 规范
 
-`model` 是嵌套对象。可以整段不写。写成字符串，或在 `options` 里平铺 `api`、`reasoning_effort`、`timeout`、`request_timeout`、`watchdog`、`extra_body`，lock 会失败。可选字段是 `api`（`chat` 或 `responses`）、`reasoning.effort`、`timeout`、`watchdog`、`extra`。没写的字段不会发到请求里。`reasoning.effort: max` 是别名：lock 把它改写成该模型 pin 里最高的 effort 档。pin 对不上这个模型，或该行没有 effort 列表，lock 失败。`options.upstream_stall_seconds` 省略是 3600，`0` 关闭这段等待。重试间隔固定 60 秒，不是配置字段。
+- **嵌套 `model` 对象**：可整段省略，但不能写成字符串，也不能在 `options` 下平铺 `api`、`reasoning_effort`、`timeout`、`request_timeout`、`watchdog`、`extra_body`（否则 `lock` 失败）。支持字段：`id`、`api`（`chat` / `responses`）、`reasoning.effort`、`timeout`、`watchdog`、`extra`。未填写的字段不会发往模型接口。
+- **`reasoning.effort: max`**：`lock` 阶段会自动展开为该模型目录记录的最高档位；若模型目录中无匹配记录或无 effort 列表，则 `lock` 失败。
+- **上游停滞检测**：`options.upstream_stall_seconds` 默认 `3600` 秒，设为 `0` 关闭（重试检测间隔固定为 60 秒）。
+- **展示名与 `overlays`**：角色支持可选 `label`（缺省时 ACP 取 `options.entry`，其余取 `executor`）；`overlays` 声明随 Hub 发布的附加文件集（路径必须以 `overlays/` 开头，禁止含明文密钥）。
 
-可选 `overlays` 是该 role 在 Hub 上的发布文件集（路径必须以 `overlays/` 开头）。列出的文件只能含 locator，不能含密钥。
+### Docker 与 Compose 选项
 
-可选 `evaluate_host.isolated: true`（Current：docker）：另起打分环境。与成员 `evaluation.environments` 一起用时，Core 按名懒启动多个 Host。
+- **`environment_options`**（Docker）：支持 `image`、`platform`、`network`、`user`、`egress`、`egress_allow`、`python_version`（官方镜像次版本如 `"3.13"`，默认 `"3.12"`，不静默回退）。
+- **受控出口（`egress: llm`）**：容器在 `environment` 阶段联网完成准备后，于 `run` 前切入私有 internal 网络，仅经白名单代理放行绑定 profile 的 `base_url` 主机与 `egress_allow` 中的额外主机名（要求默认 `bridge` 网络且无 compose sidecar；切换失败直接中止，不回退直连）。
+- **独立评估环境（`evaluate_host`）**：`evaluate_host.isolated: true` 开启独立 Docker 评分容器；`evaluate_host.environment_options` 支持 `network`、`egress`、`egress_allow`、`platform`、`user`、`python_version`（省略时仅继承 job 的 `platform`、`user`、`python_version`，不继承 Agent 的网络与出口策略）。
+- **Compose 侧车（`environment/compose.yaml`）**：侧车通过 `docker compose up -d` 启动（移除指向 `main` 的 `depends_on` 且不等待 healthcheck），Agent 容器仍以独立 `docker run` 启动并注册别名 `main` 供侧车访问。若声明了 `network_mode: service:<name>`（可来自 `compose.yaml` 的 `main`、任务 `parameters.network_mode` 或 `environment_options.network_mode`），Agent 容器通过 `--network container:<id>` 与该服务共享 `127.0.0.1`。`cap_add` 与 `main_environment` 仅应用于 Agent 容器的 `docker run`，不写入 `lock.json` 或 evidence，也不作用于评估容器。
 
-成员 `parameters` 的 `cpus`、`memory_mb`、`gpus`、`gpu_types`、`verifier_gpus` 在写出时是 docker 容器限额。机器没有所需 GPU 时，尝试以 `environment_gpu_unavailable` 失败。省略这些键时，`docker run` 保持今日形状。
+## `ageval lock` 常见失败原因
 
-docker 可选 `environment_options`：`image` / `platform` / `network` / `user` / `egress` / `egress_allow` / `python_version`。`python_version` 是官方镜像的 CPython minor（如 `"3.13"`；省略 = 3.12，形状 `^\d+\.\d+$`）；上游 tag 拉不到一次失败，不回退。`egress: llm` 时容器先联网完成准备，随后在 `run` 前切到一个私有 internal 网络，唯一出口是只放行绑定 profile `base_url` 主机的 allowlist 代理；`egress_allow` 是同一 map 上的额外 hostname 列表（省略 = 不加）。它要求默认 `bridge` 网络且没有 compose sidecar；切换失败会终止本次 attempt，不会恢复直连。`evaluate_host.environment_options` 可写 `network` / `egress` / `egress_allow` / `platform` / `user` / `python_version`（不是 `image`）；省略时打分 Host 只继承 job 的 `platform` / `user` / `python_version`，不继承 agent 的 `egress` / `egress_allow` / `network`。
-
-任务有 `environment/compose.yaml` 时，里面的服务用 `docker compose up -d` 启动。Agent 容器仍是单独的 `docker run`。`depends_on` 里指向 `main` 的条目在这次 up 中去掉。不等待这些服务的 healthcheck。接入 compose 项目网络时，Agent 容器同时注册主机名 `main`，侧车可以用这个名字访问它。`network_mode: service:<服务名>` 和没有 compose 文件的运行不注册这个别名。`network_mode: service:<服务名>` 来自 `environment/docker-compose.yaml` 的 service `main`、任务 `parameters.network_mode`，或 `environment_options.network_mode`。Agent 容器以 `--network container:<该服务的容器>` 启动，和那个服务共用网络，`127.0.0.1` 就是那个服务容器里的 `127.0.0.1`。`cap_add` 和 main 的 `environment`（`parameters.cap_add`、`parameters.main_environment`，或 `environment_options` 上的同名键）写在这次 `docker run` 上。打分容器不用这些声明。这些值留在 `docker run` 上，不写入 lock，也不写入 evidence。
-
-## 成员一级目录白名单
-
-`prompts` · `schemas` · `environment` · `evaluation` · `data` · `lib` · `upstream` · `solution`
-
-## lock 常见失败
-
-task_id 不一致 · format 错 · dataset_id 非法 · docker 无 Dockerfile · ACP 缺 entry · 密钥写进 yaml · 非法一级目录 · 没有 task
+`task_id` 与目录名不一致 · 未知 `format` · `dataset_id` 非法 · Docker 缺少 `Dockerfile` · ACP 缺少 `options.entry` · YAML 写入明文密钥 · 存在白名单外的一级目录 · 数据集下无任务。

@@ -1,41 +1,41 @@
 ---
-title: Results and PASS
-description: How to read Result; pass@k is a job metric, not a PASS for the whole dataset.
+title: Results, PASS boundaries, and evidence archives
+description: Understand PASS/FAIL/ERROR boundaries, pass@k summary contracts, archive retention flags, and evidence export.
 ---
 
-## Do not mix these up
+## Verdict boundaries
 
-1. `run.py` completed **≠** PASS  
-2. Trajectory / tokens / agent self-report **≠** score (including `evaluation/observation.jsonl` and `evaluation/checks.json`)  
-3. PASS / FAIL comes only from the `evaluator.py` return value  
-4. Whole-dataset / job aggregates (including pass@k) **≠** a PASS for the whole dataset  
-5. A post-run analyzer report **≠** a score, and it does not rewrite `evaluation/checks.json`  
-6. A provider failure during `run` is not a capability verdict. It skips `evaluate` and seals as `ERROR` with title `agent_invoke_failed`
+1. `run.py` finishing cleanly does **not** mean `PASS`.
+2. Trajectory text, token counts, `evaluation/observation.jsonl`, `evaluation/checks.json`, and Agent self-reports are **never** verdicts.
+3. `PASS` and `FAIL` come **solely** from the return value of `evaluator.py`.
+4. Suite aggregates (including `pass@k`) are summary statistics, not a suite-level binary `PASS`.
+5. Offline analysis reports (`ageval results analyze`) are observational only and never modify `PASS` / `FAIL` or `checks.json`.
+6. Fatal upstream invocation failures during `run` skip `evaluate` and seal as `ERROR` (`agent_invoke_failed`), never `FAIL`.
 
-## On the terminal
+## Status and failure categories
 
-- **Result**: status and evaluation for this run  
-- **`logs`**: evidence path under the dataset root (e.g. `.ageval/runs/<run_id>`; typical when `k=1`)  
-- Whole-dataset `pass_rate` / `mean_score`: job summary  
+| Category | Meaning |
+| --- | --- |
+| **Config / lock error** | Fails before execution starts |
+| **PASS** | Returned by `evaluator.py`; `result.json` has `error: null` |
+| **FAIL** | Returned by `evaluator.py` (including low scores); `result.json` has `error: null` |
+| **Run-phase limit hit** | After `wall_time_seconds` or `agent_invocations` is reached, `evaluator.py` still scores and `limit` records the triggered key |
+| **Execution ERROR** | Environment failure, evaluator crash, or `environment` / `evaluate` timeout; `error` records `phase`, `title` (`ScriptError` preserves its title; other exceptions use class name), and `message` |
+| **Agent invoke ERROR** | Non-retryable `ModelConfigError`, unrecovered `TransportStall`, or `StallExhausted` during `run`; skips `evaluate` and retains recovery files for in-place retry |
 
-## Always-k and pass@k / pass^k
+## Always-k and `pass@k` / `pass^k` contract
 
-After Always-k (`-k` / `--n-attempts`), the whole-dataset `summary.json` → `metrics` includes:
+When run with `-k N` / `--n-attempts N`, `<dataset>/.ageval/suite-runs/<suite_run_id>/summary.json` writes under `metrics`:
 
 | Key | Meaning |
 | --- | --- |
-| `pass_at_k` | pass@k (unbiased “≥1 success”; Harbor-style) |
-| `pass_power_k` | pass^k (all-k success estimate) |
-| `n_attempts` | Always-k budget for this job (CLI / job only — not `task.yaml`) |
-| `k_values` | k list computed for this summary |
-| `per_task` | Per-task `n` / `c` and per-k maps (audit) |
-| Whole-dataset score | **Mean over tasks** for that metric (omit tasks with too few samples) |
+| `pass_at_k` | Mean unbiased `pass@k` across tasks (tasks with fewer than `k` samples are excluded from the denominator) |
+| `pass_power_k` | Mean `pass^k` (probability all `k` attempts pass) across tasks |
+| `n_attempts` | Configured Always-k budget (CLI/job-only; excluded from `task.yaml` and `config_fingerprint`) |
+| `k_values` | List of `k` values computed in this summary |
+| `per_task` | Per-task `n`, `c`, and per-`k` audit breakdown |
 
-Attempts that carry `fork` stay out of the default pass@k and pass^k counts. They remain visible as their own rows.
-
-### Contract: `metrics.pass_at_k` / `pass_power_k`
-
-Each key is a **stringified k** (`"1"`, `"2"`, `"5"`, …). Value shape:
+Both `metrics.pass_at_k` and `pass_power_k` use stringified `k` keys:
 
 ```json
 {
@@ -44,47 +44,30 @@ Each key is a **stringified k** (`"1"`, `"2"`, `"5"`, …). Value shape:
 }
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `value` | Mean over tasks that can compute that k; `null` if none |
-| `n_tasks` | Tasks included in that k’s denominator |
-| `incomplete_tasks` | Tasks omitted (e.g. pass@k when `n < k`) |
+- `value` is the mean over eligible tasks (`null` if none qualify); `n_tasks` is the denominator count; `incomplete_tasks` is the count excluded due to `n < k`.
+- Forked and replayed child Attempts are excluded from default `pass@k` / `pass^k`.
+- `ageval results upload-suite` recomputes missing `k` metrics locally before posting; multi-attempt `task_refs` include `n`, `c`, and `attempt_run_ids`.
 
-**Upload / Registry:**
+## Evidence archive and export
 
-- `ageval results upload-suite` **ensures / recomputes** k metrics locally (from `attempts[]` or per-task `n`/`c`) before POST of the full `metrics` blob.
-- Registry stores `metrics_json` as-is; list/get suite **does not strip** `pass_at_k` / `pass_power_k`.
-- First-class columns remain `pass_rate` / `mean_score`; k metrics live under `metrics`.
-- **Not** part of `config_fingerprint` / job identity; different k jobs may sit side by side.
-- Legacy suites without k data: missing `metrics.pass_at_k` → Hub shows `—`.
+Single-Attempt archives live under `<dataset>/.ageval/runs/<run_id>/` and retain by default after sealing:
+- `lock.json`, `result.json`, `trajectory.jsonl`, `summary.json`
+- `task-artifacts/**` (reused by `ageval results regrade`)
+- `verifier-collect/**`, `evaluation/observation.jsonl`, and `evaluation/checks.json` when present
 
-**`task_refs` (multi-attempt):** may include `n`, `c`, `attempt_run_ids` (plus primary `run_id`) for audit and `--with-attempts`.
+Three independent retention flags control extra artifacts:
 
-## What Hub actually lists
-
-| Upload command | Artifact | Hub primary UI |
+| Flag | Default | Extra files retained when enabled |
 | --- | --- | --- |
-| `ageval results upload --run …` | Single Attempt | **Usually not** on Dataset Leaderboard / Task Jobs |
-| `ageval results upload-suite --suite-run …` | Suite row + metrics / task_refs | **Leaderboard** only when complete and release-bound; incomplete or draft-bound rows stay on Task Jobs |
-| `… --with-attempts` | Also packs attempt dirs | Jobs can open Attempt detail / trajectory |
+| `--keep-recovery-state` | Pruned after sealing (auto-kept on interruption or `agent_invoke_failed`) | `activity.jsonl`, `checkpoints/`, `replay-input.json` (used by `--resume`, `--fork`, and `replay`) |
+| `--keep-vendor-raw` | Pruned after sealing | Per-invocation `backend_raw/` responses, intermediate event logs, and `evaluator_raw.json` |
+| `--keep-workspace` | Removed on cleanup | Host workspace directory |
 
-So: to show whole-dataset results on the public board, **run the whole dataset → upload-suite** against a published release. Uploading one task is not enough.
+To export a redacted trajectory copy from an archive:
 
-## Local view
+```bash
+ageval evidence --help
+ageval run <dataset> --task <id> --keep-vendor-raw
+```
 
-`ageval view` opens a dataset root, a directory of dataset roots, or a cached registry ref. The header is Datasets, Jobs, Agents, and Plugins. Jobs → Tasks → Attempt is the results path for the package you pick.  
-Attempt pages may show **Timing** (and **Tokens** when present). When `analysis/<analyzer>/report.json` exists, the evidence tabs include **Analysis**. It lists those observations and is not a score. Trajectory steps follow file order (thought next to the tools it precedes). A step may show a duration when the row has `elapsed_ms`. Verifier may show `evaluation/checks.json` as a structured preview in the file tree (and a Trajectory / Files toggle when `observation.jsonl` is also present).
-
-## Failure kinds
-
-| Kind | Intuition |
-| --- | --- |
-| Config / lock | Never entered formal execution |
-| Execution ERROR | Failed inside the boundary. `error` stores phase, title, and message. A `ScriptError` keeps the title you passed; other exceptions use the class name. Viewer and Hub show that title beside ERROR. PASS and FAIL leave `error` empty |
-| Agent invoke ERROR | A run-phase `ModelConfigError`, unrecovered `TransportStall`, or `StallExhausted` from any Agent session. `evaluate` does not run; the recovery bundle is retained. An explicit resume restarts the failed invoke in the same Attempt and overwrites the stale ERROR |
-| FAIL | Evaluator says no |
-| PASS | Evaluator says yes |
-| Run-phase limit | Evaluator still scores; `limit` is `wall_time_seconds` or `agent_invocations` |
-| Phase clock | Environment or evaluate expiry is ERROR |
-
-Exit codes: current CLI + skill `ageval-cli`.
+Exports are checked for redaction so plaintext secrets are never included. Browse local archives with `ageval view`, or upload full-dataset suites with `ageval results upload-suite` (plus `--with-attempts` for trajectory replay on Hub).
