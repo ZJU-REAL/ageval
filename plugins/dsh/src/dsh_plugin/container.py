@@ -137,8 +137,14 @@ class DshBoxExecutor:
     async def _prepare(self) -> None:
         if self._prepared:
             return
+        import ageval.evidence.trajectory_events as _traj_events
+
         await self._host.upload(self._plugin_root / "worker" / "ageval_executor_dsh.py", BOX_WORKER)
         await self._host.upload(self._plugin_root / "src" / "dsh_plugin", f"{BOX_SRC}/dsh_plugin")
+        await self._host.upload(
+            Path(_traj_events.__file__),
+            f"{BOX_SRC}/ageval/evidence/trajectory_events.py",
+        )
         await self._host.upload(self._plugin_root / "compositions", BOX_COMPOSITIONS)
         await _ensure_import(
             self._host,

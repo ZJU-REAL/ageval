@@ -1,7 +1,9 @@
 """Map NVIDIA nooa event_manager dumps to ``ageval.trajectory.event/1``.
 
 Vendor-native rows stay in ``backend_raw/``. This module never emits ACP
-``session_update`` shapes.
+``session_update`` shapes. Imports only the pure-stdlib
+``ageval.evidence.trajectory_events`` builder so it runs identically on host
+and inside uploaded container boxes.
 
 ``items()`` only returns events the backend *recorded* for the LLM. Runtime
 events (``LLMComplete``, ``BeforeTurn``, …) use ``Role.RUNTIME_EVENT`` and
@@ -11,20 +13,33 @@ are notify-only — they must be tapped via ``on("*")`` during invoke.
 from __future__ import annotations
 
 import json
-import math
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from ageval.evidence.trajectory_events import (
+    DEFAULT_TEXT_CLIP,
+    EVENT_SCHEMA_VERSION,
+    EventTiming,
+    TrajectoryEvent,
+    TrajectoryEventBuilder,
+    coerce_elapsed_ms,
+    coerce_event_at,
+    extract_timing,
+    infer_tool_kind,
+    iso_delta_ms,
+    parse_tool_args,
+    stringify_value,
+    utc_now_iso,
+)
+
 _TAP_ERRORS = (TypeError, ValueError, AttributeError, KeyError, RuntimeError)
 
-SCHEMA = "ageval.trajectory.event/1"
+SCHEMA = EVENT_SCHEMA_VERSION
 _SOURCE = "nooa"
-_OPAQUE_CLIP = 8_000
 _SKIP_KINDS = frozenset(
     {
         "BeforeTurn",
@@ -50,10 +65,10 @@ class EventTap:
     _active: list[EventTap] = []
 
     def __init__(self) -> None:
-        self._rows: list[dict[str, Any]] = []
+        self._rows: list[dict[str, object]] = []
         self._seen: set[str] = set()
         self._unsubs: list[Callable[[], None]] = []
-        self.stats: dict[str, Any] = {"attached": False, "add_calls": 0}
+        self.stats: dict[str, object] = {"attached": False, "add_calls": 0}
 
     def attach(self, agent: Any) -> EventTap:
         em = _event_manager(agent)
@@ -82,7 +97,8 @@ class EventTap:
 
             def _patched(em: Any, event: Any, *args: Any, **kwargs: Any) -> Any:
                 for tap in list(EventTap._active):
-                    tap.stats["add_calls"] = int(tap.stats.get("add_calls") or 0) + 1
+                    prev = tap.stats.get("add_calls")
+                    tap.stats["add_calls"] = (prev if isinstance(prev, int) else 0) + 1
                     tap._on_event(event)
                 return EventTap._orig_add(em, event, *args, **kwargs)
 
@@ -101,7 +117,7 @@ class EventTap:
         return out
 
     async def _on_python(self, ctx: Any, nxt: Any) -> Any:
-        started_at = _utc_now_iso()
+        started_at = utc_now_iso()
         t0 = time.monotonic()
         out = await nxt(ctx)
         elapsed_ms = max(0.0, (time.monotonic() - t0) * 1000.0)
@@ -126,10 +142,10 @@ class EventTap:
             )
         tool_calls = getattr(resp, "tool_calls", None) or []
         reasoning = getattr(resp, "reasoning_content", None) or ""
-        calls: list[dict[str, Any]] = []
+        calls: list[dict[str, object]] = []
         for call in tool_calls:
-            if isinstance(call, dict):
-                calls.append(call)
+            if isinstance(call, Mapping):
+                calls.append({str(k): v for k, v in call.items()})
                 continue
             calls.append(
                 {
@@ -139,7 +155,7 @@ class EventTap:
                     "function_name": str(
                         getattr(call, "function_name", None) or getattr(call, "name", "") or "tool"
                     ),
-                    "arguments": _as_args(getattr(call, "arguments", None)),
+                    "arguments": parse_tool_args(getattr(call, "arguments", None)),
                 }
             )
         if reasoning or calls:
@@ -162,8 +178,8 @@ class EventTap:
         code = getattr(ctx, "code", None)
         result = getattr(ctx, "result", None)
         call_id = f"tap_py_{len(self._rows) + 1}"
-        args = {"code": code} if isinstance(code, str) and code else {}
-        start_row: dict[str, Any] = {
+        args: dict[str, object] = {"code": code} if isinstance(code, str) and code else {}
+        start_row: dict[str, object] = {
             "event_type": "ToolCallEvent",
             "id": call_id,
             "tool_call_id": call_id,
@@ -179,7 +195,7 @@ class EventTap:
         error = getattr(result, "error", None) if result is not None else None
         value = getattr(result, "returned_value", None) if result is not None else None
         success = bool(getattr(result, "success", True)) if result is not None else True
-        end_row: dict[str, Any] = {
+        end_row: dict[str, object] = {
             "event_type": "PythonOutput",
             "id": f"{call_id}_out",
             "tool_call_id": call_id,
@@ -191,8 +207,9 @@ class EventTap:
         }
         if started_at:
             end_row["started_at"] = started_at
-        if elapsed_ms is not None and math.isfinite(elapsed_ms) and elapsed_ms >= 0:
-            end_row["elapsed_ms"] = float(elapsed_ms)
+        valid_elapsed = coerce_elapsed_ms(elapsed_ms)
+        if valid_elapsed is not None:
+            end_row["elapsed_ms"] = valid_elapsed
         self._ingest(end_row)
 
     def _ingest(self, ev: Any, *, tag: Any = None) -> None:
@@ -205,7 +222,7 @@ class EventTap:
         if isinstance(vendor_ts, str) and vendor_ts.strip():
             row.setdefault("at", vendor_ts.strip())
         elif "at" not in row:
-            row["at"] = _utc_now_iso()
+            row["at"] = utc_now_iso()
         key = _row_key(row)
         if key in self._seen:
             # Later ToolCallEvent updates carry the result — replace, keep start.
@@ -226,7 +243,7 @@ class EventTap:
         self._rows.append(row)
         _emit_nooa_step(row)
 
-    def finish(self, agent: Any | None = None) -> list[dict[str, Any]]:
+    def finish(self, agent: Any | None = None) -> list[dict[str, object]]:
         if agent is not None:
             for tag, ev in _iter_recorded(agent):
                 self._ingest(ev, tag=tag)
@@ -256,15 +273,16 @@ def _step_log() -> Path:
     return Path(root) / "steps.jsonl"
 
 
-def _emit_nooa_step(row: dict[str, Any]) -> None:
+def _emit_nooa_step(row: Mapping[str, object]) -> None:
     kind = str(row.get("event_type") or "")
     if kind == "ToolCallEvent":
-        step = {
+        raw_args = row.get("arguments")
+        step: dict[str, object] = {
             "type": "tool_call",
             "tool_call_id": str(row.get("tool_call_id") or row.get("id") or ""),
             "name": str(row.get("name") or "tool"),
             "tool_kind": "other",
-            "arguments": row.get("arguments") if isinstance(row.get("arguments"), dict) else {},
+            "arguments": dict(raw_args) if isinstance(raw_args, Mapping) else {},
         }
     elif kind == "PythonOutput":
         step = {
@@ -297,7 +315,7 @@ def attach_event_tap(agent: Any) -> EventTap:
     return EventTap().attach(agent)
 
 
-def dump_native_events(agent: Any) -> list[dict[str, Any]]:
+def dump_native_events(agent: Any) -> list[dict[str, object]]:
     """Snapshot recorded events (active + archived). Prefer ``EventTap``."""
     tap = EventTap()
     for tag, ev in _iter_recorded(agent):
@@ -306,45 +324,46 @@ def dump_native_events(agent: Any) -> list[dict[str, Any]]:
 
 
 def to_ageval_trajectory_events(
-    raw_events: list[dict[str, Any]] | tuple[dict[str, Any], ...],
+    raw_events: Sequence[Mapping[str, object]],
     *,
     session_id: str = "nooa",
-) -> list[dict[str, Any]]:
+) -> list[TrajectoryEvent]:
     """Native nooa dump → Core-owned trajectory events."""
-    out: list[dict[str, Any]] = []
-    seq = 0
+    builder = TrajectoryEventBuilder(source=_SOURCE, session_id=session_id, track_spans=True)
     emitted_tools: set[str] = set()
     pending_code: str | None = None
-    started_at: dict[str, str] = {}
     llm_started_at: str | None = None
     pending_llm_elapsed: float | None = None
     last_llm_elapsed: float | None = None
-    last_return: dict[str, Any] | None = None
+    last_return: Mapping[str, object] | None = None
     has_vendor_tools = any(
-        isinstance(row, dict)
+        isinstance(row, Mapping)
         and _event_type(row) in {"ToolCallEvent", "ToolCall", "PythonOutput"}
         and not str(row.get("id") or "").startswith("tap_")
         for row in raw_events
     )
 
-    def _next() -> int:
-        nonlocal seq
-        seq += 1
-        return seq
+    def _consume_llm_timing() -> EventTiming | None:
+        nonlocal pending_llm_elapsed
+        if pending_llm_elapsed is None or pending_llm_elapsed <= 0:
+            return None
+        timing = EventTiming(elapsed_ms=float(pending_llm_elapsed))
+        pending_llm_elapsed = None
+        return timing
 
     for raw in raw_events:
-        if not isinstance(raw, dict):
+        if not isinstance(raw, Mapping):
             continue
         if has_vendor_tools and str(raw.get("id") or "").startswith("tap_"):
             continue
         et = _event_type(raw)
         if et == "LLMCallStart":
-            llm_started_at = _coerce_event_at(raw)
+            llm_started_at = coerce_event_at(raw)
             continue
         if et == "LLMCallEnd":
-            end_at = _coerce_event_at(raw)
+            end_at = coerce_event_at(raw)
             if llm_started_at and end_at:
-                pending_llm_elapsed = _iso_delta_ms(llm_started_at, end_at)
+                pending_llm_elapsed = iso_delta_ms(llm_started_at, end_at)
                 if pending_llm_elapsed and pending_llm_elapsed > 0:
                     last_llm_elapsed = pending_llm_elapsed
             llm_started_at = None
@@ -354,201 +373,160 @@ def to_ageval_trajectory_events(
         if et == "Task":
             text = str(raw.get("prompt") or "")
             if text:
-                out.append(_text(_next(), session_id, "thought", text))
+                builder.thought(text)
         elif et in {"Message", "TextOnlyReply"}:
             text = raw.get("content")
             if not isinstance(text, str):
                 text = str(text or "")
             if text:
-                row = _text(_next(), session_id, "assistant", text)
-                pending_llm_elapsed = _attach_llm_elapsed(row, pending_llm_elapsed)
-                out.append(row)
+                builder.assistant(text, timing=_consume_llm_timing())
         elif et == "LLMOutput":
             text = raw.get("content")
             if not isinstance(text, str):
                 text = str(text or "")
             if text and _looks_like_code(text):
                 pending_code = text
-                row = _text(_next(), session_id, "thought", text)
-                pending_llm_elapsed = _attach_llm_elapsed(row, pending_llm_elapsed)
-                out.append(row)
+                builder.thought(text, timing=_consume_llm_timing())
             elif text:
-                row = _text(_next(), session_id, "assistant", text)
-                pending_llm_elapsed = _attach_llm_elapsed(row, pending_llm_elapsed)
-                out.append(row)
+                builder.assistant(text, timing=_consume_llm_timing())
         elif et in {"Reasoning", "Error", "Feedback"}:
             text = raw.get("content")
             if text:
-                row = _text(_next(), session_id, "thought", str(text))
-                pending_llm_elapsed = _attach_llm_elapsed(row, pending_llm_elapsed)
-                out.append(row)
+                builder.thought(str(text), timing=_consume_llm_timing())
         elif et in {"ToolCallEvent", "ToolCall"}:
-            seq, pending_code = _emit_tool_pair(
-                out,
-                seq,
-                session_id,
+            pending_code = _emit_tool_pair(
+                builder,
                 raw,
                 emitted_tools,
-                started_at,
                 pending_code=pending_code,
             )
             name = str(raw.get("name") or raw.get("tool") or "")
             if name == "return_result":
                 last_return = raw
         elif et == "PythonOutput":
-            seq, pending_code = _emit_python_output(
-                out,
-                seq,
-                session_id,
+            pending_code = _emit_python_output(
+                builder,
                 raw,
                 emitted_tools,
-                started_at,
                 pending_code=pending_code,
             )
         elif et == "LLMComplete":
             reason = raw.get("reasoning_content")
             if isinstance(reason, str) and reason.strip():
-                row = _text(_next(), session_id, "thought", reason)
-                pending_llm_elapsed = _attach_llm_elapsed(row, pending_llm_elapsed)
-                out.append(row)
+                builder.thought(reason, timing=_consume_llm_timing())
             # Proposed calls on the LLM row are not the execute span.
             # ToolCallEvent + PythonOutput own start/end when present.
             if has_vendor_tools:
                 continue
-            for call in raw.get("tool_calls") or []:
-                if not isinstance(call, dict):
+            tool_calls = raw.get("tool_calls")
+            if not isinstance(tool_calls, list):
+                continue
+            for call in tool_calls:
+                if not isinstance(call, Mapping):
                     continue
                 call_id = str(call.get("tool_call_id") or call.get("id") or "")
                 if call_id and call_id in emitted_tools:
                     continue
                 name = str(call.get("function_name") or call.get("name") or "tool")
-                args = _as_args(call.get("arguments"))
-                fake = {
-                    "tool_call_id": call_id or f"nooa_llm_{seq + 1}",
+                fake: dict[str, object] = {
+                    "tool_call_id": call_id or f"nooa_llm_{builder.seq + 1}",
                     "name": name,
-                    "arguments": args,
+                    "arguments": parse_tool_args(call.get("arguments")),
                 }
-                seq, pending_code = _emit_tool_pair(
-                    out,
-                    seq,
-                    session_id,
+                pending_code = _emit_tool_pair(
+                    builder,
                     fake,
                     emitted_tools,
-                    started_at,
                     pending_code=pending_code,
                 )
                 if name == "return_result":
                     last_return = fake
         else:
-            seq = _next()
-            out.append(
-                {
-                    "schema": SCHEMA,
-                    "seq": seq,
-                    "session_id": session_id,
-                    "source": _SOURCE,
-                    "kind": "opaque",
-                    "payload": _clip(raw),
-                }
-            )
-    has_assistant = any(ev.get("channel") == "assistant" for ev in out)
+            builder.opaque(raw)
+
+    has_assistant = any(ev.get("channel") == "assistant" for ev in builder.events)
     if last_return is not None and last_llm_elapsed and last_llm_elapsed > 0 and not has_assistant:
         payload = last_return.get("arguments")
         if payload is None:
             payload = last_return.get("result")
-        text = _stringify_result(payload) if payload is not None else ""
+        text = stringify_value(payload) if payload is not None else ""
         if text:
-            row = _text(_next(), session_id, "assistant", text)
-            row["elapsed_ms"] = float(last_llm_elapsed)
-            out.append(row)
-    return out
+            builder.assistant(text, timing=EventTiming(elapsed_ms=float(last_llm_elapsed)))
+    return builder.events
 
 
 def _emit_tool_pair(
-    out: list[dict[str, Any]],
-    seq: int,
-    session_id: str,
-    raw: dict[str, Any],
+    builder: TrajectoryEventBuilder,
+    raw: Mapping[str, object],
     emitted_tools: set[str],
-    started_at: dict[str, str],
     *,
     pending_code: str | None,
-) -> tuple[int, str | None]:
-    seq += 1
-    call_id = str(raw.get("tool_call_id") or raw.get("id") or f"nooa_tool_{seq}")
+) -> str | None:
+    call_id = str(raw.get("tool_call_id") or raw.get("id") or f"nooa_tool_{builder.seq + 1}")
     name = str(raw.get("name") or raw.get("tool") or "tool")
-    args = _as_args(raw.get("arguments"))
-    if pending_code and not args and _tool_kind(name) == "execute":
+    args = parse_tool_args(raw.get("arguments"))
+    tool_kind = infer_tool_kind(name)
+    if pending_code and not args and tool_kind == "execute":
         args = {"code": pending_code}
         pending_code = None
+    timing = extract_timing(raw)
     if call_id not in emitted_tools:
-        start = {
-            "schema": SCHEMA,
-            "seq": seq,
-            "session_id": session_id,
-            "source": _SOURCE,
-            "kind": "tool",
-            "phase": "start",
-            "tool_call_id": call_id,
-            "title": name,
-            "function_name": name,
-            "tool_kind": _tool_kind(name),
-            "status": "pending",
-            "args": args,
-        }
-        _attach_timing(start, raw)
-        _remember_start(started_at, call_id, start)
-        out.append(start)
+        builder.tool_call(
+            call_id,
+            title=name,
+            function_name=name,
+            tool_kind=tool_kind,
+            status="pending",
+            args=args,
+            timing=timing,
+        )
         emitted_tools.add(call_id)
     else:
-        _remember_start(started_at, call_id, {"at": _coerce_event_at(raw)})
+        builder.remember_tool_start(call_id, coerce_event_at(raw))
     if raw.get("result") is not None:
-        seq += 1
         result = raw["result"]
-        update = {
-            "schema": SCHEMA,
-            "seq": seq,
-            "session_id": session_id,
-            "source": _SOURCE,
-            "kind": "tool",
-            "phase": "update",
-            "tool_call_id": call_id,
-            "title": name,
-            "function_name": name,
-            "tool_kind": _tool_kind(name),
-            "status": "failed" if _is_error_result(result) else "completed",
-            "content": _stringify_result(result),
-            "raw_output": result,
-        }
-        _attach_timing(update, raw)
+        update_timing = timing
         # Folded ToolCallEvent.timestamp is the start, not the end.
         if _event_type(raw) in {"ToolCallEvent", "ToolCall"}:
-            start_iso = started_at.get(call_id)
-            if start_iso:
-                update["started_at"] = start_iso
+            start_iso = builder.tool_start_at(call_id)
             if "elapsed_ms" not in raw and "ended_at" not in raw:
-                update.pop("ended_at", None)
-                if update.get("at") == start_iso:
-                    update.pop("at", None)
-                    update.pop("elapsed_ms", None)
-        _apply_span(update, started_at, call_id)
-        out.append(update)
-    return seq, pending_code
+                same_ts = update_timing.at == start_iso
+                update_timing = EventTiming(
+                    at=None if same_ts else update_timing.at,
+                    started_at=start_iso or update_timing.started_at,
+                    ended_at=None,
+                    elapsed_ms=None if same_ts else update_timing.elapsed_ms,
+                )
+            elif start_iso:
+                update_timing = EventTiming(
+                    at=update_timing.at,
+                    started_at=start_iso,
+                    ended_at=update_timing.ended_at,
+                    elapsed_ms=update_timing.elapsed_ms,
+                )
+        builder.observation(
+            call_id,
+            title=name,
+            function_name=name,
+            tool_kind=tool_kind,
+            status="failed" if _is_error_result(result) else "completed",
+            content=stringify_value(result),
+            raw_output=result,
+            timing=update_timing,
+            derive_span=True,
+        )
+    return pending_code
 
 
 def _emit_python_output(
-    out: list[dict[str, Any]],
-    seq: int,
-    session_id: str,
-    raw: dict[str, Any],
+    builder: TrajectoryEventBuilder,
+    raw: Mapping[str, object],
     emitted_tools: set[str],
-    started_at: dict[str, str],
     *,
     pending_code: str | None,
-) -> tuple[int, str | None]:
-    seq += 1
-    call_id = str(raw.get("tool_call_id") or f"nooa_py_{seq}")
-    payload = {
+) -> str | None:
+    call_id = str(raw.get("tool_call_id") or f"nooa_py_{builder.seq + 1}")
+    payload: dict[str, object] = {
         k: raw.get(k)
         for k in (
             "execution_status",
@@ -565,155 +543,34 @@ def _emit_python_output(
         in {"", "none", "complete", "completed"}
         else "failed"
     )
-    args: dict[str, Any] = {}
+    args: dict[str, object] = {}
     if pending_code:
         args = {"code": pending_code}
         pending_code = None
+    timing = extract_timing(raw)
     if call_id not in emitted_tools:
-        start = {
-            "schema": SCHEMA,
-            "seq": seq,
-            "session_id": session_id,
-            "source": _SOURCE,
-            "kind": "tool",
-            "phase": "start",
-            "tool_call_id": call_id,
-            "title": "execute_python",
-            "function_name": "execute_python",
-            "tool_kind": "execute",
-            "status": "pending",
-            "args": args,
-        }
-        _attach_timing(start, raw)
-        _remember_start(started_at, call_id, start)
-        out.append(start)
+        builder.tool_call(
+            call_id,
+            title="execute_python",
+            function_name="execute_python",
+            tool_kind="execute",
+            status="pending",
+            args=args,
+            timing=timing,
+        )
         emitted_tools.add(call_id)
-        seq += 1
-    update = {
-        "schema": SCHEMA,
-        "seq": seq,
-        "session_id": session_id,
-        "source": _SOURCE,
-        "kind": "tool",
-        "phase": "update",
-        "tool_call_id": call_id,
-        "title": "execute_python",
-        "function_name": "execute_python",
-        "tool_kind": "execute",
-        "status": status,
-        "content": _python_obs_text(payload),
-        "raw_output": payload,
-    }
-    _attach_timing(update, raw)
-    _apply_span(update, started_at, call_id)
-    out.append(update)
-    return seq, pending_code
-
-
-def _text(seq: int, session_id: str, channel: str, text: str) -> dict[str, Any]:
-    return {
-        "schema": SCHEMA,
-        "seq": seq,
-        "session_id": session_id,
-        "source": _SOURCE,
-        "kind": "text",
-        "channel": channel,
-        "text": text,
-    }
-
-
-def _utc_now_iso() -> str:
-    now = datetime.now(UTC)
-    stamp = now.strftime("%Y-%m-%dT%H:%M:%S")
-    if now.microsecond:
-        stamp = f"{stamp}.{now.microsecond:06d}".rstrip("0")
-    return stamp + "Z"
-
-
-def _attach_timing(ev: dict[str, Any], raw: dict[str, Any]) -> None:
-    at = _coerce_event_at(raw)
-    if at:
-        ev["at"] = at
-    for key in ("elapsed_ms", "elapsedMs", "duration_ms", "durationMs"):
-        val = raw.get(key)
-        if isinstance(val, bool) or not isinstance(val, int | float):
-            continue
-        if not math.isfinite(val) or val < 0:
-            continue
-        ev["elapsed_ms"] = float(val)
-        break
-    started = raw.get("started_at") or raw.get("startedAt")
-    if isinstance(started, str) and started.strip():
-        ev["started_at"] = started.strip()
-    ended = raw.get("ended_at") or raw.get("endedAt")
-    if isinstance(ended, str) and ended.strip():
-        ev["ended_at"] = ended.strip()
-
-
-def _coerce_event_at(raw: dict[str, Any]) -> str | None:
-    for key in ("timestamp", "created_at", "started_at", "at"):
-        val = raw.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return None
-
-
-def _remember_start(started_at: dict[str, str], call_id: str, ev: dict[str, Any]) -> None:
-    at = ev.get("started_at") or ev.get("at")
-    if isinstance(at, str) and at and call_id not in started_at:
-        started_at[call_id] = at
-        ev.setdefault("started_at", at)
-
-
-def _apply_span(ev: dict[str, Any], started_at: dict[str, str], call_id: str) -> None:
-    # Remembered ToolCallEvent start wins. PythonOutput.started_at is often the
-    # output timestamp (same as ended_at) and must not zero the span.
-    start_iso = started_at.get(call_id)
-    if not start_iso and isinstance(ev.get("started_at"), str):
-        start_iso = ev["started_at"]
-    if start_iso:
-        ev["started_at"] = start_iso
-        started_at.setdefault(call_id, start_iso)
-    end_iso = ev.get("ended_at") if isinstance(ev.get("ended_at"), str) else None
-    if not end_iso and isinstance(ev.get("at"), str):
-        end_iso = ev["at"]
-    if end_iso:
-        ev["ended_at"] = end_iso
-    if ev.get("elapsed_ms") is None and start_iso and end_iso:
-        elapsed = _iso_delta_ms(start_iso, end_iso)
-        if elapsed is not None and elapsed > 0:
-            ev["elapsed_ms"] = elapsed
-
-
-def _attach_llm_elapsed(ev: dict[str, Any], elapsed_ms: float | None) -> float | None:
-    if elapsed_ms is None or elapsed_ms <= 0:
-        return elapsed_ms
-    ev["elapsed_ms"] = float(elapsed_ms)
-    return None
-
-
-def _iso_delta_ms(started: str, ended: str) -> float | None:
-    a = _parse_iso(started)
-    b = _parse_iso(ended)
-    if a is None or b is None:
-        return None
-    delta = (b - a).total_seconds() * 1000.0
-    if delta < 0:
-        return 0.0
-    return round(delta, 3)
-
-
-def _parse_iso(value: str) -> datetime | None:
-    text = value.strip()
-    if text.endswith("Z"):
-        text = text[:-1] + "+00:00"
-    try:
-        parsed = datetime.fromisoformat(text)
-    except ValueError:
-        return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=UTC)
-    return parsed.astimezone(UTC)
+    builder.observation(
+        call_id,
+        title="execute_python",
+        function_name="execute_python",
+        tool_kind="execute",
+        status=status,
+        content=_python_obs_text(payload),
+        raw_output=payload,
+        timing=timing,
+        derive_span=True,
+    )
+    return pending_code
 
 
 def _event_manager(agent: Any) -> Any | None:
@@ -754,7 +611,7 @@ def _iter_recorded(agent: Any) -> list[tuple[Any, Any]]:
     return out
 
 
-def _event_type(raw: dict[str, Any]) -> str:
+def _event_type(raw: Mapping[str, object]) -> str:
     for key in ("event_type", "type", "kind"):
         val = raw.get(key)
         if isinstance(val, str) and val:
@@ -774,10 +631,10 @@ def _safe_len(fn: Any, obj: Any = None) -> int | None:
     return None
 
 
-def _event_to_dict(ev: Any) -> dict[str, Any] | None:
+def _event_to_dict(ev: Any) -> dict[str, object] | None:
     try:
-        if isinstance(ev, dict):
-            row = dict(ev)
+        if isinstance(ev, Mapping):
+            row: dict[str, object] | None = {str(k): v for k, v in ev.items()}
         elif hasattr(ev, "model_dump") and callable(ev.model_dump):
             dumped: Any = None
             with suppress(_TAP_ERRORS):
@@ -785,17 +642,15 @@ def _event_to_dict(ev: Any) -> dict[str, Any] | None:
             if not isinstance(dumped, dict):
                 with suppress(_TAP_ERRORS):
                     dumped = ev.model_dump()
-            row = dumped if isinstance(dumped, dict) else None
-            if row is not None:
-                row = _jsonable(row)
+            row = _jsonable(dumped) if isinstance(dumped, dict) else None
         else:
             row = None
         if row is None:
             row = {
                 "event_type": type(ev).__name__,
-                "repr": str(ev)[:_OPAQUE_CLIP],
+                "repr": str(ev)[:DEFAULT_TEXT_CLIP],
             }
-        name = type(ev).__name__ if not isinstance(ev, dict) else _event_type(row)
+        name = type(ev).__name__ if not isinstance(ev, Mapping) else _event_type(row)
         if name and "event_type" not in row:
             row["event_type"] = name
         return row
@@ -806,7 +661,7 @@ def _event_to_dict(ev: Any) -> dict[str, Any] | None:
 def _jsonable(value: Any) -> Any:
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
-    if isinstance(value, dict):
+    if isinstance(value, Mapping):
         return {str(k): _jsonable(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [_jsonable(v) for v in value]
@@ -823,7 +678,7 @@ def _jsonable(value: Any) -> Any:
     return str(value)
 
 
-def _row_key(row: dict[str, Any]) -> str:
+def _row_key(row: Mapping[str, object]) -> str:
     eid = row.get("id")
     if eid:
         return f"id:{eid}"
@@ -842,30 +697,8 @@ def _looks_like_code(text: str) -> bool:
     return any(n in text for n in needles) and "\n" in text
 
 
-def _as_args(value: Any) -> dict[str, Any]:
-    if isinstance(value, dict):
-        return value
-    if isinstance(value, str) and value.strip():
-        with suppress(json.JSONDecodeError):
-            parsed = json.loads(value)
-            if isinstance(parsed, dict):
-                return parsed
-    return {}
-
-
-def _tool_kind(name: str) -> str:
-    lowered = name.lower()
-    if "python" in lowered or "exec" in lowered or "bash" in lowered or "shell" in lowered:
-        return "execute"
-    if "read" in lowered or "cat" in lowered:
-        return "read"
-    if "write" in lowered or "edit" in lowered:
-        return "edit"
-    return "other"
-
-
-def _is_error_result(result: Any) -> bool:
-    if isinstance(result, dict):
+def _is_error_result(result: object) -> bool:
+    if isinstance(result, Mapping):
         status = str(result.get("status") or result.get("execution_status") or "").lower()
         if status in {"error", "failed", "fail"}:
             return True
@@ -874,16 +707,7 @@ def _is_error_result(result: Any) -> bool:
     return False
 
 
-def _stringify_result(result: Any) -> str:
-    if isinstance(result, str):
-        return result
-    try:
-        return json.dumps(result, ensure_ascii=False, default=str)
-    except TypeError:
-        return str(result)
-
-
-def _python_obs_text(payload: dict[str, Any]) -> str:
+def _python_obs_text(payload: Mapping[str, object]) -> str:
     parts: list[str] = []
     stdout = payload.get("stdout")
     stderr = payload.get("stderr")
@@ -896,15 +720,5 @@ def _python_obs_text(payload: dict[str, Any]) -> str:
     if error:
         parts.append(str(error))
     if value is not None and not parts:
-        parts.append(_stringify_result(value))
+        parts.append(stringify_value(value))
     return "\n".join(parts)
-
-
-def _clip(raw: dict[str, Any]) -> dict[str, Any]:
-    try:
-        blob = json.dumps(raw, ensure_ascii=False, default=str)
-    except TypeError:
-        return {"repr": str(raw)[:_OPAQUE_CLIP]}
-    if len(blob) <= _OPAQUE_CLIP:
-        return raw
-    return {"clipped": True, "preview": blob[:_OPAQUE_CLIP]}

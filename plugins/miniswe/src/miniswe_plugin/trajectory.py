@@ -2,40 +2,51 @@
 
 Shape matches Core fold / Viewer: ``kind: tool`` + ``tool_call_id`` +
 ``phase: start|update`` (same contract as openai-http). No ACP
-``session_update``. Importable without ageval Core.
+``session_update``.
 """
 
 from __future__ import annotations
 
 import json
 from collections import deque
-from typing import Any
+from collections.abc import Mapping, Sequence
+from typing import Literal
 
-SCHEMA = "ageval.trajectory.event/1"
+from ageval.evidence.trajectory import (
+    DEFAULT_TEXT_CLIP,
+    EVENT_SCHEMA_VERSION,
+    TrajectoryEvent,
+    TrajectoryEventBuilder,
+    clip_text,
+)
+
+SCHEMA = EVENT_SCHEMA_VERSION
 _SOURCE = "miniswe"
 
 
-def _as_dict(raw: Any) -> dict[str, Any]:
-    return raw if isinstance(raw, dict) else {}
+def _as_mapping(raw: object) -> Mapping[str, object]:
+    return raw if isinstance(raw, Mapping) else {}
 
 
-def _actions_from_message(raw: dict[str, Any], extra: dict[str, Any]) -> list[dict[str, Any]]:
+def _actions_from_message(
+    raw: Mapping[str, object], extra: Mapping[str, object]
+) -> list[dict[str, object]]:
     actions = extra.get("actions")
     if isinstance(actions, list):
-        out = [a for a in actions if isinstance(a, dict)]
+        out = [dict(a) for a in actions if isinstance(a, Mapping)]
         if out:
             return out
     tcs = raw.get("tool_calls")
     if not isinstance(tcs, list):
         return []
-    parsed: list[dict[str, Any]] = []
+    parsed: list[dict[str, object]] = []
     for tc in tcs:
-        if not isinstance(tc, dict):
+        if not isinstance(tc, Mapping):
             continue
-        fn = tc.get("function") if isinstance(tc.get("function"), dict) else {}
-        args = fn.get("arguments") if isinstance(fn, dict) else None
+        fn = tc.get("function") if isinstance(tc.get("function"), Mapping) else {}
+        args = fn.get("arguments")
         cmd = ""
-        if isinstance(args, dict):
+        if isinstance(args, Mapping):
             cmd = str(args.get("command") or "")
         elif isinstance(args, str) and args.strip():
             try:
@@ -44,249 +55,175 @@ def _actions_from_message(raw: dict[str, Any], extra: dict[str, Any]) -> list[di
                 cmd = args
             else:
                 cmd = str(obj.get("command") or "") if isinstance(obj, dict) else args
-        parsed.append(
-            {
-                "command": cmd,
-                "tool_call_id": str(tc.get("id") or ""),
-            }
-        )
+        parsed.append({"command": cmd, "tool_call_id": str(tc.get("id") or "")})
     return parsed
 
 
-def _thought_text(raw: dict[str, Any]) -> str:
+def _thought_text(raw: Mapping[str, object]) -> str:
     """OpenAI-compatible thinking text. Not provider-specific."""
     for key in ("reasoning_content", "reasoning"):
         value = raw.get(key)
         if isinstance(value, str) and value.strip():
-            return value.strip()[-8000:]
+            return clip_text(value.strip(), limit=DEFAULT_TEXT_CLIP, tail=True)
     return ""
 
 
-def _call_id(action: dict[str, Any], *, seq: int, index: int) -> str:
+def _responses_thought(raw: Mapping[str, object]) -> str:
+    thought = _thought_text(raw)
+    if thought:
+        return thought
+    output = raw.get("output")
+    if not isinstance(output, list):
+        return ""
+    for item in output:
+        if not isinstance(item, Mapping):
+            continue
+        if item.get("type") == "reasoning":
+            thought = _thought_text(item) or thought
+        summary = item.get("summary")
+        if isinstance(summary, list):
+            bits = [str(s.get("text") or s) for s in summary if isinstance(s, (dict, str))]
+            if bits:
+                thought = clip_text(" ".join(bits).strip(), limit=DEFAULT_TEXT_CLIP, tail=True)
+    return thought
+
+
+def _action_call_id(action: Mapping[str, object], *, next_seq: int, index: int) -> str:
     for key in ("tool_call_id", "id", "call_id"):
         raw = action.get(key)
         if isinstance(raw, str) and raw.strip():
             return raw.strip()
-    return f"miniswe_{seq}_{index}"
+    return f"miniswe_{next_seq}_{index}"
+
+
+def _emit_bash_actions(
+    builder: TrajectoryEventBuilder,
+    pending: deque[str],
+    raw: Mapping[str, object],
+    extra: Mapping[str, object],
+) -> None:
+    pending.clear()
+    for i, action in enumerate(_actions_from_message(raw, extra)):
+        call_id = _action_call_id(action, next_seq=builder.seq + 1, index=i)
+        pending.append(call_id)
+        cmd = str(action.get("command") or action.get("cmd") or "")
+        builder.tool_call(
+            call_id,
+            function_name="bash",
+            title="bash",
+            args={"command": cmd},
+            status="pending",
+        )
+
+
+def _emit_observation(
+    builder: TrajectoryEventBuilder,
+    pending: deque[str],
+    *,
+    raw_id: object,
+    returncode: object,
+    content: str,
+    raw_output: object,
+) -> None:
+    if isinstance(raw_id, str) and raw_id.strip():
+        call_id = raw_id.strip()
+    elif pending:
+        call_id = pending.popleft()
+    else:
+        call_id = f"miniswe_{builder.seq + 1}_obs"
+    try:
+        code = int(str(returncode)) if not isinstance(returncode, int) else returncode
+    except (TypeError, ValueError):
+        code = 1
+    normalized_raw = (
+        None
+        if raw_output is None
+        else (raw_output if isinstance(raw_output, str) else str(raw_output))
+    )
+    builder.observation(
+        call_id,
+        function_name="bash",
+        title="bash",
+        content=clip_text(content, limit=DEFAULT_TEXT_CLIP),
+        status="completed" if code == 0 else "failed",
+        raw_output=normalized_raw,
+    )
 
 
 def to_ageval_trajectory_events(
-    messages: list[dict[str, Any]] | tuple[dict[str, Any], ...],
+    messages: Sequence[Mapping[str, object]],
     *,
     session_id: str = "miniswe",
-) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    seq = 0
+) -> list[TrajectoryEvent]:
+    builder = TrajectoryEventBuilder(source=_SOURCE, session_id=session_id)
     pending: deque[str] = deque()
     for raw in messages:
-        if not isinstance(raw, dict):
+        if not isinstance(raw, Mapping):
             continue
         role = str(raw.get("role") or "")
-        extra = _as_dict(raw.get("extra"))
+        extra = _as_mapping(raw.get("extra"))
         rc = extra.get("returncode")
         msg_type = str(raw.get("type") or "")
+
         # Responses API observation (function_call_output) — no chat role.
         if msg_type == "function_call_output" and rc is not None:
-            seq += 1
-            raw_id = raw.get("call_id") or raw.get("tool_call_id")
-            if isinstance(raw_id, str) and raw_id.strip():
-                call_id = raw_id.strip()
-            elif pending:
-                call_id = pending.popleft()
-            else:
-                call_id = f"miniswe_{seq}_obs"
-            try:
-                code = int(rc)
-            except (TypeError, ValueError):
-                code = 1
-            content = str(raw.get("output") or raw.get("content") or extra.get("raw_output") or "")
             raw_output = extra.get("raw_output")
             if raw_output is None:
                 raw_output = extra.get("output")
-            event: dict[str, Any] = {
-                "schema": SCHEMA,
-                "seq": seq,
-                "session_id": session_id,
-                "source": _SOURCE,
-                "kind": "tool",
-                "phase": "update",
-                "tool_call_id": call_id,
-                "function_name": "bash",
-                "title": "bash",
-                "content": content[:8000],
-                "status": "completed" if code == 0 else "failed",
-            }
-            if raw_output is not None:
-                event["raw_output"] = raw_output if isinstance(raw_output, str) else str(raw_output)
-            out.append(event)
+            _emit_observation(
+                builder,
+                pending,
+                raw_id=raw.get("call_id") or raw.get("tool_call_id"),
+                returncode=rc,
+                content=str(
+                    raw.get("output") or raw.get("content") or extra.get("raw_output") or ""
+                ),
+                raw_output=raw_output,
+            )
             continue
+
         # Responses API model turn (object=response) with extra.actions from LitellmResponseModel.
         if raw.get("object") == "response" or (
             isinstance(raw.get("output"), list) and isinstance(extra.get("actions"), list)
         ):
-            thought = _thought_text(raw)
-            if not thought:
-                # Some gateways put reasoning on output message items.
-                for item in raw.get("output") or []:
-                    if not isinstance(item, dict):
-                        continue
-                    if item.get("type") == "reasoning":
-                        thought = _thought_text(item) or thought
-                    summary = item.get("summary")
-                    if isinstance(summary, list):
-                        bits = [
-                            str(s.get("text") or s) for s in summary if isinstance(s, (dict, str))
-                        ]
-                        if bits:
-                            thought = " ".join(bits).strip()[-8000:]
+            thought = _responses_thought(raw)
             if thought:
-                seq += 1
-                out.append(
-                    {
-                        "schema": SCHEMA,
-                        "seq": seq,
-                        "session_id": session_id,
-                        "source": _SOURCE,
-                        "kind": "text",
-                        "channel": "thought",
-                        "text": thought,
-                    }
-                )
-            pending.clear()
-            for i, action in enumerate(_actions_from_message(raw, extra)):
-                seq += 1
-                call_id = _call_id(action, seq=seq, index=i)
-                pending.append(call_id)
-                cmd = str(action.get("command") or action.get("cmd") or "")
-                out.append(
-                    {
-                        "schema": SCHEMA,
-                        "seq": seq,
-                        "session_id": session_id,
-                        "source": _SOURCE,
-                        "kind": "tool",
-                        "phase": "start",
-                        "tool_call_id": call_id,
-                        "function_name": "bash",
-                        "title": "bash",
-                        "args": {"command": cmd},
-                        "status": "pending",
-                    }
-                )
+                builder.thought(thought)
+            _emit_bash_actions(builder, pending, raw, extra)
             continue
+
         if role in {"system", "user"} and rc is None:
-            seq += 1
-            out.append(
-                {
-                    "schema": SCHEMA,
-                    "seq": seq,
-                    "session_id": session_id,
-                    "source": _SOURCE,
-                    "kind": "text",
-                    "channel": role,
-                    "text": str(raw.get("content") or "")[:8000],
-                }
-            )
+            channel: Literal["system", "user"] = "system" if role == "system" else "user"
+            builder.text(channel, str(raw.get("content") or ""), clip=DEFAULT_TEXT_CLIP)
             continue
+
         if role == "assistant":
             thought = _thought_text(raw)
             if thought:
-                seq += 1
-                out.append(
-                    {
-                        "schema": SCHEMA,
-                        "seq": seq,
-                        "session_id": session_id,
-                        "source": _SOURCE,
-                        "kind": "text",
-                        "channel": "thought",
-                        "text": thought,
-                    }
-                )
+                builder.thought(thought)
             spoken = raw.get("content")
             spoken_text = spoken.strip() if isinstance(spoken, str) else ""
             if spoken_text:
-                seq += 1
-                out.append(
-                    {
-                        "schema": SCHEMA,
-                        "seq": seq,
-                        "session_id": session_id,
-                        "source": _SOURCE,
-                        "kind": "text",
-                        "channel": "assistant",
-                        "text": spoken_text[:8000],
-                    }
-                )
-            pending.clear()
-            for i, action in enumerate(_actions_from_message(raw, extra)):
-                seq += 1
-                call_id = _call_id(action, seq=seq, index=i)
-                pending.append(call_id)
-                cmd = str(action.get("command") or action.get("cmd") or "")
-                out.append(
-                    {
-                        "schema": SCHEMA,
-                        "seq": seq,
-                        "session_id": session_id,
-                        "source": _SOURCE,
-                        "kind": "tool",
-                        "phase": "start",
-                        "tool_call_id": call_id,
-                        "function_name": "bash",
-                        "title": "bash",
-                        "args": {"command": cmd},
-                        "status": "pending",
-                    }
-                )
+                builder.assistant(spoken_text, clip=DEFAULT_TEXT_CLIP)
+            _emit_bash_actions(builder, pending, raw, extra)
             continue
+
         if role in {"tool", "user"} and rc is not None:
-            seq += 1
-            raw_id = raw.get("tool_call_id")
-            if isinstance(raw_id, str) and raw_id.strip():
-                call_id = raw_id.strip()
-            elif pending:
-                call_id = pending.popleft()
-            else:
-                call_id = f"miniswe_{seq}_obs"
-            try:
-                code = int(rc)
-            except (TypeError, ValueError):
-                code = 1
-            content = str(
-                raw.get("content") or extra.get("output") or extra.get("raw_output") or ""
-            )
             raw_output = extra.get("raw_output")
             if raw_output is None:
                 raw_output = extra.get("output")
-            event: dict[str, Any] = {
-                "schema": SCHEMA,
-                "seq": seq,
-                "session_id": session_id,
-                "source": _SOURCE,
-                "kind": "tool",
-                "phase": "update",
-                "tool_call_id": call_id,
-                "function_name": "bash",
-                "title": "bash",
-                "content": content[:8000],
-                "status": "completed" if code == 0 else "failed",
-            }
-            if raw_output is not None:
-                event["raw_output"] = raw_output if isinstance(raw_output, str) else str(raw_output)
-            out.append(event)
-            continue
-        if role == "exit":
-            seq += 1
-            out.append(
-                {
-                    "schema": SCHEMA,
-                    "seq": seq,
-                    "session_id": session_id,
-                    "source": _SOURCE,
-                    "kind": "text",
-                    "channel": "exit",
-                    "text": str(raw.get("content") or extra.get("exit_status") or ""),
-                }
+            _emit_observation(
+                builder,
+                pending,
+                raw_id=raw.get("tool_call_id"),
+                returncode=rc,
+                content=str(
+                    raw.get("content") or extra.get("output") or extra.get("raw_output") or ""
+                ),
+                raw_output=raw_output,
             )
-    return out
+            continue
+
+        if role == "exit":
+            builder.text("exit", str(raw.get("content") or extra.get("exit_status") or ""))
+    return builder.events

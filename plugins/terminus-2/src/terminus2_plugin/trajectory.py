@@ -2,75 +2,53 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping, Sequence
 
+from ageval.evidence.trajectory import (
+    DEFAULT_TEXT_CLIP,
+    EVENT_SCHEMA_VERSION,
+    TrajectoryEvent,
+    TrajectoryEventBuilder,
+    clip_text,
+)
 from terminus2_plugin import PLUGIN_ID
 
-SCHEMA = "ageval.trajectory.event/1"
+SCHEMA = EVENT_SCHEMA_VERSION
 
 
 def episode_events(
-    records: list[dict[str, Any]],
+    records: Sequence[Mapping[str, object]],
     *,
     session_id: str,
-) -> list[dict[str, Any]]:
+) -> list[TrajectoryEvent]:
     """Tool start/update rows for each keystroke batch, plus analysis as thought."""
-    out: list[dict[str, Any]] = []
-    seq = 0
+    builder = TrajectoryEventBuilder(source=PLUGIN_ID, session_id=session_id)
     for record in records:
         analysis = str(record.get("analysis") or "").strip()
         if analysis:
-            seq += 1
-            out.append(
-                {
-                    "schema": SCHEMA,
-                    "seq": seq,
-                    "session_id": session_id,
-                    "source": PLUGIN_ID,
-                    "kind": "text",
-                    "channel": "thought",
-                    "text": analysis[:8000],
-                }
-            )
-        keystrokes = str(record.get("keystrokes") or "")
+            builder.thought(analysis, clip=DEFAULT_TEXT_CLIP)
         if "keystrokes" not in record:
             continue
-        seq += 1
+        keystrokes = str(record.get("keystrokes") or "")
         stored = record.get("tool_call_id")
-        call_id = stored if isinstance(stored, str) and stored else f"terminus2_{seq}"
-        out.append(
-            {
-                "schema": SCHEMA,
-                "seq": seq,
-                "session_id": session_id,
-                "source": PLUGIN_ID,
-                "kind": "tool",
-                "phase": "start",
-                "tool_call_id": call_id,
-                "function_name": "tmux",
-                "title": "tmux",
-                "args": {"keystrokes": keystrokes[:4000], "duration": record.get("duration")},
-                "status": "pending",
-            }
+        stored_id = stored if isinstance(stored, str) and stored else None
+        start = builder.tool_call(
+            stored_id,
+            function_name="tmux",
+            title="tmux",
+            args={"keystrokes": keystrokes[:4000], "duration": record.get("duration")},
+            status="pending",
+            id_prefix="terminus2",
         )
-        seq += 1
         completed = bool(record.get("completed", True))
-        out.append(
-            {
-                "schema": SCHEMA,
-                "seq": seq,
-                "session_id": session_id,
-                "source": PLUGIN_ID,
-                "kind": "tool",
-                "phase": "update",
-                "tool_call_id": call_id,
-                "function_name": "tmux",
-                "title": "tmux",
-                "content": str(record.get("screen") or "")[:8000],
-                "status": "completed" if completed else "failed",
-            }
+        builder.observation(
+            str(start["tool_call_id"]),
+            function_name="tmux",
+            title="tmux",
+            content=clip_text(str(record.get("screen") or ""), limit=DEFAULT_TEXT_CLIP),
+            status="completed" if completed else "failed",
         )
-    return out
+    return builder.events
 
 
 __all__ = ["SCHEMA", "episode_events"]
