@@ -13,7 +13,6 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
 
 from ageval.config.errors import (
     ERROR_INVALID_PACKAGE,
@@ -48,7 +47,7 @@ _ENTROPY_MIN_LEN = 32
 _ENTROPY_MIN = 4.5
 
 
-def overlay_paths_from_job_overlay(overlay: Mapping[str, Any] | None) -> list[str]:
+def overlay_paths_from_job_overlay(overlay: Mapping[str, object] | None) -> list[str]:
     """Unique ``overlays/…`` paths from secret-free ``job_overlay.bindings``."""
     if not isinstance(overlay, Mapping):
         return []
@@ -71,7 +70,7 @@ def overlay_paths_from_job_overlay(overlay: Mapping[str, Any] | None) -> list[st
         return []
 
 
-def parse_overlay_paths(raw: Any, *, location: str) -> list[str]:
+def parse_overlay_paths(raw: object, *, location: str) -> list[str]:
     """Validate the ``overlays`` list shape and return normalized paths."""
     if raw is None:
         return []
@@ -92,7 +91,7 @@ def parse_overlay_paths(raw: Any, *, location: str) -> list[str]:
     return out
 
 
-def normalize_overlay_path(raw: Any, *, location: str) -> str:
+def normalize_overlay_path(raw: object, *, location: str) -> str:
     """Package-relative path that must start with ``overlays/``."""
     if not isinstance(raw, str) or not raw.strip():
         raise ConfigError(
@@ -240,7 +239,7 @@ def scan_overlay_files(files: Iterable[Path], *, location: str) -> None:
 
 
 def overlay_root_for_binding(
-    binding: Mapping[str, Any],
+    binding: Mapping[str, object],
     dataset_root: Path | None,
     *,
     resolve_agent_root: Callable[[str], Path] | None = None,
@@ -260,7 +259,7 @@ def overlay_root_for_binding(
 
 def assert_job_overlay_files(
     dataset_root: Path,
-    overlay: Mapping[str, Any] | None,
+    overlay: Mapping[str, object] | None,
     *,
     resolve_agent_root: Callable[[str], Path] | None = None,
 ) -> None:
@@ -283,7 +282,7 @@ def assert_job_overlay_files(
 
 def assert_overlays_at_lock(
     overlay_root: Path | None,
-    binding: Mapping[str, Any],
+    binding: Mapping[str, object],
     *,
     location: str,
 ) -> None:

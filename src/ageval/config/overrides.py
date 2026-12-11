@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
-from typing import Any
 
 from ageval.config.constants import ALLOWLISTED_OVERRIDE_POINTERS
 from ageval.config.errors import ERROR_INVALID_OVERRIDE, ConfigError
-from ageval.config.profiles import is_profile_override_pointer
+from ageval.config.profile_overrides import is_profile_override_pointer
 
 
 def is_allowlisted_override_pointer(pointer: str) -> bool:
@@ -17,7 +16,7 @@ def is_allowlisted_override_pointer(pointer: str) -> bool:
     return is_profile_override_pointer(pointer)
 
 
-def parse_set_override(raw: str) -> tuple[str, Any]:
+def parse_set_override(raw: str) -> tuple[str, object]:
     """Parse ``<JSON Pointer>=<JSON value>`` into a pointer and decoded value."""
     if "=" not in raw:
         raise ConfigError(
@@ -49,14 +48,14 @@ def parse_set_override(raw: str) -> tuple[str, Any]:
     return pointer, value
 
 
-def apply_json_pointer(doc: dict[str, Any], pointer: str, value: Any) -> None:
+def apply_json_pointer(doc: dict[str, object], pointer: str, value: object) -> None:
     """Set an allowlisted leaf via JSON Pointer (no document-root structural replace)."""
     if pointer == "" or pointer == "/":
         raise ConfigError(ERROR_INVALID_OVERRIDE, "cannot replace document root", location=pointer)
     parts = [p for p in pointer.split("/") if p != ""]
     # Unescape JSON Pointer tokens (~1 → /, ~0 → ~).
     tokens = [p.replace("~1", "/").replace("~0", "~") for p in parts]
-    cursor: Any = doc
+    cursor: object = doc
     for token in tokens[:-1]:
         if not isinstance(cursor, dict) or token not in cursor:
             raise ConfigError(

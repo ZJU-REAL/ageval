@@ -78,8 +78,10 @@ def test_validate_port_requires_url_and_pin() -> None:
         }
     )
     assert ok["kind"] == "port"
-    assert ok["upstream"]["commit"] == "abc123def"
-    assert ok["parity"]["claims"] == ["protocol"]
+    upstream = ok.get("upstream")
+    parity = ok.get("parity")
+    assert upstream is not None and upstream.get("commit") == "abc123def"
+    assert parity is not None and parity.get("claims") == ["protocol"]
 
 
 def test_merge_task_overrides_dataset() -> None:

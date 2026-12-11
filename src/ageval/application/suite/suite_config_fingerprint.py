@@ -15,7 +15,10 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from ageval.config.schema_types import JobOverlayDict
 
 # Fields allowed in actors_summary / fingerprint material (no secrets).
 _ACTOR_KEYS = ("profile_id", "entry", "executor", "model", "options")
@@ -594,7 +597,7 @@ def _suite_level_job_overlay(
     *,
     overrides: dict[str, Any] | None = None,
     profiles_path: Path | str | None = None,
-) -> dict[str, Any] | None:
+) -> JobOverlayDict | None:
     """Full Dataset profiles.yaml (+ binding overrides) as secret-free overlay."""
     from ageval.config.env_refs import expand_profile_env_refs
     from ageval.config.profiles import (

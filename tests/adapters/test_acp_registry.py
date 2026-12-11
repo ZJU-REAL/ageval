@@ -336,7 +336,8 @@ def test_user_entry_lock_stores_snapshot_and_changes_digest() -> None:
     blob = json.dumps(thaw(snap))
     for banned in ("install_command", "fixed_env", "source", "/Users", "/opt", "/home"):
         assert banned not in blob
-    assert list(locked_to_summary(first).as_dict()["acp_user_entries"]) == ["kimi"]
+    summary_entries = locked_to_summary(first).as_dict()["acp_user_entries"]
+    assert isinstance(summary_entries, dict) and list(summary_entries) == ["kimi"]
     _home_file(
         _kimi_doc(
             acp_version="1.2.4",

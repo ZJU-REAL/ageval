@@ -124,8 +124,8 @@ def test_override_on_an_unnamed_role_inherits_the_rest() -> None:
     job = _job({"*": dict(ACP_SOLVER)})
     apply_profile_override(job, "/agent_profiles/solver/model/id", "opus")
     (row,) = merge_job_onto_slots([{"id": "solver"}], job)
-    assert row["model"]["id"] == "opus"
-    assert row["extensions"][0]["options"]["entry"] == "pi"
+    assert row["model"] == {"id": "opus"}
+    assert row["extensions"] == [{"plugin": "acp", "options": {"entry": "pi"}}]
 
 
 # --- document parsing ------------------------------------------------------
@@ -208,7 +208,9 @@ def test_overlay_round_trips_into_a_profiles_document(tmp_path: Path) -> None:
     write_profiles_yaml(path, job_overlay_to_profiles_document(overlay))
     loaded = load_job_document(path)
     assert loaded.environment == "local"
-    assert loaded.profiles["solver"]["extensions"][0]["options"]["entry"] == "pi"
+    assert loaded.profiles["solver"]["extensions"] == [
+        {"plugin": "acp", "options": {"entry": "pi"}}
+    ]
     assert loaded.profiles["solver"]["api_key"] == "${LOC}"
     assert loaded.profiles["solver"]["base_url"] == "${LITELLM_BASE}"
 
@@ -234,7 +236,9 @@ def test_overlay_keeps_plugin_options_but_drops_registry_truth() -> None:
         },
         environment="local",
     )
-    options = overlay["agent_profiles"]["solver"]["extensions"][0]["options"]
+    exts = overlay["agent_profiles"]["solver"]["extensions"]
+    assert isinstance(exts, list) and isinstance(exts[0], dict)
+    options = exts[0]["options"]
     assert options == {"entry": "pi", "reasoning_effort": "high"}
 
 

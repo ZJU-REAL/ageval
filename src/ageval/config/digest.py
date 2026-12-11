@@ -6,7 +6,6 @@ import hashlib
 import json
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
 from ageval.config.errors import ERROR_PATH_OUTSIDE_PACKAGE, ConfigError
 
@@ -20,7 +19,7 @@ def file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def canonical_json_bytes(payload: Mapping[str, Any]) -> bytes:
+def canonical_json_bytes(payload: Mapping[str, object]) -> bytes:
     """UTF-8 canonical JSON: sorted object keys, arrays preserve order, no whitespace."""
     return json.dumps(
         payload,
@@ -31,7 +30,7 @@ def canonical_json_bytes(payload: Mapping[str, Any]) -> bytes:
     ).encode("utf-8")
 
 
-def digest_payload(payload: Mapping[str, Any]) -> str:
+def digest_payload(payload: Mapping[str, object]) -> str:
     """Return ``sha256:<64 lowercase hex>`` over the canonical payload."""
     digest = hashlib.sha256(canonical_json_bytes(payload)).hexdigest()
     return f"sha256:{digest}"

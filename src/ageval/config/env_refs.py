@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from typing import Any
 
 from ageval.config.errors import ERROR_INVALID_SCHEMA, ERROR_MISSING_REFERENCE, ConfigError
 
@@ -154,7 +153,7 @@ def resolve_locked_base_url(
 
 
 def expand_profile_env_refs(
-    profile: dict[str, Any],
+    profile: dict[str, object],
     *,
     location: str,
     environ: Mapping[str, str] | None = None,

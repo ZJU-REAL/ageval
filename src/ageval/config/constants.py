@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 # Task top-level allowlist. Unknown first-level paths fail closed.
 ALLOWED_TOP_LEVEL_FILES = frozenset(
     {
@@ -58,7 +56,7 @@ ALLOWLISTED_OVERRIDE_POINTERS = frozenset(
 )
 
 # Explicit defaults applied after reading task.yaml, before overrides.
-DEFAULTS: dict[str, Any] = {
+DEFAULTS: dict[str, object] = {
     "limits": {
         "wall_time_seconds": 300,
         "environment_seconds": 600,

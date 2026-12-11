@@ -37,8 +37,8 @@ from ageval.config.overrides import apply_json_pointer, is_allowlisted_override_
 from ageval.config.ports import PackageReader
 from ageval.config.profiles import (
     JobDocument,
-    _assert_nested_model,
     apply_profile_override,
+    assert_nested_model,
     assert_slots_have_no_inline_binding,
     is_profile_override_pointer,
     merge_job_onto_slots,
@@ -421,7 +421,7 @@ class ConfigCore:
         for profile in rows:
             pid = str(profile.get("id") or "").strip()
             where = f"/agent_profiles/{pid}" if pid else "/agent_profiles"
-            _assert_nested_model(profile, location=where)
+            assert_nested_model(profile, location=where)
             intent = intent_from_profile(
                 profile,
                 environment=environment,

@@ -6,9 +6,11 @@ It never participates in Attempt PASS and is not a quality score.
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import Literal, overload
 
 from ageval.config.errors import ERROR_INVALID_SCHEMA, ConfigError
+from ageval.config.schema_types import ProvenanceDict, ProvenanceParity, ProvenanceUpstream
 
 PROVENANCE_KINDS = frozenset(
     {
@@ -21,21 +23,21 @@ PROVENANCE_KINDS = frozenset(
 REPLICATE_KINDS = frozenset({"port", "reimplementation", "wrapper"})
 
 _ALLOWED_TOP = frozenset({"kind", "upstream", "parity"})
-_ALLOWED_UPSTREAM = frozenset(
-    {
-        "name",
-        "url",
-        "ref",
-        "commit",
-        "task_id",
-        "paper",
-    }
+_UPSTREAM_KEYS: tuple[Literal["name", "url", "ref", "commit", "task_id", "paper"], ...] = (
+    "name",
+    "url",
+    "ref",
+    "commit",
+    "task_id",
+    "paper",
 )
-_ALLOWED_PARITY = frozenset({"claims", "known_gaps"})
+_ALLOWED_UPSTREAM = frozenset(_UPSTREAM_KEYS)
+_PARITY_KEYS: tuple[Literal["claims", "known_gaps"], ...] = ("claims", "known_gaps")
+_ALLOWED_PARITY = frozenset(_PARITY_KEYS)
 
 
-def validate_provenance(raw: object, *, location: str = "/provenance") -> dict[str, Any]:
-    """Validate a provenance mapping; return a normalized plain dict.
+def validate_provenance(raw: object, *, location: str = "/provenance") -> ProvenanceDict:
+    """Validate a provenance mapping; return a normalized ``ProvenanceDict``.
 
     Fail closed on unknown keys / wrong types. Replicate kinds require
     ``upstream.url`` and at least one of ``upstream.ref`` / ``upstream.commit``.
@@ -69,7 +71,7 @@ def validate_provenance(raw: object, *, location: str = "/provenance") -> dict[s
             location=f"{location}/kind",
         )
 
-    out: dict[str, Any] = {"kind": kind}
+    out: ProvenanceDict = {"kind": kind}
 
     upstream_raw = raw.get("upstream")
     if upstream_raw is not None:
@@ -86,8 +88,8 @@ def validate_provenance(raw: object, *, location: str = "/provenance") -> dict[s
                 f"unknown provenance.upstream keys: {sorted(unknown_u)}",
                 location=f"{location}/upstream",
             )
-        upstream: dict[str, Any] = {}
-        for key in ("name", "url", "ref", "commit", "task_id", "paper"):
+        upstream: ProvenanceUpstream = {}
+        for key in _UPSTREAM_KEYS:
             val = upstream_raw.get(key)
             if val is None:
                 continue
@@ -138,8 +140,8 @@ def validate_provenance(raw: object, *, location: str = "/provenance") -> dict[s
                 f"unknown provenance.parity keys: {sorted(unknown_p)}",
                 location=f"{location}/parity",
             )
-        parity: dict[str, Any] = {}
-        for key in ("claims", "known_gaps"):
+        parity: ProvenanceParity = {}
+        for key in _PARITY_KEYS:
             val = parity_raw.get(key)
             if val is None:
                 continue
@@ -156,11 +158,27 @@ def validate_provenance(raw: object, *, location: str = "/provenance") -> dict[s
     return out
 
 
+@overload
 def merge_provenance(
     *,
-    dataset: dict[str, Any] | None,
-    task: dict[str, Any] | None,
-) -> dict[str, Any] | None:
+    dataset: ProvenanceDict | None,
+    task: ProvenanceDict | None,
+) -> ProvenanceDict | None: ...
+
+
+@overload
+def merge_provenance(
+    *,
+    dataset: Mapping[str, object] | None,
+    task: Mapping[str, object] | None,
+) -> Mapping[str, object] | None: ...
+
+
+def merge_provenance(
+    *,
+    dataset: Mapping[str, object] | None,
+    task: Mapping[str, object] | None,
+) -> Mapping[str, object] | None:
     """Task provenance fully replaces Dataset default when present.
 
     Returns None when neither layer declares provenance.

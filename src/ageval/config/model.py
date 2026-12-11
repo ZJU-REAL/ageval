@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
+from ageval.config.schema_types import CanonicalLockPayload
+
 
 def freeze(value: Any) -> Any:
     """Recursively freeze mappings and sequences for immutability."""
@@ -85,9 +87,9 @@ class LockedTaskConfig:
     # Home-file ACP rows a profile referenced. Omitted when every entry is packaged.
     acp_user_entries: Mapping[str, Any] | None = None
 
-    def canonical_payload(self) -> dict[str, Any]:
+    def canonical_payload(self) -> CanonicalLockPayload:
         """Payload used for digest: everything except the digest field itself."""
-        payload: dict[str, Any] = {
+        payload: CanonicalLockPayload = {
             "format": self.format,
             "dataset_id": self.dataset_id,
             "dataset_version": self.dataset_version,
@@ -138,8 +140,8 @@ class LockSummary:
     extension_bindings: Mapping[str, Any] | None = None
     acp_user_entries: Mapping[str, Any] | None = None
 
-    def as_dict(self) -> dict[str, Any]:
-        out: dict[str, Any] = {
+    def as_dict(self) -> dict[str, object]:
+        out: dict[str, object] = {
             "dataset_id": self.dataset_id,
             "dataset_version": self.dataset_version,
             "digest": self.digest,

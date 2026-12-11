@@ -11,7 +11,6 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 
 from ageval.config.errors import ERROR_INVALID_SCHEMA, ConfigError
 
@@ -27,7 +26,7 @@ class TaskResources:
     verifier_gpus: int = 0
 
 
-def parse_task_resources(parameters: Mapping[str, Any]) -> TaskResources:
+def parse_task_resources(parameters: Mapping[str, object]) -> TaskResources:
     """Read the resource keys. Absent keys are unset. A present bad value fails."""
     return TaskResources(
         cpus=_cpus(parameters.get("cpus")) if "cpus" in parameters else None,
@@ -41,7 +40,7 @@ def parse_task_resources(parameters: Mapping[str, Any]) -> TaskResources:
 
 
 def resource_options(
-    parameters: Mapping[str, Any], *, scoring: bool
+    parameters: Mapping[str, object], *, scoring: bool
 ) -> dict[str, int | float | list[str]]:
     """Options the docker host understands. Empty when this box has no limit to apply."""
     parsed = parse_task_resources(parameters)

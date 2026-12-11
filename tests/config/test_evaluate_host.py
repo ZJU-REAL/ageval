@@ -581,7 +581,7 @@ def test_evaluate_host_nested_python_version_is_accepted() -> None:
         }
     )
     host = parsed.evaluate_host
-    assert host is not None and host["environment_options"] == {"python_version": "3.13"}
+    assert host is not None and host.get("environment_options") == {"python_version": "3.13"}
 
 
 def test_evaluate_host_nested_unknown_key_fails_closed() -> None:

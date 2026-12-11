@@ -240,9 +240,12 @@ def test_example_profile_resolves() -> None:
     doc = load_job_document(ROOT / "examples/agents/miniswe-default/profiles.model.yaml")
     row = doc.profiles["solver"]
     options: dict[str, object] = {}
-    for item in row["extensions"]:
-        if item.get("plugin") == "miniswe":
-            options = dict(item.get("options") or {})
+    extensions = row["extensions"]
+    assert isinstance(extensions, list)
+    for item in extensions:
+        if isinstance(item, dict) and item.get("plugin") == "miniswe":
+            item_opts = item.get("options")
+            options = dict(item_opts) if isinstance(item_opts, dict) else {}
     spec = resolve_model(row["model"], options)
     assert spec.id == "dashscope/glm-5.2"
     assert spec.api == "responses"
@@ -261,7 +264,8 @@ def test_frozen_nested_model_argument_is_pickleable() -> None:
     argument = model_argument(frozen)
     assert isinstance(argument, dict)
     assert argument["id"] == "openai/glm-5.2"
-    assert argument["reasoning"]["effort"] == "high"
+    reasoning = argument["reasoning"]
+    assert isinstance(reasoning, dict) and reasoning["effort"] == "high"
     pickle.dumps(argument)
 
 

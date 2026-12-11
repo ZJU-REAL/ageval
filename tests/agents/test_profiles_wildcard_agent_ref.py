@@ -76,7 +76,8 @@ def test_agent_ref_round_trips_via_profiles_document() -> None:
     job = parse_job_mapping(WILDCARD_DOC)
     overlay = project_job_overlay(job.profiles, environment=job.environment, role_ids=["solver"])
     doc = job_overlay_to_profiles_document(overlay)
-    assert doc["agent_profiles"]["solver"]["agent_ref"] == "local/m@0.1.0+sha256:abc"
+    solver = doc["agent_profiles"]["solver"]
+    assert isinstance(solver, dict) and solver["agent_ref"] == "local/m@0.1.0+sha256:abc"
 
 
 def test_task_yaml_slots_reject_agent_ref_inline() -> None:
@@ -157,9 +158,9 @@ def test_overlays_do_not_inherit_onto_exact_row() -> None:
     )
     rows = overlay["agent_profiles"]
     assert rows["solver"]["overlays"] == ["overlays/skills/demo"]
-    assert rows["solver"]["agent_ref"].startswith("official/xx@")
+    assert str(rows["solver"]["agent_ref"]).startswith("official/xx@")
     assert "overlays" not in rows["user"]
-    assert rows["user"]["agent_ref"].startswith("official/yy@")
+    assert str(rows["user"]["agent_ref"]).startswith("official/yy@")
 
 
 def test_exact_row_overrides_wildcard_field_wise() -> None:
@@ -181,10 +182,10 @@ def test_exact_row_overrides_wildcard_field_wise() -> None:
     apply_profile_override(job, "/agent_profiles/solver/model/id", "claude-opus-5")
     merged = merge_job_onto_slots([{"id": "solver"}, {"id": "critic"}], job)
     by_id = {row["id"]: row for row in merged}
-    assert by_id["solver"]["model"]["id"] == "claude-opus-5"  # override wins
+    assert by_id["solver"]["model"] == {"id": "claude-opus-5"}  # override wins
     assert by_id["solver"]["executor"] == "acp"  # inherited from wildcard
-    assert by_id["solver"]["extensions"][0]["options"]["entry"] == "claude-code"
+    assert by_id["solver"]["extensions"] == [{"plugin": "acp", "options": {"entry": "claude-code"}}]
     assert by_id["critic"]["model"] == {"id": "entry-default"}  # untouched fallback
 
     eff = effective_profile(job.profiles, "solver")
-    assert eff is not None and eff["model"]["id"] == "claude-opus-5" and eff["executor"] == "acp"
+    assert eff is not None and eff["model"] == {"id": "claude-opus-5"} and eff["executor"] == "acp"

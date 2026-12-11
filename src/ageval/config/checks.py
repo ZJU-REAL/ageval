@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from ageval.config.errors import ERROR_INVALID_SCHEMA, ConfigError
 
 
@@ -17,7 +15,7 @@ def reject_env_interpolation(text: str, *, what: str, location: str) -> None:
         )
 
 
-def require_agent_profiles_list(profiles: Any) -> list[Any]:
+def require_agent_profiles_list(profiles: object) -> list[object]:
     """Return agent_profiles when it is a list; raise otherwise."""
     if not isinstance(profiles, list):
         raise ConfigError(
