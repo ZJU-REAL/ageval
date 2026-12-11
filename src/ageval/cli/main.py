@@ -16,33 +16,22 @@ import typer
 from ageval.cli import (
     cmd_agent,
     cmd_cache,
-    cmd_campaign_run,
-    cmd_cancel,
-    cmd_checkpoints,
-    cmd_evidence_status,
-    cmd_executors_publish_login,
+    cmd_campaign,  # noqa: F401
+    cmd_campaign_run,  # noqa: F401
+    cmd_cancel,  # noqa: F401
+    cmd_checkpoints,  # noqa: F401
+    cmd_evidence_status,  # noqa: F401
+    cmd_executors_publish_login,  # noqa: F401
     cmd_jobs,
     cmd_plugin,
-    cmd_preempt,
+    cmd_preempt,  # noqa: F401
     cmd_registry,
-    cmd_replay,
+    cmd_replay,  # noqa: F401
     cmd_results,
-    cmd_view_tasks_lock,
+    cmd_view_tasks_lock,  # noqa: F401
 )
+from ageval.cli.app import app as app
 from ageval.cli.version import version_callback
-
-app = typer.Typer(
-    name="ageval",
-    help=(
-        "ageval — agent evaluation runtime.\n\n"
-        "CLI path arguments are dataset roots (`ageval.dataset/1`). "
-        "Use `--task <id>` to select a member under `tasks/<id>/task.yaml`. "
-        "List members with `ageval tasks <dataset>`."
-    ),
-    no_args_is_help=True,
-    add_completion=False,
-    context_settings={"help_option_names": ["-h", "--help"]},
-)
 
 
 @app.callback()
@@ -62,20 +51,12 @@ def _root(
     del version  # handled by eager callback
 
 
-cmd_campaign_run.register(app)
-cmd_checkpoints.register(app)
-cmd_replay.register(app)
-cmd_evidence_status.register(app)
-cmd_cancel.register(app)
-cmd_preempt.register(app)
-cmd_executors_publish_login.register(app)
 cmd_plugin.register(app)
 cmd_agent.register(app)
 cmd_registry.register(app)
 cmd_cache.register(app)
 cmd_results.register(app)
 cmd_jobs.register(app)
-cmd_view_tasks_lock.register(app)
 
 
 def main() -> None:

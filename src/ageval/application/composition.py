@@ -10,6 +10,21 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from ageval.application.cli_run import (
+    CliRunService as CliRunService,
+)
+from ageval.application.cli_run import (
+    RunDeps,
+)
+from ageval.application.cli_run import (
+    RunHooks as RunHooks,
+)
+from ageval.application.cli_run import (
+    RunOutcome as RunOutcome,
+)
+from ageval.application.cli_run import (
+    RunRequest as RunRequest,
+)
 from ageval.application.load_and_lock import ConfigCore
 from ageval.application.lock import LockCommand
 from ageval.config.package_fs import LocalPackageReader
@@ -57,6 +72,26 @@ def build_run_attempt() -> Callable[..., Any]:
     from ageval.application.run import run_attempt
 
     return run_attempt
+
+
+def build_cli_run_service(
+    *,
+    run_attempt: Callable[..., Any] | None = None,
+    probe_attempt: Callable[..., Any] | None = None,
+    dataset_checkout: Callable[..., Any] | None = None,
+    resolve_agent_specs: Callable[..., Any] | None = None,
+    suite_runner: Any = None,
+) -> CliRunService:
+    """Wire the production ``ageval run`` orchestration service."""
+    return CliRunService(
+        deps=RunDeps(
+            run_attempt=run_attempt or build_run_attempt(),
+            probe_attempt=probe_attempt or build_probe_attempt(),
+            dataset_checkout=dataset_checkout or build_dataset_checkout(),
+            resolve_agent_specs=resolve_agent_specs or build_agent_projection(),
+            suite_runner=suite_runner or build_suite_runner(),
+        )
+    )
 
 
 def build_regrade_attempts() -> Callable[..., Any]:
