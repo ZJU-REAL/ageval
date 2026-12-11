@@ -10,15 +10,14 @@ from typing import Any
 from ageval.model import API_CHAT, API_RESPONSES, ModelConfigError, ModelSpec
 from ageval.model.errors import TransportStall, http_status_is_config_error
 from ageval.model.wire import chat_body, responses_body
-from ageval.plugins.http_transport import (
-    chat_text_and_calls,
+from ageval.plugins.http_transport.sse import exchange_json
+from ageval.plugins.http_transport.sse_openai import chat_text_and_calls, responses_text_and_calls
+from ageval.plugins.http_transport.stall_watch import (
     exchange_ceiling,
-    exchange_json,
-    extract_token_counts,
-    responses_text_and_calls,
     run_with_stall_retry,
 )
-from ageval.plugins.http_transport import transport_clocks as _transport_clocks
+from ageval.plugins.http_transport.stall_watch import transport_clocks as _transport_clocks
+from ageval.plugins.http_transport.usage import extract_token_counts
 from ageval.runtime.upstream_stall import current_stall
 
 

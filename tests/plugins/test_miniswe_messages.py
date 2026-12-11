@@ -19,7 +19,7 @@ if str(_SRC) not in sys.path:
 from miniswe_plugin.llm_client import post_messages_api  # noqa: E402
 
 from ageval.model.errors import TransportStall  # noqa: E402
-from ageval.plugins.http_transport import (  # noqa: E402
+from ageval.plugins.http_transport.sse_anthropic import (  # noqa: E402
     anthropic_tools,
     convert_messages_to_anthropic,
 )

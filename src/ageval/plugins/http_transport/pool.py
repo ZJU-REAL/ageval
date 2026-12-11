@@ -27,59 +27,12 @@ from ageval.plugins.http_transport.errors import (
 from ageval.plugins.http_transport.sse_anthropic import assemble_messages_from_lines
 from ageval.plugins.http_transport.sse_openai import (
     assemble_chat_completion_from_chunks,
-    chunk_has_choices,
     chunk_resets_content_idle,
 )
 from ageval.plugins.http_transport.stall_watch import ContentIdleWatch, http_timeout_seconds
 
 _MSS_CLAMP_INSTALLED = False
 _SSE_TAIL_LINES = 400
-
-
-def install_tcp_maxseg_clamp(mss: int | None) -> bool:
-    """Clamp TCP MSS before connect when a positive ``mss`` is provided.
-
-    A PMTU blackhole (DF packets dropped, ICMP blocked) stalls multi-segment
-    POST bodies while small requests still succeed. Setting ``TCP_MAXSEG`` before
-    connect keeps each segment under the path MTU.
-    """
-    global _MSS_CLAMP_INSTALLED
-    if _MSS_CLAMP_INSTALLED or mss is None or mss <= 0:
-        return False
-
-    def clamped(
-        address: Any,
-        timeout: Any = None,
-        source_address: Any = None,
-        *args: Any,
-        **kwargs: Any,
-    ) -> socket.socket:
-        del args, kwargs
-        host, port = address[0], address[1]
-        last_error: OSError | None = None
-        for family, kind, proto, _, sockaddr in socket.getaddrinfo(
-            host, port, 0, socket.SOCK_STREAM
-        ):
-            sock = socket.socket(family, kind, proto)
-            try:
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, mss)
-                if timeout is not None:
-                    sock.settimeout(timeout)
-                if source_address:
-                    sock.bind(source_address)
-                sock.connect(sockaddr)
-            except OSError as exc:
-                last_error = exc
-                sock.close()
-            else:
-                return sock
-        raise last_error or OSError("create_connection failed")
-
-    socket.create_connection = clamped  # type: ignore[assignment]
-    _MSS_CLAMP_INSTALLED = True
-    return True
-
-
 _IN_FLIGHT_LOCK = threading.Lock()
 _IN_FLIGHT_SCOPE_SEQ = itertools.count(1)
 
@@ -96,6 +49,39 @@ _IN_FLIGHT_SCOPES: dict[int, _InFlightScope] = {}
 _IN_FLIGHT_SCOPE: contextvars.ContextVar[_InFlightScope | None] = contextvars.ContextVar(
     "ageval_http_in_flight_scope", default=None
 )
+
+
+def install_tcp_maxseg_clamp(mss: int | None) -> bool:
+    """Clamp TCP MSS before connect when a positive ``mss`` is provided."""
+    global _MSS_CLAMP_INSTALLED
+    if _MSS_CLAMP_INSTALLED or mss is None or mss <= 0:
+        return False
+
+    def clamped(
+        address: Any, timeout: Any = None, source_address: Any = None, *_a: Any, **_kw: Any
+    ) -> socket.socket:
+        last_error: OSError | None = None
+        for fam, kind, proto, _, addr in socket.getaddrinfo(
+            address[0], address[1], 0, socket.SOCK_STREAM
+        ):
+            sock = socket.socket(fam, kind, proto)
+            try:
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, mss)
+                if timeout is not None:
+                    sock.settimeout(timeout)
+                if source_address:
+                    sock.bind(source_address)
+                sock.connect(addr)
+            except OSError as exc:
+                last_error = exc
+                sock.close()
+            else:
+                return sock
+        raise last_error or OSError("create_connection failed")
+
+    socket.create_connection = clamped  # type: ignore[assignment]
+    _MSS_CLAMP_INSTALLED = True
+    return True
 
 
 def current_inflight_scope() -> int | None:
@@ -120,57 +106,41 @@ def inflight_scope() -> Iterator[int]:
                 _IN_FLIGHT_SCOPES.pop(scope.ident, None)
 
 
+def _unwrap_http_client(client: Any) -> Any:
+    if type(client).__name__ == "Client" and getattr(client, "_transport", None) is not None:
+        return client
+    for attr in ("http_client", "_client", "client"):
+        if (found := getattr(client, attr, None)) is not None:
+            return found
+    return None
+
+
 def iter_httpx_pools(client: Any) -> list[Any]:
     """Collect httpx/httpcore pool objects under an OpenAI or httpx client."""
+    http = _unwrap_http_client(client)
+    if http is None:
+        return []
+    transports = [t for t in (getattr(http, "_transport", None),) if t is not None]
+    if isinstance(mounts := getattr(http, "_mounts", None), dict):
+        transports.extend(m for m in mounts.values() if m is not None)
     pools: list[Any] = []
-    http = (
-        client
-        if type(client).__name__ == "Client" and getattr(client, "_transport", None) is not None
-        else None
-    )
-    if http is None:
-        http = (
-            getattr(client, "http_client", None)
-            or getattr(client, "_client", None)
-            or getattr(client, "client", None)
-        )
-    if http is None:
-        return pools
-    transports: list[Any] = []
-    primary = getattr(http, "_transport", None)
-    if primary is not None:
-        transports.append(primary)
-    mounts = getattr(http, "_mounts", None)
-    if isinstance(mounts, dict):
-        for mounted in mounts.values():
-            if mounted is not None:
-                transports.append(mounted)
     seen: set[int] = set()
     for transport in transports:
-        pool = getattr(transport, "_pool", None)
-        if pool is not None and id(pool) not in seen:
+        if (pool := getattr(transport, "_pool", None)) is not None and id(pool) not in seen:
             seen.add(id(pool))
             pools.append(pool)
     return pools
 
 
-def shutdown_pool_sockets(pool: Any) -> None:
-    """``SHUT_RDWR`` every live socket in an httpcore pool to unblock stuck recv."""
+def _shutdown_pool_sockets(pool: Any) -> None:
     conns = list(getattr(pool, "_connections", None) or [])
-    try:
-        extra = list(getattr(pool, "connections", None) or [])
-    except (TypeError, AttributeError):
-        extra = []
-    for conn in extra:
-        if conn not in conns:
-            conns.append(conn)
+    with contextlib.suppress(TypeError, AttributeError):
+        for conn in getattr(pool, "connections", None) or []:
+            if conn not in conns:
+                conns.append(conn)
     for conn in conns:
-        inner = getattr(conn, "_connection", None) or conn
-        stream = getattr(inner, "_network_stream", None)
-        if stream is None:
-            continue
-        sock = getattr(stream, "_sock", None)
-        if sock is None:
+        stream = getattr(getattr(conn, "_connection", None) or conn, "_network_stream", None)
+        if (sock := getattr(stream, "_sock", None)) is None:
             continue
         with contextlib.suppress(OSError):
             sock.shutdown(socket.SHUT_RDWR)
@@ -183,31 +153,26 @@ def close_http_client(client: Any) -> None:
     if client is None:
         return
     for pool in iter_httpx_pools(client):
-        shutdown_pool_sockets(pool)
-    targets: list[Any] = [
-        client,
-        getattr(client, "http_client", None),
-        getattr(client, "_client", None),
-        getattr(client, "client", None),
-    ]
+        _shutdown_pool_sockets(pool)
     http = (
         getattr(client, "_client", None)
         or getattr(client, "http_client", None)
         or getattr(client, "client", None)
     )
-    if http is not None:
-        transport = getattr(http, "_transport", None)
-        targets.append(transport)
-        if transport is not None:
-            targets.append(getattr(transport, "_pool", None))
+    transport = getattr(http, "_transport", None) if http is not None else None
+    targets = (
+        client,
+        getattr(client, "http_client", None),
+        getattr(client, "_client", None),
+        getattr(client, "client", None),
+        transport,
+        getattr(transport, "_pool", None) if transport is not None else None,
+    )
     seen: set[int] = set()
     for target in targets:
-        if target is None:
+        if target is None or id(target) in seen:
             continue
-        ident = id(target)
-        if ident in seen:
-            continue
-        seen.add(ident)
+        seen.add(id(target))
         closer = getattr(target, "close", None) or getattr(target, "aclose", None)
         if not callable(closer):
             continue
@@ -215,23 +180,18 @@ def close_http_client(client: Any) -> None:
             result = closer()
         except (OSError, RuntimeError, ValueError, TypeError):
             continue
-        if inspect.isawaitable(result):
-            coro_close = getattr(result, "close", None)
-            if callable(coro_close):
-                with contextlib.suppress(OSError, RuntimeError, AttributeError):
-                    coro_close()
+        if inspect.isawaitable(result) and callable(coro_close := getattr(result, "close", None)):
+            with contextlib.suppress(OSError, RuntimeError, AttributeError):
+                coro_close()
 
 
 def register_in_flight_client(
-    client: Any,
-    *,
-    abandoned_message: str = "http_query_abandoned",
+    client: Any, *, abandoned_message: str = "http_query_abandoned"
 ) -> None:
     """Remember an ephemeral client so a watchdog timeout can close its socket."""
     if client is None:
         return
-    scope = _IN_FLIGHT_SCOPE.get()
-    if scope is None:
+    if (scope := _IN_FLIGHT_SCOPE.get()) is None:
         scope = _InFlightScope(implicit=True)
         _IN_FLIGHT_SCOPE.set(scope)
     with _IN_FLIGHT_LOCK:
@@ -248,20 +208,18 @@ def unregister_in_flight_client(client: Any) -> None:
     if client is None:
         return
     with _IN_FLIGHT_LOCK:
-        scope = _IN_FLIGHT_SCOPE.get()
-        if scope is not None:
+        if (scope := _IN_FLIGHT_SCOPE.get()) is not None:
             scope.clients.discard(client)
             if not scope.clients:
                 _IN_FLIGHT_SCOPES.pop(scope.ident, None)
                 if scope.implicit:
                     _IN_FLIGHT_SCOPE.set(None)
             return
-        empty = [
-            key
-            for key, state in _IN_FLIGHT_SCOPES.items()
-            if (state.clients.discard(client) is None and not state.clients)
-        ]
-        for key in empty:
+        for key in [
+            k
+            for k, state in _IN_FLIGHT_SCOPES.items()
+            if state.clients.discard(client) is None and not state.clients
+        ]:
             _IN_FLIGHT_SCOPES.pop(key, None)
 
 
@@ -285,7 +243,6 @@ def pop_in_flight_clients(scope: int | None = None, *, abandon: bool = False) ->
 
 
 def endpoint_url(api_base: str | None, suffix: str, *, label: str = "endpoint") -> str:
-    """Join ``api_base`` and ``suffix`` with a single slash."""
     base = (api_base or "").rstrip("/")
     if not base:
         msg = f"{label} requires api_base"
@@ -299,54 +256,41 @@ def build_bearer_headers(
     *,
     base: dict[str, str] | None = None,
 ) -> dict[str, str]:
-    """Build JSON + ``Connection: close`` headers with optional Bearer auth."""
     headers: dict[str, str] = {"Content-Type": "application/json", "Connection": "close"}
     if base:
         headers.update(base)
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     if extra_headers:
-        for key, value in extra_headers.items():
-            if isinstance(key, str) and isinstance(value, str):
-                headers[key] = value
+        headers.update(
+            {k: v for k, v in extra_headers.items() if isinstance(k, str) and isinstance(v, str)}
+        )
         headers.setdefault("Connection", "close")
     return headers
 
 
 def flush_litellm_cache(close_fn: Callable[[Any], None] = close_http_client) -> None:
     """Best-effort teardown of LiteLLM's process-wide cached HTTP clients."""
-    litellm = sys.modules.get("litellm")
-    if litellm is None:
+    if (litellm := sys.modules.get("litellm")) is None:
         return
     for attr in ("client_session", "aclient_session"):
-        session = getattr(litellm, attr, None)
-        if session is not None:
+        if (session := getattr(litellm, attr, None)) is not None:
             close_fn(session)
             with contextlib.suppress(AttributeError, TypeError):
                 setattr(litellm, attr, None)
-    cache = getattr(litellm, "in_memory_llm_clients_cache", None)
-    if cache is None:
+    if (cache := getattr(litellm, "in_memory_llm_clients_cache", None)) is None:
         return
-    cached = getattr(cache, "cache_dict", None)
-    if isinstance(cached, dict):
+    if isinstance(cached := getattr(cache, "cache_dict", None), dict):
         for client in list(cached.values()):
             close_fn(client)
     for method in ("flush_cache", "clear"):
-        fn = getattr(cache, method, None)
-        if callable(fn):
+        if callable(fn := getattr(cache, method, None)):
             with contextlib.suppress(OSError, RuntimeError, TypeError, AttributeError, ValueError):
                 fn()
             return
 
 
-def kill_in_flight_clients(scope: int | None = None) -> None:
-    """Close in-flight ephemeral clients for one query scope only."""
-    for client in pop_in_flight_clients(scope=scope):
-        close_http_client(client)
-
-
 def client_timeout(timeout: float | None, *, prefix: str = "http") -> tuple[Any, float]:
-    """Return ``(httpx.Timeout, numeric_seconds)``."""
     import httpx
 
     value = http_timeout_seconds(timeout, prefix=prefix)
@@ -354,32 +298,25 @@ def client_timeout(timeout: float | None, *, prefix: str = "http") -> tuple[Any,
 
 
 def make_ephemeral_httpx_client(
-    timeout: float | None,
-    *,
-    max_connections: int = 10,
-    prefix: str = "http",
+    timeout: float | None, *, max_connections: int = 10, prefix: str = "http"
 ) -> tuple[Any, float]:
-    """Build a no-keepalive ``httpx.Client`` paired with its numeric timeout."""
     import httpx
 
     http_timeout, timeout_s = client_timeout(timeout, prefix=prefix)
-    client = httpx.Client(
-        limits=httpx.Limits(max_keepalive_connections=0, max_connections=max_connections),
-        timeout=http_timeout,
-        follow_redirects=True,
-        headers={"Connection": "close"},
+    return (
+        httpx.Client(
+            limits=httpx.Limits(max_keepalive_connections=0, max_connections=max_connections),
+            timeout=http_timeout,
+            follow_redirects=True,
+            headers={"Connection": "close"},
+        ),
+        timeout_s,
     )
-    return client, timeout_s
 
 
 def make_ephemeral_openai_client(
-    *,
-    api_key: str | None,
-    api_base: str | None,
-    timeout: float | None,
-    prefix: str = "http",
+    *, api_key: str | None, api_base: str | None, timeout: float | None, prefix: str = "http"
 ) -> Any:
-    """OpenAI client whose httpx pool never keeps idle connections."""
     from openai import OpenAI
 
     http, timeout_s = make_ephemeral_httpx_client(timeout, max_connections=20, prefix=prefix)
@@ -394,7 +331,6 @@ def make_ephemeral_openai_client(
 
 
 def reraise_httpx_transport(exc: BaseException) -> NoReturn:
-    """Turn an httpx read/connect failure into ``TransportStall``. Others pass through."""
     import httpx
 
     if isinstance(exc, (httpx.TimeoutException, httpx.TransportError)):
@@ -403,24 +339,29 @@ def reraise_httpx_transport(exc: BaseException) -> NoReturn:
     raise exc
 
 
-def httpx_post_json(
-    client: Any,
-    url: str,
-    headers: dict[str, str],
-    body_bytes: bytes,
-    *,
-    prefix: str,
-) -> dict[str, Any]:
-    """POST JSON via an ephemeral httpx client and validate an object response."""
+def _check_httpx_status(response: Any, prefix: str, *, streamed: bool = False) -> None:
     import httpx
 
-    response = client.post(url, headers=headers, content=body_bytes)
     try:
         response.raise_for_status()
     except httpx.HTTPStatusError as exc:
-        body = (exc.response.text if exc.response is not None else "")[:800]
-        status = exc.response.status_code if exc.response is not None else None
-        raise_for_http_status(prefix, status, body, cause=exc)
+        resp = exc.response
+        body = ""
+        if resp is not None:
+            if streamed:
+                with contextlib.suppress(httpx.HTTPError):
+                    body = (resp.read() or b"").decode("utf-8", "replace")
+            else:
+                body = resp.text or ""
+        status = resp.status_code if resp is not None else None
+        raise_for_http_status(prefix, status, body[:800], cause=exc)
+
+
+def httpx_post_json(
+    client: Any, url: str, headers: dict[str, str], body_bytes: bytes, *, prefix: str
+) -> dict[str, Any]:
+    response = client.post(url, headers=headers, content=body_bytes)
+    _check_httpx_status(response, prefix)
     try:
         data = response.json()
     except (json.JSONDecodeError, ValueError) as exc:
@@ -438,19 +379,8 @@ def httpx_stream_messages_sse(
     *,
     prefix: str = "messages_http",
 ) -> dict[str, object]:
-    """POST Anthropic Messages SSE via an ephemeral httpx client and assemble one message."""
-    import httpx
-
     with client.stream("POST", url, headers=headers, content=body_bytes) as response:
-        try:
-            response.raise_for_status()
-        except httpx.HTTPStatusError as exc:
-            try:
-                text = exc.response.read().decode("utf-8", "replace")
-            except httpx.HTTPError:
-                text = ""
-            status = exc.response.status_code if exc.response is not None else None
-            raise_for_http_status(prefix, status, text[:800], cause=exc)
+        _check_httpx_status(response, prefix, streamed=True)
         return assemble_messages_from_lines(response.iter_lines())
 
 
@@ -472,17 +402,11 @@ def httpx_stream_chat_sse(
 ) -> dict[str, Any]:
     """POST OpenAI Chat Completions SSE via httpx with content-idle watch and failure dumps."""
     t0 = time.perf_counter()
-    ttfb_reported = False
+    ttfb_reported = saw_done = saw_choices = False
     chunks: list[dict[str, Any]] = []
-    saw_done = False
-    saw_choices = False
     event: str | None = None
     stream_tail: deque[str] = deque(maxlen=_SSE_TAIL_LINES)
-    stream_idle = ContentIdleWatch(
-        lambda: close_client(client),
-        timeout_s,
-        thread_name="ageval-content-idle",
-    )
+    stream_idle = ContentIdleWatch(lambda: close_client(client), timeout_s)
     try:
         with client.stream("POST", url, headers=headers, content=body_bytes) as response:
             try:
@@ -504,10 +428,7 @@ def httpx_stream_chat_sse(
                     if line.startswith("event:"):
                         event = line[6:].strip() or None
                         continue
-                    if not line.startswith("data:"):
-                        continue
-                    data_s = line[5:].strip()
-                    if not data_s:
+                    if not line.startswith("data:") or not (data_s := line[5:].strip()):
                         continue
                     if data_s == "[DONE]":
                         saw_done = True
@@ -523,7 +444,9 @@ def httpx_stream_chat_sse(
                             sse_dump_dir, "stream_error", stream_tail, sentinels=sentinels
                         )
                         raise_stream_error("chat_http_stream_error", obj, sentinels=sentinels)
-                    saw_choices = saw_choices or chunk_has_choices(obj)
+                    saw_choices = saw_choices or (
+                        isinstance(obj.get("choices"), list) and bool(obj["choices"])
+                    )
                     if chunk_resets_content_idle(obj):
                         stream_idle.touch()
                     chunks.append(obj)
@@ -547,27 +470,3 @@ def httpx_stream_chat_sse(
                 raise
             raise TransportStall("chat_http_content_idle", kind="timeout") from exc
         reraise_httpx_transport(exc)
-
-
-__all__ = [
-    "build_bearer_headers",
-    "client_timeout",
-    "close_http_client",
-    "current_inflight_scope",
-    "endpoint_url",
-    "flush_litellm_cache",
-    "httpx_post_json",
-    "httpx_stream_chat_sse",
-    "httpx_stream_messages_sse",
-    "inflight_scope",
-    "install_tcp_maxseg_clamp",
-    "iter_httpx_pools",
-    "kill_in_flight_clients",
-    "make_ephemeral_httpx_client",
-    "make_ephemeral_openai_client",
-    "pop_in_flight_clients",
-    "register_in_flight_client",
-    "reraise_httpx_transport",
-    "shutdown_pool_sockets",
-    "unregister_in_flight_client",
-]

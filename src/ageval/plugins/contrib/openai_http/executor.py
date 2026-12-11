@@ -35,25 +35,26 @@ from ageval.plugins.http_activity import (
     messages_for_turn,
 )
 from ageval.plugins.http_loopback import is_http_loopback
-from ageval.plugins.http_transport import (
+from ageval.plugins.http_transport.errors import provider_error_from_body
+from ageval.plugins.http_transport.sse import exchange_json, exchange_sse
+from ageval.plugins.http_transport.sse_openai import (
     ChatAssembler,
     ResponsesAssembler,
-    StreamOutcome,
-    StreamProgressJournal,
-    StreamSnapshot,
     chat_text_and_calls,
-    exchange_ceiling,
-    exchange_json,
-    exchange_sse,
     normalize_openai_tools,
-    normalize_openai_usage,
-    provider_error_from_body,
-    redact_stream_events,
     responses_input_from_messages,
     responses_text_and_calls,
     responses_tools,
+)
+from ageval.plugins.http_transport.stall_watch import (
+    StreamOutcome,
+    StreamProgressJournal,
+    StreamSnapshot,
+    exchange_ceiling,
+    redact_stream_events,
     write_exchange_artifacts,
 )
+from ageval.plugins.http_transport.usage import normalize_openai_usage
 from ageval.plugins.options import coerce_options, mapping_for_model
 from ageval.runtime.clocks import clock_seconds
 
@@ -255,51 +256,49 @@ class OpenAIHTTPExecutor(BaseExecutor):
                 error=msg, effort=effort, metadata=meta, failure=TransportStall(msg, kind="http")
             )
 
-        snap_text = snapshot.text if snapshot is not None else ""
-        snap_events = _stream_error_events(snapshot) if snapshot is not None else ()
-        snap_thought = snapshot.thought if snapshot is not None else None
-        snap_stop = snapshot.stop_reason if snapshot is not None else None
+        def _snap_err(
+            error: str,
+            *,
+            fallback: str,
+            timeout_usage: bool,
+            failure: BaseException | None = None,
+            repeatable: bool = True,
+        ) -> AgentResult:
+            return self._error_result(
+                error=error,
+                effort=effort,
+                failure=failure,
+                repeatable=repeatable,
+                text=snapshot.text if snapshot is not None else "",
+                events=_stream_error_events(snapshot) if snapshot is not None else (),
+                thought=snapshot.thought if snapshot is not None else None,
+                stop_reason=snapshot.stop_reason if snapshot is not None else None,
+                usage=_partial_usage(snapshot, timeout=timeout_usage)
+                if snapshot is not None
+                else None,
+                metadata=_stream_error_metadata(snapshot, fallback=fallback) if streamed else None,
+            )
 
         if kind == "cancelled":
-            return self._error_result(
-                error="invoke_cancelled",
-                effort=effort,
-                repeatable=False,
-                text=snap_text,
-                events=snap_events,
-                thought=snap_thought,
-                stop_reason=snap_stop,
-                usage=_partial_usage(snapshot, timeout=False) if snapshot is not None else None,
-                metadata=_stream_error_metadata(snapshot, fallback="cancelled")
-                if streamed
-                else None,
+            return _snap_err(
+                "invoke_cancelled", fallback="cancelled", timeout_usage=False, repeatable=False
             )
         if kind == "watchdog":
             msg = f"TimeoutError:openai_http_watchdog:{self.watchdog:g}"
-            return self._error_result(
-                error=msg,
-                effort=effort,
+            return _snap_err(
+                msg,
+                fallback="timeout",
+                timeout_usage=True,
                 failure=TransportStall(msg, kind="watchdog"),
-                text=snap_text,
-                events=snap_events,
-                thought=snap_thought,
-                stop_reason=snap_stop,
-                usage=_partial_usage(snapshot, timeout=True) if snapshot is not None else None,
-                metadata=_stream_error_metadata(snapshot, fallback="timeout") if streamed else None,
             )
         if kind == "protocol":
             msg = f"ProtocolError:{found}"
-            return self._error_result(
-                error=msg,
-                effort=effort,
+            return _snap_err(
+                msg,
+                fallback="parse",
+                timeout_usage=False,
                 failure=ProtocolError(msg, kind=str(found or "bad_json")),
                 repeatable=False,
-                text=snap_text,
-                events=snap_events,
-                thought=snap_thought,
-                stop_reason=snap_stop,
-                usage=_partial_usage(snapshot, timeout=False) if snapshot is not None else None,
-                metadata=_stream_error_metadata(snapshot, fallback="parse") if streamed else None,
             )
         msg = str(found)
         timeout_kind = (
@@ -310,16 +309,11 @@ class OpenAIHTTPExecutor(BaseExecutor):
             if timeout_kind in {"stream_first_event_timeout", "stream_idle_timeout"}
             else "transport"
         )
-        return self._error_result(
-            error=msg,
-            effort=effort,
+        return _snap_err(
+            msg,
+            fallback=fallback,
+            timeout_usage=True,
             failure=TransportStall(msg, kind=timeout_kind),
-            text=snap_text,
-            events=snap_events,
-            thought=snap_thought,
-            stop_reason=snap_stop,
-            usage=_partial_usage(snapshot, timeout=True) if snapshot is not None else None,
-            metadata=_stream_error_metadata(snapshot, fallback=fallback) if streamed else None,
         )
 
     def _success_result(

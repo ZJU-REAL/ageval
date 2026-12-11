@@ -9,7 +9,8 @@ import sys
 from pathlib import Path
 
 from ageval.evidence.schema import EVENT_SCHEMA_VERSION
-from ageval.evidence.trajectory import (
+from ageval.evidence.trajectory import turn_rows
+from ageval.evidence.trajectory_events import (
     EventTiming,
     TrajectoryEventBuilder,
     clip_payload,
@@ -24,7 +25,6 @@ from ageval.evidence.trajectory import (
     normalize_usage,
     parse_tool_args,
     sum_usage,
-    turn_rows,
 )
 from ageval.evidence.trajectory_events import __file__ as TRAJ_EVENTS_FILE
 

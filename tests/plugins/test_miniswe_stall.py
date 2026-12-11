@@ -232,7 +232,7 @@ def test_model_config_error_is_not_a_stall() -> None:
 
 
 def test_http_429_still_stalls() -> None:
-    from ageval.plugins.http_transport import raise_for_http_status
+    from ageval.plugins.http_transport.errors import raise_for_http_status
 
     stall, clock, events = _stall(3600)
     calls = {"n": 0}
@@ -535,7 +535,7 @@ def test_ephemeral_client_disables_keepalive(monkeypatch: pytest.MonkeyPatch) ->
     pytest.importorskip("openai")
     from miniswe_plugin.llm_client import close_llm_client
 
-    from ageval.plugins.http_transport import make_ephemeral_openai_client
+    from ageval.plugins.http_transport.pool import make_ephemeral_openai_client
 
     client = make_ephemeral_openai_client(
         api_key="sk-test", api_base="http://127.0.0.1:9/v1", timeout=30.0, prefix="miniswe"
@@ -702,7 +702,7 @@ def test_sanitize_responses_input_strips_id() -> None:
 
 
 def _pool_has_socket(client: object) -> bool:
-    from ageval.plugins.http_transport import iter_httpx_pools as _iter_httpx_pools
+    from ageval.plugins.http_transport.pool import iter_httpx_pools as _iter_httpx_pools
 
     for pool in _iter_httpx_pools(client):
         conns = list(getattr(pool, "_connections", None) or [])

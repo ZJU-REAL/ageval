@@ -36,20 +36,20 @@ from ageval.plugins.http_activity import (
     messages_for_turn,
 )
 from ageval.plugins.http_loopback import is_http_loopback
-from ageval.plugins.http_transport import (
+from ageval.plugins.http_transport.sse import exchange_json, exchange_sse
+from ageval.plugins.http_transport.sse_anthropic import (
     MessagesAssembler,
-    StreamOutcome,
-    StreamProgressJournal,
-    TextEvent,
     anthropic_tools,
     convert_messages_to_anthropic,
-    exchange_ceiling,
-    exchange_json,
-    exchange_sse,
-    normalize_anthropic_usage,
     parse_anthropic_content,
+)
+from ageval.plugins.http_transport.stall_watch import (
+    StreamOutcome,
+    StreamProgressJournal,
+    exchange_ceiling,
     write_exchange_artifacts,
 )
+from ageval.plugins.http_transport.usage import normalize_anthropic_usage
 from ageval.plugins.options import coerce_options, mapping_for_model
 from ageval.runtime.clocks import clock_seconds
 
@@ -103,7 +103,7 @@ class AnthropicHTTPExecutor(BaseExecutor):
         self.options = cast(AnthropicHTTPOptions, parsed)
         self.max_tokens = parsed.max_tokens
         self.anthropic_version = parsed.anthropic_version
-        self._stream_events: list[TextEvent] = []
+        self._stream_events: list[dict[str, str]] = []
         self._stream_meta: dict[str, object] = {}
         self._stream_partial_usage: dict[str, object] = {}
         self._stream_abort: Callable[[], None] | None = None
@@ -157,10 +157,10 @@ class AnthropicHTTPExecutor(BaseExecutor):
         scope = getattr(self, "activity", None)
         if self.options.stream and isinstance(scope, ActivityScope) and isinstance(step, int):
             thought = "".join(
-                e["text"] for e in self._stream_events if e.get("channel") == "thought"
+                str(e["text"]) for e in self._stream_events if e.get("channel") == "thought"
             )
             assistant = "".join(
-                e["text"] for e in self._stream_events if e.get("channel") == "assistant"
+                str(e["text"]) for e in self._stream_events if e.get("channel") == "assistant"
             )
             if result.ok:
                 scope.record_model_turn_completed(
@@ -220,10 +220,10 @@ class AnthropicHTTPExecutor(BaseExecutor):
                 return
             payload = dict(old.payload)
             payload["partial_text"] = "".join(
-                e["text"] for e in assembler.events if e["channel"] == "assistant"
+                str(e["text"]) for e in assembler.events if e["channel"] == "assistant"
             )
             payload["partial_thought"] = "".join(
-                e["text"] for e in assembler.events if e["channel"] == "thought"
+                str(e["text"]) for e in assembler.events if e["channel"] == "thought"
             )
             payload["stream_event_count"] = len(assembler.events)
             payload["partial_tool_calls"] = assembler.partial_tool_calls()
@@ -278,28 +278,17 @@ class AnthropicHTTPExecutor(BaseExecutor):
         self._stream_meta = {}
         self._stream_partial_usage = {}
         if self.options.stream and self._invoke_cancel.is_set():
-            return self._seal_turn(
-                model=self.model,
-                text="",
-                structured=None,
-                ok=False,
-                error="invoke_cancelled",
-                repeatable=False,
-            )
+            return self._fail("invoke_cancelled", repeatable=False)
         messages = messages_for_turn(self, prompt, messages)
         key = os.environ.get(self.api_key_env or _DEFAULT_KEY_ENV, "")
         base = self.base_url or os.environ.get("AGEVAL_ANTHROPIC_BASE_URL") or _DEFAULT_BASE
         loopback = is_http_loopback(base)
         if not key and not loopback:
-            return self._seal_turn(
-                model=self.model, text="", structured=None, ok=False, error="missing_credential"
-            )
+            return self._fail("missing_credential")
         from ageval.runtime.offline import is_offline_agent
 
         if is_offline_agent() and not loopback:
-            return self._seal_turn(
-                model=self.model, text="", structured=None, ok=False, error="offline_forced"
-            )
+            return self._fail("offline_forced")
 
         url = f"{base.rstrip('/')}/messages"
         system, chat = anthropic_messages(prompt, messages)
@@ -360,36 +349,46 @@ class AnthropicHTTPExecutor(BaseExecutor):
             collect_dir=collect_dir,
         )
 
+    def _fail(
+        self,
+        error: str,
+        *,
+        metadata: Mapping[str, object] | None = None,
+        repeatable: bool = True,
+        failure: BaseException | None = None,
+        usage: Any = None,
+    ) -> AgentResult:
+        kw: dict[str, Any] = {
+            "model": self.model,
+            "text": "",
+            "structured": None,
+            "ok": False,
+            "error": error,
+            "repeatable": repeatable,
+        }
+        if metadata is not None:
+            kw["metadata"] = metadata
+        if failure is not None:
+            kw["failure"] = failure
+        if usage is not None:
+            kw["usage"] = usage
+        return self._seal_turn(**kw)
+
     def _failure_result(self, kind: str, found: Any) -> AgentResult:
         if kind == "cancelled":
-            return self._seal_turn(
-                model=self.model,
-                text="",
-                structured=None,
-                ok=False,
-                error="invoke_cancelled",
-                repeatable=False,
-            )
+            return self._fail("invoke_cancelled", repeatable=False)
         if kind == "watchdog":
             msg = f"TimeoutError:anthropic_http_watchdog:{self.watchdog:g}"
-            return self._seal_turn(
-                model=self.model,
-                text="",
-                structured=None,
-                ok=False,
-                error=msg,
+            return self._fail(
+                msg,
                 metadata={"executor_kind": _SOURCE},
                 failure=TransportStall(msg, kind="watchdog"),
                 usage=LOST_ON_TIMEOUT,
             )
         if kind == "protocol":
             msg = f"ProtocolError:{found}"
-            return self._seal_turn(
-                model=self.model,
-                text="",
-                structured=None,
-                ok=False,
-                error=msg,
+            return self._fail(
+                msg,
                 metadata={"executor_kind": _SOURCE},
                 repeatable=False,
                 failure=ProtocolError(msg, kind=str(found or "bad_json")),
@@ -400,12 +399,8 @@ class AnthropicHTTPExecutor(BaseExecutor):
             body = found.get("http_body")
             if http_status_is_config_error(code):
                 msg = f"ModelConfigError:HTTPError:{code}"
-                return self._seal_turn(
-                    model=self.model,
-                    text="",
-                    structured=None,
-                    ok=False,
-                    error=msg,
+                return self._fail(
+                    msg,
                     metadata={
                         "executor_kind": _SOURCE,
                         "http_error_body": body,
@@ -415,23 +410,15 @@ class AnthropicHTTPExecutor(BaseExecutor):
                     failure=ModelConfigError(msg),
                 )
             msg = f"HTTPError:{code}"
-            return self._seal_turn(
-                model=self.model,
-                text="",
-                structured=None,
-                ok=False,
-                error=msg,
+            return self._fail(
+                msg,
                 metadata={"executor_kind": _SOURCE, "http_error_body": body},
                 failure=TransportStall(msg, kind="http"),
                 usage=LOST_ON_TIMEOUT,
             )
         msg = str(found)
-        return self._seal_turn(
-            model=self.model,
-            text="",
-            structured=None,
-            ok=False,
-            error=msg,
+        return self._fail(
+            msg,
             metadata={"executor_kind": _SOURCE},
             failure=TransportStall(msg, kind="transport"),
             usage=LOST_ON_TIMEOUT,

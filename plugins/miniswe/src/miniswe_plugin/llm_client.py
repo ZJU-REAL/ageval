@@ -14,7 +14,10 @@ from collections.abc import Callable
 from typing import Any
 
 from ageval.evidence.activity_projection import chat_messages_for_wire
-from ageval.plugins import http_transport as _ht
+from ageval.plugins.http_transport import errors as _ht_errors
+from ageval.plugins.http_transport import pool as _ht_pool
+from ageval.plugins.http_transport import sse_anthropic as _ht_anth
+from ageval.plugins.http_transport import sse_openai as _ht_openai
 
 _RESERVED_KWARGS = frozenset(
     {"api_key", "api_base", "drop_params", "timeout", "request_timeout", "extra_headers", "client"}
@@ -28,22 +31,22 @@ def _install_tcp_maxseg_clamp() -> None:
     raw = os.environ.get("AGEVAL_TCP_MAXSEG", "").strip()
     if raw:
         with contextlib.suppress(ValueError):
-            _ht.install_tcp_maxseg_clamp(int(raw))
+            _ht_pool.install_tcp_maxseg_clamp(int(raw))
 
 
 _install_tcp_maxseg_clamp()
 
 # Transport primitives shared with stall.py.
-close_llm_client = _ht.close_http_client
-current_inflight_scope = _ht.current_inflight_scope
-inflight_scope = _ht.inflight_scope
-pop_in_flight_clients = _ht.pop_in_flight_clients
-sanitize_responses_input = _ht.sanitize_responses_input
-unregister_in_flight_client = _ht.unregister_in_flight_client
+close_llm_client = _ht_pool.close_http_client
+current_inflight_scope = _ht_pool.current_inflight_scope
+inflight_scope = _ht_pool.inflight_scope
+pop_in_flight_clients = _ht_pool.pop_in_flight_clients
+sanitize_responses_input = _ht_openai.sanitize_responses_input
+unregister_in_flight_client = _ht_pool.unregister_in_flight_client
 
 
 def register_in_flight_client(client: Any) -> None:
-    _ht.register_in_flight_client(client, abandoned_message="miniswe_query_abandoned")
+    _ht_pool.register_in_flight_client(client, abandoned_message="miniswe_query_abandoned")
 
 
 def kill_in_flight_llm_clients(scope: int | None = None) -> None:
@@ -54,7 +57,7 @@ def kill_in_flight_llm_clients(scope: int | None = None) -> None:
 def recycle_llm_clients(scope: int | None = None) -> None:
     """Drop this query's in-flight sockets, then flush LiteLLM's client cache."""
     kill_in_flight_llm_clients(scope=scope)
-    _ht.flush_litellm_cache(close_llm_client)
+    _ht_pool.flush_litellm_cache(close_llm_client)
 
 
 def chat_model_for_openai_compat_gateway(model_name: str | None) -> str:
@@ -77,15 +80,15 @@ def wire_model_name(model_name: str) -> str:
 
 
 def responses_url(api_base: str | None) -> str:
-    return _ht.endpoint_url(api_base, "responses", label="responses_url")
+    return _ht_pool.endpoint_url(api_base, "responses", label="responses_url")
 
 
 def chat_completions_url(api_base: str | None) -> str:
-    return _ht.endpoint_url(api_base, "chat/completions", label="chat_completions_url")
+    return _ht_pool.endpoint_url(api_base, "chat/completions", label="chat_completions_url")
 
 
 def messages_url(api_base: str | None) -> str:
-    return _ht.endpoint_url(api_base, "messages", label="messages_url")
+    return _ht_pool.endpoint_url(api_base, "messages", label="messages_url")
 
 
 def _chat_stream_enabled(explicit: bool | None) -> bool:
@@ -114,12 +117,12 @@ class DirectResponsesResult:
 
 
 def _run_ephemeral[T](timeout: float | None, fn: Callable[[Any, float], T]) -> T:
-    client, timeout_s = _ht.make_ephemeral_httpx_client(timeout, prefix="miniswe")
+    client, timeout_s = _ht_pool.make_ephemeral_httpx_client(timeout, prefix="miniswe")
     register_in_flight_client(client)
     try:
         return fn(client, timeout_s)
     except Exception as exc:  # noqa: BLE001 — reraise_httpx_transport always raises
-        _ht.reraise_httpx_transport(exc)
+        _ht_pool.reraise_httpx_transport(exc)
     finally:
         unregister_in_flight_client(client)
         close_llm_client(client)
@@ -146,12 +149,12 @@ def post_responses_api(
         payload["tools"] = tools
     if extra_body:
         payload.update({k: v for k, v in extra_body.items() if k not in _RESPONSES_SKIP})
-    headers = _ht.build_bearer_headers(api_key, extra_headers)
+    headers = _ht_pool.build_bearer_headers(api_key, extra_headers)
     body = json.dumps(payload).encode("utf-8")
     return _run_ephemeral(
         timeout,
         lambda client, _t: DirectResponsesResult(
-            _ht.httpx_post_json(client, url, headers, body, prefix="responses_http")
+            _ht_pool.httpx_post_json(client, url, headers, body, prefix="responses_http")
         ),
     )
 
@@ -172,7 +175,7 @@ def post_messages_api(
     """POST ``{api_base}/messages`` (Anthropic native) and return a ChatCompletion."""
     url = messages_url(api_base)
     wire_model = wire_model_name(model)
-    payload = _ht.build_anthropic_messages_payload(
+    payload = _ht_anth.build_anthropic_messages_payload(
         model=wire_model,
         messages=messages,
         tools=tools,
@@ -180,18 +183,18 @@ def post_messages_api(
         stream=stream,
         prompt_cache=prompt_cache,
     )
-    headers = _ht.build_bearer_headers(
+    headers = _ht_pool.build_bearer_headers(
         api_key, extra_headers, base={"anthropic-version": "2023-06-01"}
     )
     body = json.dumps(payload).encode("utf-8")
 
     def _call(client: Any, _t: float) -> Any:
         data = (
-            _ht.httpx_stream_messages_sse(client, url, headers, body)
+            _ht_pool.httpx_stream_messages_sse(client, url, headers, body)
             if stream
-            else _ht.httpx_post_json(client, url, headers, body, prefix="messages_http")
+            else _ht_pool.httpx_post_json(client, url, headers, body, prefix="messages_http")
         )
-        return _ht.anthropic_response_to_chat_completion(data, wire_model)
+        return _ht_anth.anthropic_response_to_chat_completion(data, wire_model)
 
     return _run_ephemeral(timeout, _call)
 
@@ -216,24 +219,24 @@ def post_chat_completions(
     use_stream = _chat_stream_enabled(stream)
     if stream is None and isinstance(extra_body, dict) and "stream" in extra_body:
         use_stream = bool(extra_body.get("stream"))
-    payload = _ht.build_openai_chat_payload(
+    payload = _ht_openai.build_openai_chat_payload(
         model=wire_model_name(model),
         messages=chat_messages_for_wire(messages),
         tools=tools,
         extra_body=extra_body,
         stream=use_stream,
     )
-    headers = _ht.build_bearer_headers(api_key, extra_headers)
+    headers = _ht_pool.build_bearer_headers(api_key, extra_headers)
     secrets = (api_key,) if api_key else ()
     body = json.dumps(payload).encode("utf-8")
 
     def _call(client: Any, timeout_s: float) -> Any:
         if not use_stream:
-            data = _ht.httpx_post_json(client, url, headers, body, prefix="chat_http")
+            data = _ht_pool.httpx_post_json(client, url, headers, body, prefix="chat_http")
             if data.get("error") and not data.get("choices"):
-                _ht.raise_stream_error("chat_http_body_error", data, sentinels=secrets)
+                _ht_errors.raise_stream_error("chat_http_body_error", data, sentinels=secrets)
             return ChatCompletion.model_validate(data)
-        data = _ht.httpx_stream_chat_sse(
+        data = _ht_pool.httpx_stream_chat_sse(
             client,
             url,
             headers,

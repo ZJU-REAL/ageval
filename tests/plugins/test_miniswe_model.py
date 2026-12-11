@@ -142,7 +142,7 @@ def test_explicit_zero_timeout_is_rejected() -> None:
 
 
 def test_http_timeout_seconds_uses_the_table_default_and_rejects_zero() -> None:
-    from ageval.plugins.http_transport import http_timeout_seconds
+    from ageval.plugins.http_transport.stall_watch import http_timeout_seconds
 
     assert http_timeout_seconds(None, prefix="miniswe") == 180.0
     assert http_timeout_seconds(30, prefix="miniswe") == 30.0
@@ -152,7 +152,7 @@ def test_http_timeout_seconds_uses_the_table_default_and_rejects_zero() -> None:
 
 def test_client_timeout_omit_uses_the_table_default() -> None:
     pytest.importorskip("httpx")
-    from ageval.plugins.http_transport import client_timeout
+    from ageval.plugins.http_transport.pool import client_timeout
 
     http_timeout, value = client_timeout(None, prefix="miniswe")
     assert value == 180.0
@@ -211,7 +211,7 @@ def test_unmapped_api_fails_before_a_request() -> None:
 
 
 def test_config_http_status_is_terminal() -> None:
-    from ageval.plugins.http_transport import raise_for_http_status
+    from ageval.plugins.http_transport.errors import raise_for_http_status
 
     for status in (400, 401, 403, 404, 422):
         with pytest.raises(ModelConfigError, match=f"chat_http_{status}"):

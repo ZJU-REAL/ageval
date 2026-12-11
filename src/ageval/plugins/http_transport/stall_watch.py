@@ -55,9 +55,7 @@ class StreamConsumer(Protocol):
     done: bool
 
     def feed(self, frame: str, *, at: str) -> dict[str, int]: ...
-
     def finish(self) -> Any: ...
-
     def snapshot(self) -> StreamSnapshot: ...
 
 
@@ -75,31 +73,21 @@ class DeltaSink(Protocol):
 
 
 class StreamProgressJournal:
-    """Append-only timing/count journal under a raw-collection directory.
-
-    Never writes fragments, headers, or credential material. Each line carries
-    the exchange id so repeated invokes sharing one directory stay separable.
-    """
+    """Append-only timing/count journal under a raw-collection directory."""
 
     def __init__(self, collect_dir: str | None) -> None:
         self._lock = threading.Lock()
-        self._path: Path | None = None
         self._handle: Any = None
         self.exchange_id = uuid4().hex
         if collect_dir:
-            self._path = Path(collect_dir) / "stream-progress.jsonl"
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            self._handle = self._path.open("a", encoding="utf-8")
+            path = Path(collect_dir) / "stream-progress.jsonl"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._handle = path.open("a", encoding="utf-8")
 
     def __call__(self, event: str, fields: Mapping[str, Any]) -> None:
         if self._handle is None:
             return
-        row = {
-            "at": utc_at(),
-            "exchange_id": self.exchange_id,
-            "event": event,
-            **dict(fields),
-        }
+        row = {"at": utc_at(), "exchange_id": self.exchange_id, "event": event, **dict(fields)}
         with self._lock:
             self._handle.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
             self._handle.flush()
@@ -113,49 +101,40 @@ class StreamProgressJournal:
 
 def exchange_ceiling(watchdog: float, invoke_timeout: float) -> tuple[float, bool]:
     """Return ``(total_timeout, watchdog_owns_ceiling)`` for one HTTP exchange."""
-    join_for = watchdog
     try:
         invoke_cap = float(invoke_timeout)
     except (TypeError, ValueError):
-        invoke_cap = watchdog
-    watchdog_ceiling = True
-    if invoke_cap > 0 and invoke_cap < watchdog:
-        join_for = invoke_cap
-        watchdog_ceiling = False
-    return join_for, watchdog_ceiling
+        return watchdog, True
+    if 0 < invoke_cap < watchdog:
+        return invoke_cap, False
+    return watchdog, True
+
+
+def _read_clock(
+    name: str, value: float | None, *, prefix: str, error_cls: type[Exception]
+) -> float:
+    try:
+        return clock_seconds(name, value)
+    except ClockError as exc:
+        msg = f"{prefix}_{name}_invalid:{value!r}"
+        raise error_cls(msg) from exc
 
 
 def http_timeout_seconds(timeout: float | None, *, prefix: str = "http") -> float:
     """Positive HTTP clock from the shared clock table. Zero is rejected."""
-    try:
-        return clock_seconds("timeout", timeout)
-    except ClockError as exc:
-        msg = f"{prefix}_timeout_invalid:{timeout!r}"
-        raise ValueError(msg) from exc
+    return _read_clock("timeout", timeout, prefix=prefix, error_cls=ValueError)
 
 
 def transport_clocks(spec: ModelSpec, *, prefix: str) -> tuple[float, float]:
     """``(http_timeout, watchdog)`` from the shared clock table."""
-    try:
-        http_timeout = clock_seconds("timeout", spec.timeout)
-    except ClockError as exc:
-        msg = f"{prefix}_timeout_invalid:{spec.timeout!r}"
-        raise ModelConfigError(msg) from exc
-    try:
-        watchdog = clock_seconds("watchdog", spec.watchdog)
-    except ClockError as exc:
-        msg = f"{prefix}_watchdog_invalid:{spec.watchdog!r}"
-        raise ModelConfigError(msg) from exc
-    return http_timeout, watchdog
+    return (
+        _read_clock("timeout", spec.timeout, prefix=prefix, error_cls=ModelConfigError),
+        _read_clock("watchdog", spec.watchdog, prefix=prefix, error_cls=ModelConfigError),
+    )
 
 
 class ContentIdleWatch:
-    """Invoke ``on_expire`` when no useful token arrives within ``seconds``.
-
-    Used for streaming readers whose underlying socket timeout resets on
-    keepalive comments or empty deltas. Calling ``on_expire`` (typically closing
-    the HTTP client socket via ``SHUT_RDWR``) wakes the blocked reader thread.
-    """
+    """Invoke ``on_expire`` when no useful token arrives within ``seconds``."""
 
     def __init__(
         self,
@@ -169,11 +148,7 @@ class ContentIdleWatch:
         self._thread_name = thread_name
         self._cond = threading.Condition()
         self._deadline = 0.0
-        self._started = False
-        self._stop = False
-        self._expired = False
-        self._seen_open = False
-        self._settled = False
+        self._started = self._stop = self._expired = self._seen_open = self._settled = False
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
@@ -182,26 +157,24 @@ class ContentIdleWatch:
                 return
             self._started = True
             self._deadline = time.monotonic() + self._seconds
-            self._thread = threading.Thread(
-                target=self._run,
-                name=self._thread_name,
-                daemon=True,
-            )
+            self._thread = threading.Thread(target=self._run, name=self._thread_name, daemon=True)
             self._thread.start()
 
     def touch(self) -> None:
         with self._cond:
-            if self._stop or self._expired or self._settled or not self._started:
-                return
-            self._deadline = time.monotonic() + self._seconds
-            self._cond.notify()
+            if self._started and not (self._stop or self._expired or self._settled):
+                self._deadline = time.monotonic() + self._seconds
+                self._cond.notify()
 
     def observe_open(self) -> bool:
         """True when the current line arrived inside the budget."""
         with self._cond:
-            if not self._started or self._expired or self._settled:
-                return False
-            if time.monotonic() >= self._deadline:
+            if (
+                not self._started
+                or self._expired
+                or self._settled
+                or time.monotonic() >= self._deadline
+            ):
                 return False
             self._seen_open = True
             return True
@@ -212,7 +185,6 @@ class ContentIdleWatch:
 
     def stop(self) -> None:
         """Stop the timer before closing the response body, then join it."""
-        thread: threading.Thread | None
         with self._cond:
             self._stop = True
             if not self._expired:
@@ -271,8 +243,7 @@ def run_with_stall_retry[T](
 
 
 def redact_stream_events(
-    events: Sequence[Mapping[str, Any]],
-    sentinels: tuple[str, ...],
+    events: Sequence[Mapping[str, Any]], sentinels: tuple[str, ...]
 ) -> tuple[dict[str, Any], ...]:
     """Keep fragment context when invocation text events are sealed after transport."""
     redactors: dict[str, IncrementalTextRedactor] = {}
@@ -285,12 +256,10 @@ def redact_stream_events(
         channel = str(event.get("channel") or "assistant")
         last[channel] = len(output)
         redactor = redactors.setdefault(channel, IncrementalTextRedactor(extra_sentinels=sentinels))
-        text = redactor.feed(event["text"])
-        output.append({**dict(event), "text": text})
+        output.append({**dict(event), "text": redactor.feed(event["text"])})
     for channel, redactor in redactors.items():
-        text = redactor.feed("", final=True)
-        if text:
-            output[last[channel]]["text"] = str(output[last[channel]]["text"]) + text
+        if tail := redactor.feed("", final=True):
+            output[last[channel]]["text"] = str(output[last[channel]]["text"]) + tail
     return tuple(output)
 
 
@@ -298,29 +267,7 @@ def write_exchange_artifacts(collect_dir: str, payload: Mapping[str, Any], raw: 
     """Persist request.json and response.json into a raw collection directory."""
     out = Path(collect_dir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "request.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    (out / "response.json").write_text(
-        json.dumps(raw, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-
-
-__all__ = [
-    "ContentIdleWatch",
-    "DeltaSink",
-    "EventHook",
-    "StreamConsumer",
-    "StreamOutcome",
-    "StreamProgressJournal",
-    "StreamSnapshot",
-    "exchange_ceiling",
-    "http_timeout_seconds",
-    "redact_stream_events",
-    "run_with_stall_retry",
-    "transport_clocks",
-    "utc_at",
-    "write_exchange_artifacts",
-]
+    for name, doc in (("request.json", payload), ("response.json", raw)):
+        (out / name).write_text(
+            json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )

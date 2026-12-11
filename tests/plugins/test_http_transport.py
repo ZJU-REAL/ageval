@@ -14,40 +14,49 @@ import pytest
 
 from ageval.model import ModelConfigError, ModelSpec
 from ageval.model.errors import TransportStall
-from ageval.plugins.http_transport import (
-    ChatAssembler,
-    ContentIdleWatch,
-    MessagesAssembler,
-    ResponsesAssembler,
-    SSEDecoder,
+from ageval.plugins.http_transport.errors import (
     StreamProtocolError,
-    apply_adaptive_thinking,
-    assemble_chat_completion_from_chunks,
-    assemble_messages_from_lines,
-    build_anthropic_messages_payload,
-    build_bearer_headers,
-    build_openai_chat_payload,
-    chunk_resets_content_idle,
     dump_failed_stream,
-    endpoint_url,
-    exchange_ceiling,
-    exchange_json,
-    extract_token_counts,
-    inflight_scope,
-    install_tcp_maxseg_clamp,
     is_stream_error_chunk,
-    normalize_anthropic_usage,
-    normalize_openai_usage,
-    pop_in_flight_clients,
     provider_error_from_body,
     raise_for_http_status,
     raise_stream_error,
     redact_provider_text,
+)
+from ageval.plugins.http_transport.pool import (
+    build_bearer_headers,
+    endpoint_url,
+    inflight_scope,
+    install_tcp_maxseg_clamp,
+    pop_in_flight_clients,
     register_in_flight_client,
-    run_with_stall_retry,
+)
+from ageval.plugins.http_transport.sse import SSEDecoder, exchange_json
+from ageval.plugins.http_transport.sse_anthropic import (
+    MessagesAssembler,
+    apply_adaptive_thinking,
+    assemble_messages_from_lines,
+    build_anthropic_messages_payload,
+)
+from ageval.plugins.http_transport.sse_openai import (
+    ChatAssembler,
+    ResponsesAssembler,
+    assemble_chat_completion_from_chunks,
+    build_openai_chat_payload,
+    chunk_resets_content_idle,
     sanitize_responses_input,
-    sum_messages_usage,
+)
+from ageval.plugins.http_transport.stall_watch import (
+    ContentIdleWatch,
+    exchange_ceiling,
+    run_with_stall_retry,
     transport_clocks,
+)
+from ageval.plugins.http_transport.usage import (
+    extract_token_counts,
+    normalize_anthropic_usage,
+    normalize_openai_usage,
+    sum_messages_usage,
 )
 
 
