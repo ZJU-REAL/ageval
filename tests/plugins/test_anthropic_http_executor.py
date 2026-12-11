@@ -396,7 +396,7 @@ def test_json_refusal_is_a_model_refusal(tmp_path: Path) -> None:
 
 def test_watchdog_seals_lost_on_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "ageval.plugins.contrib.anthropic_http.executor._exchange",
+        "ageval.plugins.contrib.anthropic_http.executor.exchange_json",
         lambda *_args, **_kwargs: ("watchdog", None),
     )
     result = AnthropicHTTPExecutor(base_url="http://127.0.0.1:9/v1").invoke("hi")

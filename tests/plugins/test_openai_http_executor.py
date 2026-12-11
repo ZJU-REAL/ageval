@@ -417,7 +417,7 @@ def test_http_usage_maps_first_class_and_extra() -> None:
 
 
 def test_http_usage_omitted_does_not_fabricate_zeros() -> None:
-    from ageval.plugins.contrib.openai_http.usage import normalize_openai_http_usage
+    from ageval.plugins.http_transport import normalize_openai_usage as normalize_openai_http_usage
 
     assert normalize_openai_http_usage(None) == (None, None)
     assert normalize_openai_http_usage({}) == (None, None)
@@ -841,7 +841,7 @@ def test_responses_multi_turn_uses_function_call_items() -> None:
 
 
 def test_responses_assistant_text_with_calls_keeps_both() -> None:
-    from ageval.plugins.contrib.openai_http.executor import _responses_input
+    from ageval.plugins.http_transport import responses_input_from_messages as _responses_input
 
     items = _responses_input(
         "x",

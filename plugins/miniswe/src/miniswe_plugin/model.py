@@ -1,9 +1,4 @@
-"""Miniswe HTTP mapping for the core ``ModelSpec``.
-
-The field table lives in ``docs/design/02-schemas-and-config.md``. This module does not
-parse profiles. ``wire_body`` and ``transport_clocks`` turn one spec into the
-request this plugin sends.
-"""
+"""Miniswe HTTP mapping for the core ``ModelSpec``."""
 
 from __future__ import annotations
 
@@ -18,7 +13,7 @@ from ageval.model import (
     resolve_model,
 )
 from ageval.model.wire import chat_body, messages_body, responses_body
-from ageval.runtime.clocks import ClockError, clock_seconds
+from ageval.plugins.http_transport import transport_clocks as _transport_clocks
 
 DEFAULT_MODEL_ID = "openai/gpt-4o-mini"
 
@@ -36,28 +31,12 @@ __all__ = [
 
 
 def transport_clocks(spec: ModelSpec) -> tuple[float, float]:
-    """``(http_timeout, watchdog)``.
-
-    An omitted clock uses its row. Zero and non-finite values fail and do not
-    become that default.
-    """
-    try:
-        http_timeout = clock_seconds("timeout", spec.timeout)
-    except ClockError as exc:
-        raise ModelConfigError(f"miniswe_timeout_invalid:{spec.timeout!r}") from exc
-    try:
-        watchdog = clock_seconds("watchdog", spec.watchdog)
-    except ClockError as exc:
-        raise ModelConfigError(f"miniswe_watchdog_invalid:{spec.watchdog!r}") from exc
-    return http_timeout, watchdog
+    """``(http_timeout, watchdog)`` from the shared clock table."""
+    return _transport_clocks(spec, prefix="miniswe")
 
 
 def wire_body(spec: ModelSpec) -> dict[str, Any]:
-    """Body fields taken from the spec. Unset effort and timeout are absent.
-
-    Chat and responses share ``ageval.model.wire``. ``extra`` is copied first
-    so a first-class value wins.
-    """
+    """Body fields taken from the spec. Unset effort and timeout are absent."""
     if spec.api == API_CHAT:
         return chat_body(spec)
     if spec.api == API_RESPONSES:

@@ -1,10 +1,4 @@
-"""Native SSE assembly for the openai-http executor.
-
-Chat Completions and Responses are assembled here, never by Core or task code.
-The shared transport lives in :mod:`ageval.plugins.http_stream`; this module
-only knows the two OpenAI wire shapes. A Responses stream never falls back to
-Chat Completions.
-"""
+"""Shared OpenAI wire helpers: Chat Completions & Responses API SSE assembly and parsing."""
 
 from __future__ import annotations
 
@@ -13,26 +7,319 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from ageval.plugins.contrib.openai_http.parse import responses_text_and_calls
-from ageval.plugins.http_stream import (
-    MAX_BUFFER,
-    MAX_EVENTS,
-    DeltaSink,
+from ageval.plugins.http_transport.errors import (
     StreamProtocolError,
-    StreamSnapshot,
-    redact_provider_text,
+    provider_error_details,
+    sanitize_code,
 )
+from ageval.plugins.http_transport.sse import MAX_BUFFER, MAX_EVENTS
+from ageval.plugins.http_transport.stall_watch import DeltaSink, StreamSnapshot
 
-_SOURCE = "openai-http"
 _FINISH_OK = frozenset({"stop", "tool_calls"})
 
 
-def sanitize_code(value: Any) -> str:
-    """Provider error code without arbitrary message text."""
-    if not isinstance(value, str):
-        return "unknown"
-    cleaned = "".join(char for char in value if char.isalnum() or char in "._-")
-    return cleaned[:64] or "unknown"
+# ---------------------------------------------------------------------------
+# Tool & message wire conversion
+# ---------------------------------------------------------------------------
+
+
+_CHAT_BODY_SKIP = frozenset(
+    {
+        "model",
+        "messages",
+        "tools",
+        "api_key",
+        "api_base",
+        "timeout",
+        "drop_params",
+        "client",
+        "stream",
+    }
+)
+
+
+def build_openai_chat_payload(
+    *,
+    model: str,
+    messages: Any,
+    tools: list[dict[str, Any]] | None = None,
+    extra_body: Mapping[str, Any] | None = None,
+    stream: bool = True,
+) -> dict[str, Any]:
+    """Build an OpenAI Chat Completions JSON request payload."""
+    payload: dict[str, Any] = {"model": model, "messages": messages}
+    if tools is not None:
+        payload["tools"] = tools
+    if extra_body:
+        payload.update({k: v for k, v in extra_body.items() if k not in _CHAT_BODY_SKIP})
+    if stream:
+        payload["stream"] = True
+        so = payload.get("stream_options")
+        payload["stream_options"] = (
+            {**so, "include_usage": so.get("include_usage", True)}
+            if isinstance(so, Mapping)
+            else {"include_usage": True}
+        )
+    return payload
+
+
+def normalize_openai_tools(tools: Sequence[Mapping[str, Any]] | None) -> list[dict[str, object]]:
+    """Normalize tool specs into OpenAI Chat ``{"type": "function", "function": ...}`` rows."""
+    if not isinstance(tools, Sequence) or isinstance(tools, (str, bytes)):
+        return []
+    out: list[dict[str, object]] = []
+    for item in tools:
+        if not isinstance(item, Mapping):
+            continue
+        if item.get("type") == "function" and isinstance(item.get("function"), Mapping):
+            out.append(dict(item))
+            continue
+        name = str(item.get("name") or "")
+        if not name:
+            fn = item.get("function")
+            if isinstance(fn, Mapping):
+                name = str(fn.get("name") or "")
+                if name:
+                    out.append({"type": "function", "function": dict(fn)})
+            continue
+        spec: dict[str, object] = {"name": name}
+        if item.get("description"):
+            spec["description"] = item["description"]
+        if isinstance(item.get("parameters"), Mapping):
+            spec["parameters"] = dict(item["parameters"])
+        out.append({"type": "function", "function": spec})
+    return out
+
+
+def responses_tools(catalog: Sequence[Mapping[str, Any]]) -> list[dict[str, object]]:
+    """Chat-shaped tool rows to the flat Responses shape."""
+    out: list[dict[str, object]] = []
+    for row in catalog:
+        fn = row.get("function")
+        if not isinstance(fn, Mapping) or not fn.get("name"):
+            continue
+        flat: dict[str, object] = {"type": "function", "name": str(fn["name"])}
+        if fn.get("description"):
+            flat["description"] = fn["description"]
+        if isinstance(fn.get("parameters"), Mapping):
+            flat["parameters"] = dict(fn["parameters"])
+        out.append(flat)
+    return out
+
+
+def _responses_function_calls(raw: Any) -> list[dict[str, object]]:
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, object]] = []
+    for call in raw:
+        if not isinstance(call, Mapping):
+            continue
+        fn = call.get("function") if isinstance(call.get("function"), Mapping) else call
+        if not isinstance(fn, Mapping):
+            continue
+        name = str(fn.get("name") or "")
+        if not name:
+            continue
+        args = fn.get("arguments")
+        if not isinstance(args, str):
+            args = json.dumps(args if isinstance(args, dict) else {}, ensure_ascii=False)
+        out.append(
+            {
+                "type": "function_call",
+                "call_id": str(call.get("id") or call.get("call_id") or ""),
+                "name": name,
+                "arguments": args,
+            }
+        )
+    return out
+
+
+def responses_input_from_messages(
+    prompt: str, messages: Sequence[Mapping[str, Any]] | None
+) -> str | list[dict[str, object]]:
+    """Responses ``input``. A bare prompt stays a string; history becomes items."""
+    if not isinstance(messages, Sequence) or isinstance(messages, (str, bytes)):
+        return prompt
+    rows = [dict(item) for item in messages if isinstance(item, Mapping)]
+    if not rows:
+        return prompt
+    items: list[dict[str, object]] = []
+    for item in rows:
+        role = str(item.get("role") or "user")
+        content = item.get("content")
+        if content is None:
+            text = ""
+        elif isinstance(content, str):
+            text = content
+        else:
+            text = json.dumps(content, ensure_ascii=False)
+        if role == "tool":
+            items.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": str(item.get("tool_call_id") or ""),
+                    "output": text,
+                }
+            )
+            continue
+        calls = _responses_function_calls(item.get("tool_calls")) if role == "assistant" else []
+        if text or not calls:
+            items.append(
+                {
+                    "type": "message",
+                    "role": "assistant" if role == "assistant" else "user",
+                    "content": text,
+                }
+            )
+        items.extend(calls)
+    return items
+
+
+def sanitize_responses_input(input_items: Any) -> Any:
+    """Strip gateway-hanging replay keys (``id``, ``phase``, ``status``, nulls)."""
+    if isinstance(input_items, str) or not isinstance(input_items, list):
+        return input_items
+    drop_keys = frozenset({"id", "phase", "status"})
+    out: list[Any] = []
+    for item in input_items:
+        if not isinstance(item, dict):
+            out.append(item)
+            continue
+        out.append(
+            {
+                key: value
+                for key, value in item.items()
+                if key not in drop_keys and value is not None
+            }
+        )
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Non-stream / assembled payload projection
+# ---------------------------------------------------------------------------
+
+
+def parse_tool_calls(raw: Any) -> tuple[dict[str, object], ...]:
+    """Chat ``message.tool_calls`` rows to ``{id, name, arguments}`` tuples."""
+    if not isinstance(raw, list):
+        return ()
+    out: list[dict[str, object]] = []
+    for item in raw:
+        if not isinstance(item, Mapping):
+            continue
+        fn = item.get("function") if isinstance(item.get("function"), Mapping) else item
+        if not isinstance(fn, Mapping):
+            continue
+        name = str(fn.get("name") or item.get("name") or "")
+        if not name:
+            continue
+        args: Any = fn.get("arguments") if "arguments" in fn else item.get("arguments")
+        if isinstance(args, str):
+            try:
+                parsed = json.loads(args)
+            except json.JSONDecodeError:
+                parsed = {}
+            args = parsed if isinstance(parsed, dict) else {}
+        elif not isinstance(args, dict):
+            args = {}
+        call_id = str(item.get("id") or "") or f"call_{len(out) + 1}"
+        out.append({"id": call_id, "name": name, "arguments": args})
+    return tuple(out)
+
+
+def chat_text_and_calls(
+    raw: Mapping[str, Any], *, fallback_dump: bool = True
+) -> tuple[str, str, tuple[dict[str, object], ...]]:
+    """Read one Chat Completions response document into ``(text, thought, tool_calls)``."""
+    message: Mapping[str, Any] = {}
+    try:
+        choice0 = raw["choices"][0]
+        found = choice0["message"]
+        if isinstance(found, Mapping):
+            message = found
+    except (KeyError, IndexError, TypeError):
+        message = {}
+    text = message.get("content") if isinstance(message.get("content"), str) else ""
+    if fallback_dump and not text and not message:
+        text = json.dumps(raw)[:4000]
+    thought = ""
+    for key in ("reasoning_content", "reasoning"):
+        raw_thought = message.get(key)
+        if isinstance(raw_thought, str) and raw_thought.strip():
+            thought = raw_thought
+            break
+    return text or "", thought, parse_tool_calls(message.get("tool_calls"))
+
+
+def responses_text_and_calls(
+    raw: Mapping[str, Any],
+) -> tuple[str, str, tuple[dict[str, object], ...]]:
+    """Read Responses ``output`` text, reasoning, and function calls."""
+    texts: list[str] = []
+    thoughts: list[str] = []
+    calls: list[dict[str, object]] = []
+    output = raw.get("output")
+    if isinstance(output, list):
+        for item in output:
+            if not isinstance(item, Mapping):
+                continue
+            kind = str(item.get("type") or "")
+            if kind == "reasoning":
+                before = len(thoughts)
+                summary = item.get("summary")
+                if isinstance(summary, list):
+                    for part in summary:
+                        if isinstance(part, Mapping) and isinstance(part.get("text"), str):
+                            thoughts.append(part["text"])
+                elif isinstance(item.get("content"), str):
+                    thoughts.append(item["content"])
+                if len(thoughts) == before:
+                    content = item.get("content")
+                    if isinstance(content, list):
+                        for part in content:
+                            if isinstance(part, Mapping) and isinstance(part.get("text"), str):
+                                thoughts.append(part["text"])
+                continue
+            if kind == "function_call":
+                name = str(item.get("name") or "")
+                if not name:
+                    continue
+                args: Any = item.get("arguments")
+                if isinstance(args, str):
+                    try:
+                        parsed = json.loads(args)
+                    except json.JSONDecodeError:
+                        parsed = {}
+                    args = parsed if isinstance(parsed, dict) else {}
+                elif not isinstance(args, dict):
+                    args = {}
+                call_id = (
+                    str(item.get("call_id") or item.get("id") or "") or f"call_{len(calls) + 1}"
+                )
+                calls.append({"id": call_id, "name": name, "arguments": args})
+                continue
+            content = item.get("content")
+            if isinstance(content, list):
+                for part in content:
+                    if not isinstance(part, Mapping):
+                        continue
+                    if part.get("type") in {"output_text", "text"} and isinstance(
+                        part.get("text"), str
+                    ):
+                        texts.append(part["text"])
+            elif isinstance(content, str):
+                texts.append(content)
+            elif isinstance(item.get("text"), str):
+                texts.append(item["text"])
+    if not texts and isinstance(raw.get("output_text"), str):
+        texts.append(raw["output_text"])
+    return "".join(texts), "\n".join(thoughts), tuple(calls)
+
+
+# ---------------------------------------------------------------------------
+# Streaming Chat Completions & Responses API assemblers (StreamConsumer)
+# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -54,8 +341,14 @@ class _ChatChoice:
 class ChatAssembler:
     """Fold ``chat.completion.chunk`` frames into one Chat Completions body."""
 
-    def __init__(self, delta_sink: DeltaSink | None = None) -> None:
+    def __init__(
+        self,
+        delta_sink: DeltaSink | None = None,
+        *,
+        source: str = "openai-http",
+    ) -> None:
         self._sink = delta_sink
+        self._source = source
         self._choices: dict[int, _ChatChoice] = {}
         self._identity: dict[str, object] = {}
         self._usage: dict[str, object] | None = None
@@ -139,7 +432,7 @@ class ChatAssembler:
     def snapshot(self) -> StreamSnapshot:
         state = self._choices.get(0)
         if state is None:
-            return StreamSnapshot(status="incomplete")
+            return StreamSnapshot(status="incomplete", error_details=self._error_details)
         return StreamSnapshot(
             text="".join(state.content),
             thought="".join(state.thought),
@@ -234,7 +527,7 @@ class ChatAssembler:
                 "kind": "text",
                 "channel": channel,
                 "text": text,
-                "source": _SOURCE,
+                "source": self._source,
                 "at": at,
             }
         )
@@ -268,9 +561,9 @@ class _ResponseItem:
         self.item_id = str(item.get("id") or "")
         self.call_id = str(item.get("call_id") or "")
         self.name = str(item.get("name") or "")
-        self._absorb(item)
+        self.absorb(item)
 
-    def _absorb(self, item: Mapping[str, Any]) -> None:
+    def absorb(self, item: Mapping[str, Any]) -> None:
         kind = str(item.get("type") or self.kind)
         if kind:
             self.kind = kind
@@ -288,14 +581,14 @@ class _ResponseItem:
         content = item.get("content")
         if isinstance(content, list):
             parts = {
-                index: dict(part) for index, part in enumerate(content) if isinstance(part, Mapping)
+                idx: dict(part) for idx, part in enumerate(content) if isinstance(part, Mapping)
             }
             if parts:
                 self.content = parts
         summary = item.get("summary")
         if isinstance(summary, list):
             parts = {
-                index: dict(part) for index, part in enumerate(summary) if isinstance(part, Mapping)
+                idx: dict(part) for idx, part in enumerate(summary) if isinstance(part, Mapping)
             }
             if parts:
                 self.summary = parts
@@ -305,14 +598,16 @@ class _ResponseItem:
 
 
 class ResponsesAssembler:
-    """Fold typed Responses events into one Responses document.
+    """Fold typed Responses events into one Responses document."""
 
-    The terminal ``response.completed`` payload is authoritative when it carries
-    ``output``. Delta assembly remains the fallback for gateways that omit it.
-    """
-
-    def __init__(self, delta_sink: DeltaSink | None = None) -> None:
+    def __init__(
+        self,
+        delta_sink: DeltaSink | None = None,
+        *,
+        source: str = "openai-http",
+    ) -> None:
         self._sink = delta_sink
+        self._source = source
         self._items: dict[int, _ResponseItem] = {}
         self._by_id: dict[str, int] = {}
         self._identity: dict[str, object] = {}
@@ -327,7 +622,6 @@ class ResponsesAssembler:
 
     def feed(self, frame: str, *, at: str) -> dict[str, int]:
         if frame == "[DONE]":
-            # Responses uses typed terminals. A bare [DONE] never completes one.
             return {}
         try:
             obj = json.loads(frame)
@@ -348,53 +642,37 @@ class ResponsesAssembler:
         progress: dict[str, int] = {}
         if kind in {"response.created", "response.in_progress"}:
             return progress
-        if kind == "response.output_item.added":
-            self._output_item(obj, done=False)
-            return progress
-        if kind == "response.output_item.done":
-            self._output_item(obj, done=True)
-            return progress
-        if kind in {"response.content_part.added", "response.content_part.done"}:
-            self._content_part(obj, done=kind.endswith(".done"))
-            return progress
-        if kind == "response.output_text.delta":
+        if kind in {"response.output_item.added", "response.output_item.done"}:
+            self._output_item(obj, done=kind.endswith(".done"))
+        elif kind in {"response.content_part.added", "response.content_part.done"}:
+            self._content_part(obj)
+        elif kind == "response.output_text.delta":
             self._text_event(obj, target="content", progress=progress, at=at)
-            return progress
-        if kind == "response.output_text.done":
+        elif kind == "response.output_text.done":
             self._text_value(obj, target="content")
-            return progress
-        if kind in {"response.reasoning_summary_text.delta", "response.reasoning_text.delta"}:
+        elif kind in {"response.reasoning_summary_text.delta", "response.reasoning_text.delta"}:
             target = "summary" if "summary" in kind else "reasoning_text"
             self._text_event(obj, target=target, progress=progress, at=at)
-            return progress
-        if kind in {"response.reasoning_summary_text.done", "response.reasoning_text.done"}:
+        elif kind in {"response.reasoning_summary_text.done", "response.reasoning_text.done"}:
             target = "summary" if "summary" in kind else "reasoning_text"
             self._text_value(obj, target=target)
-            return progress
-        if kind in {
+        elif kind in {
             "response.reasoning_summary_part.added",
             "response.reasoning_summary_part.done",
         }:
-            self._summary_part(obj, done=kind.endswith(".done"))
-            return progress
-        if kind == "response.function_call_arguments.delta":
+            self._summary_part(obj)
+        elif kind == "response.function_call_arguments.delta":
             self._function_delta(obj, progress=progress)
-            return progress
-        if kind == "response.function_call_arguments.done":
+        elif kind == "response.function_call_arguments.done":
             self._function_done(obj)
-            return progress
-        if kind == "response.completed":
+        elif kind == "response.completed":
             self._terminal_event("completed", obj)
-            return progress
-        if kind == "response.incomplete":
+        elif kind == "response.incomplete":
             self._terminal_event("incomplete", obj)
-            return progress
-        if kind == "response.failed":
+        elif kind == "response.failed":
             self._terminal_event("failed", obj)
-            return progress
-        if kind in {"response.cancelled", "response.canceled"}:
+        elif kind in {"response.cancelled", "response.canceled"}:
             self._terminal_event("cancelled", obj)
-            return progress
         return progress
 
     def finish(self) -> dict[str, object]:
@@ -403,9 +681,9 @@ class ResponsesAssembler:
         if self._terminal == "failed":
             raise StreamProtocolError("stream_upstream_error")
         if self._terminal == "incomplete":
-            raise StreamProtocolError(
-                "stream_incomplete:" + (self._terminal_reason or "incomplete")
-            )
+            reason = self._terminal_reason or "incomplete"
+            msg = f"stream_incomplete:{reason}"
+            raise StreamProtocolError(msg)
         if self._terminal == "cancelled":
             raise StreamProtocolError("stream_cancelled")
         if self._terminal != "completed":
@@ -443,9 +721,8 @@ class ResponsesAssembler:
                 if not isinstance(item, Mapping):
                     continue
                 index = _item_output_index(item, self._by_id)
-                if index is None:
-                    continue
-                self._store_item(index, item)
+                if index is not None:
+                    self._store_item(index, item)
 
     def _output_item(self, event: Mapping[str, Any], *, done: bool) -> None:
         index = self._output_index(event)
@@ -454,19 +731,21 @@ class ResponsesAssembler:
             raise StreamProtocolError("stream_output_item_invalid")
         self._store_item(index, item)
         if done:
-            self._verify_item(index)
+            stored = self._items.get(index)
+            if stored is not None and stored.kind == "function_call":
+                _verified_function_call(stored)
 
-    def _store_item(self, index: int, item: Mapping[str, Any], *, replace: bool = False) -> None:
+    def _store_item(self, index: int, item: Mapping[str, Any]) -> None:
         current = self._items.get(index)
-        if current is None or replace:
+        if current is None:
             current = _ResponseItem(index, item)
             self._items[index] = current
         else:
-            current._absorb(item)
+            current.absorb(item)
         if current.item_id:
             self._by_id[current.item_id] = index
 
-    def _content_part(self, event: Mapping[str, Any], *, done: bool) -> None:
+    def _content_part(self, event: Mapping[str, Any]) -> None:
         index = self._output_index(event)
         part = event.get("part")
         if not isinstance(part, Mapping):
@@ -474,9 +753,7 @@ class ResponsesAssembler:
         content_index = _content_index(event)
         item = self._item(index)
         existing = item.content.get(content_index, {})
-        merged = {**existing, **dict(part)}
-        item.content[content_index] = merged
-        del done
+        item.content[content_index] = {**existing, **dict(part)}
 
     def _text_event(
         self,
@@ -499,21 +776,16 @@ class ResponsesAssembler:
         content_index = _text_index(event, target)
         if target == "content":
             part = item.content.setdefault(content_index, {"type": "output_text", "text": ""})
-            part["text"] = str(part.get("text") or "") + piece
-            channel = "assistant"
-            metric = "assistant_chars"
+            channel, metric = "assistant", "assistant_chars"
         elif target == "summary":
             part = item.summary.setdefault(content_index, {"type": "summary_text", "text": ""})
-            part["text"] = str(part.get("text") or "") + piece
-            channel = "thought"
-            metric = "thought_chars"
+            channel, metric = "thought", "thought_chars"
         else:
             part = item.reasoning_text.setdefault(
                 content_index, {"type": "reasoning_text", "text": ""}
             )
-            part["text"] = str(part.get("text") or "") + piece
-            channel = "thought"
-            metric = "thought_chars"
+            channel, metric = "thought", "thought_chars"
+        part["text"] = str(part.get("text") or "") + piece
         self._characters += len(piece)
         progress[metric] = progress.get(metric, 0) + len(piece)
         self._event(channel, piece, at=at)
@@ -537,7 +809,7 @@ class ResponsesAssembler:
         else:
             item.reasoning_text[content_index] = {"type": "reasoning_text", "text": text}
 
-    def _summary_part(self, event: Mapping[str, Any], *, done: bool) -> None:
+    def _summary_part(self, event: Mapping[str, Any]) -> None:
         index = self._output_index(event)
         part = event.get("part")
         if not isinstance(part, Mapping):
@@ -549,7 +821,6 @@ class ResponsesAssembler:
             item.item["type"] = "reasoning"
         existing = item.summary.get(content_index, {})
         item.summary[content_index] = {**existing, **dict(part)}
-        del done
 
     def _function_delta(self, event: Mapping[str, Any], *, progress: dict[str, int]) -> None:
         index = self._output_index(event)
@@ -630,19 +901,13 @@ class ResponsesAssembler:
             return self._by_id[item_id]
         raise StreamProtocolError("stream_output_index_invalid")
 
-    def _verify_item(self, index: int) -> None:
-        item = self._items.get(index)
-        if item is None or item.kind != "function_call":
-            return
-        _verified_function_call(item)
-
     def _event(self, channel: str, text: str, *, at: str) -> None:
         self._events.append(
             {
                 "kind": "text",
                 "channel": channel,
                 "text": text,
-                "source": _SOURCE,
+                "source": self._source,
                 "at": at,
             }
         )
@@ -654,21 +919,16 @@ class ResponsesAssembler:
         for index in sorted(self._items):
             item = self._items[index]
             if item.kind == "message":
-                parts = [
-                    dict(item.content[key]) for key in sorted(item.content) if item.content[key]
-                ]
+                parts = [dict(item.content[k]) for k in sorted(item.content) if item.content[k]]
                 rendered = dict(item.item)
                 rendered["content"] = parts
                 output.append(rendered)
-                continue
-            if item.kind == "reasoning":
-                summary = [
-                    dict(item.summary[key]) for key in sorted(item.summary) if item.summary[key]
-                ]
+            elif item.kind == "reasoning":
+                summary = [dict(item.summary[k]) for k in sorted(item.summary) if item.summary[k]]
                 reasoning = [
-                    dict(item.reasoning_text[key])
-                    for key in sorted(item.reasoning_text)
-                    if item.reasoning_text[key]
+                    dict(item.reasoning_text[k])
+                    for k in sorted(item.reasoning_text)
+                    if item.reasoning_text[k]
                 ]
                 rendered = dict(item.item)
                 if summary:
@@ -676,35 +936,36 @@ class ResponsesAssembler:
                 if reasoning:
                     rendered["content"] = reasoning
                 output.append(rendered)
-                continue
-            if item.kind == "function_call":
-                arguments = "".join(item.arguments)
+            elif item.kind == "function_call":
                 rendered = dict(item.item)
                 rendered.update(
                     {
                         "type": "function_call",
                         "call_id": item.call_id,
                         "name": item.name,
-                        "arguments": arguments,
+                        "arguments": "".join(item.arguments),
                     }
                 )
                 if item.item_id:
                     rendered["id"] = item.item_id
                 output.append(rendered)
-                continue
-            output.append(dict(item.item))
+            else:
+                output.append(dict(item.item))
+        return output
+
+    def _resolved_output(self, response: Mapping[str, Any]) -> list[Any]:
+        output = response.get("output")
+        assembled = self._assembled_output()
+        if not isinstance(output, list) or not output:
+            return assembled
+        text, _thought, calls = responses_text_and_calls({"output": output})
+        if not text.strip() and not calls:
+            return assembled
         return output
 
     def _completed_document(self) -> dict[str, object]:
         response = dict(self._terminal_response) if self._terminal_response is not None else {}
-        output = response.get("output")
-        assembled = self._assembled_output()
-        if not isinstance(output, list) or not output:
-            output = assembled
-        else:
-            text, _thought, calls = responses_text_and_calls({"output": output})
-            if not text.strip() and not calls:
-                output = assembled
+        output = self._resolved_output(response)
         raw: dict[str, object] = {
             **self._identity,
             **response,
@@ -725,96 +986,248 @@ class ResponsesAssembler:
 
     def _document_for_snapshot(self) -> dict[str, object]:
         response = dict(self._terminal_response) if self._terminal_response is not None else {}
-        output = response.get("output")
-        assembled = self._assembled_output()
-        if not isinstance(output, list) or not output:
-            output = assembled
-        else:
-            text, _thought, calls = responses_text_and_calls({"output": output})
-            if not text.strip() and not calls:
-                output = assembled
         return {
             **self._identity,
             **response,
             "object": "response",
-            "output": output,
+            "output": self._resolved_output(response),
             "status": self._terminal or "incomplete",
         }
 
 
-def _bounded_provider(value: Any, limit: int) -> str | None:
-    return redact_provider_text(value, limit=limit)
+# ---------------------------------------------------------------------------
+# Chunk-level OpenAI Chat SSE folding & content-idle detection (for miniswe)
+# ---------------------------------------------------------------------------
 
 
-def provider_error_details(payload: Mapping[str, Any], *, terminal: str) -> dict[str, object]:
-    """Bounded provider error allowlist, redacted before sealing.
-
-    ``origin`` keeps an upstream provider error distinct from a local SSE/JSON
-    parse failure even when both surface as ``ProtocolError``. Only
-    ``type``/``code``/``status_code``/``request_id``/``message`` are retained;
-    arbitrary provider bodies never enter metadata or the journal.
-    """
-    nested = payload.get("error")
-    sources: list[Mapping[str, Any]] = [payload]
-    if isinstance(nested, Mapping):
-        sources.insert(0, nested)
-    details: dict[str, object] = {"origin": "upstream", "terminal": terminal}
-    for key, limit in (
-        ("type", 128),
-        ("code", 128),
-        ("status_code", 64),
-        ("request_id", 256),
-        ("message", 2000),
-    ):
-        for source in sources:
-            raw = source.get(key)
-            if key == "status_code":
-                if isinstance(raw, int) and not isinstance(raw, bool):
-                    details[key] = raw
-                    break
-                if isinstance(raw, str) and raw.strip().isdigit():
-                    details[key] = int(raw.strip())
-                    break
-                continue
-            if key in {"type", "code"} and isinstance(raw, int) and not isinstance(raw, bool):
-                details[key] = sanitize_code(str(raw))
-                break
-            if key == "request_id" and isinstance(raw, int) and not isinstance(raw, bool):
-                details[key] = str(raw)
-                break
-            value = _bounded_provider(raw, limit)
-            if value is not None:
-                details[key] = sanitize_code(value) if key in {"type", "code"} else value
-                break
-    return details
+def chunk_has_choices(obj: Mapping[str, Any]) -> bool:
+    choices = obj.get("choices")
+    return isinstance(choices, list) and len(choices) > 0
 
 
-def provider_error_from_body(
-    body: Any,
-    *,
-    status_code: int,
-    terminal: str = "http_rejection",
-) -> dict[str, object]:
-    """HTTP rejection body to the same bounded allowlist.
+def _nonempty_text(value: Any) -> bool:
+    if isinstance(value, str):
+        return value != ""
+    if isinstance(value, list):
+        return any(_nonempty_text(item) for item in value)
+    if isinstance(value, Mapping):
+        return any(
+            _nonempty_text(value.get(key))
+            for key in ("text", "content", "thinking", "reasoning", "value")
+        )
+    return False
 
-    Non-JSON bodies retain only the HTTP status. Provider HTML/JSON bodies are
-    never copied into executor metadata or the progress journal.
-    """
-    payload: Mapping[str, Any] = {}
-    if isinstance(body, Mapping):
-        payload = body
-    elif isinstance(body, str) and body.strip():
+
+def _tool_call_has_token(delta: Mapping[str, Any]) -> bool:
+    calls = delta.get("tool_calls")
+    if not isinstance(calls, list):
+        return False
+    for call in calls:
+        if not isinstance(call, Mapping):
+            continue
+        ident = call.get("id")
+        if isinstance(ident, str) and ident != "":
+            return True
+        function = call.get("function")
+        if isinstance(function, Mapping) and (
+            _nonempty_text(function.get("name")) or _nonempty_text(function.get("arguments"))
+        ):
+            return True
+    return False
+
+
+def chunk_resets_content_idle(obj: Mapping[str, Any]) -> bool:
+    """True when a chat chunk carries content, reasoning, or a tool-call fragment."""
+    choices = obj.get("choices")
+    if not isinstance(choices, list):
+        return False
+    for choice in choices:
+        if not isinstance(choice, Mapping):
+            continue
+        delta = choice.get("delta")
+        if not isinstance(delta, Mapping):
+            continue
+        if any(
+            _nonempty_text(delta.get(key))
+            for key in ("content", "reasoning", "reasoning_content", "thinking")
+        ):
+            return True
+        if _nonempty_text(delta.get("thinking_blocks")):
+            return True
+        fields = delta.get("provider_specific_fields")
+        if isinstance(fields, Mapping) and _nonempty_text(fields.get("thinking_blocks")):
+            return True
+        if _tool_call_has_token(delta):
+            return True
+    return False
+
+
+def _merge_thinking_blocks(dst: list[dict[str, object]], src: Any) -> None:
+    if not isinstance(src, list):
+        return
+    for idx, block in enumerate(src):
+        if not isinstance(block, Mapping):
+            continue
+        while len(dst) <= idx:
+            dst.append({"type": "thinking", "thinking": ""})
+        cur = dst[idx]
+        if block.get("type"):
+            cur["type"] = block["type"]
+        piece = block.get("thinking")
+        if isinstance(piece, str) and piece:
+            cur["thinking"] = str(cur.get("thinking") or "") + piece
+        for key, value in block.items():
+            if key not in {"type", "thinking"} and key not in cur and value is not None:
+                cur[key] = value
+
+
+def _merge_tool_call_delta(tool_calls: dict[int, dict[str, Any]], deltas: Any) -> None:
+    if not isinstance(deltas, list):
+        return
+    for delta in deltas:
+        if not isinstance(delta, Mapping):
+            continue
         try:
-            loaded = json.loads(body)
-        except json.JSONDecodeError:
-            loaded = None
-        if isinstance(loaded, Mapping):
-            payload = loaded
-    details = provider_error_details(payload, terminal=terminal)
-    details["origin"] = "http"
-    if "status_code" not in details:
-        details["status_code"] = status_code
-    return details
+            index = int(delta.get("index", 0))
+        except (TypeError, ValueError):
+            index = 0
+        slot = tool_calls.setdefault(
+            index,
+            {"id": None, "type": "function", "function": {"name": "", "arguments": ""}},
+        )
+        if delta.get("id"):
+            slot["id"] = delta["id"]
+        if delta.get("type"):
+            slot["type"] = delta["type"]
+        if "caller" in delta and delta["caller"] is not None and "caller" not in slot:
+            slot["caller"] = delta["caller"]
+        fn = delta.get("function")
+        if isinstance(fn, Mapping):
+            target = slot.setdefault("function", {"name": "", "arguments": ""})
+            if fn.get("name"):
+                target["name"] = str(target.get("name") or "") + str(fn["name"])
+            args = fn.get("arguments")
+            if isinstance(args, str) and args:
+                target["arguments"] = str(target.get("arguments") or "") + args
+
+
+def assemble_chat_completion_from_chunks(
+    chunks: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Fold SSE ``chat.completion.chunk`` objects into one ``chat.completion`` dict.
+
+    Preserves ``tool_calls``, ``reasoning_content``, ``thinking_blocks``, and
+    ``provider_specific_fields`` for ``openai.types.chat.ChatCompletion``.
+    """
+    if not chunks:
+        raise RuntimeError("chat_http_stream_empty")
+
+    meta: dict[str, object] = {}
+    role = "assistant"
+    content_parts: list[str] = []
+    reasoning_parts: list[str] = []
+    saw_reasoning = False
+    thinking_blocks: list[dict[str, object]] = []
+    provider_thinking: list[dict[str, object]] = []
+    provider_extra: dict[str, object] = {}
+    tool_calls: dict[int, dict[str, Any]] = {}
+    finish_reason: str | None = None
+    usage: dict[str, object] | None = None
+
+    for chunk in chunks:
+        if not isinstance(chunk, Mapping):
+            continue
+        for key in ("id", "created", "model", "system_fingerprint", "service_tier"):
+            if key in chunk and chunk[key] is not None and key not in meta:
+                meta[key] = chunk[key]
+        if isinstance(chunk.get("usage"), Mapping):
+            usage = dict(chunk["usage"])
+        for choice in chunk.get("choices") or []:
+            if not isinstance(choice, Mapping):
+                continue
+            fr = choice.get("finish_reason")
+            if isinstance(fr, str) and fr:
+                finish_reason = fr
+            delta = choice.get("delta") or {}
+            if not isinstance(delta, Mapping):
+                continue
+            if delta.get("role"):
+                role = str(delta["role"])
+            piece = delta.get("content")
+            if isinstance(piece, str) and piece:
+                content_parts.append(piece)
+            if "reasoning_content" in delta:
+                saw_reasoning = True
+            rpiece = delta.get("reasoning_content")
+            if isinstance(rpiece, str) and rpiece:
+                reasoning_parts.append(rpiece)
+            if "thinking_blocks" in delta:
+                _merge_thinking_blocks(thinking_blocks, delta.get("thinking_blocks"))
+            _merge_tool_call_delta(tool_calls, delta.get("tool_calls"))
+            psf = delta.get("provider_specific_fields")
+            if isinstance(psf, Mapping):
+                if "thinking_blocks" in psf:
+                    _merge_thinking_blocks(provider_thinking, psf.get("thinking_blocks"))
+                for key, value in psf.items():
+                    if key != "thinking_blocks" and key not in provider_extra and value is not None:
+                        provider_extra[key] = value
+
+    message: dict[str, object] = {
+        "role": role,
+        "content": "".join(content_parts) if content_parts else "",
+    }
+    if reasoning_parts or saw_reasoning:
+        message["reasoning_content"] = "".join(reasoning_parts)
+    if thinking_blocks:
+        message["thinking_blocks"] = thinking_blocks
+    if provider_thinking or provider_extra:
+        psf_out = dict(provider_extra)
+        if provider_thinking:
+            psf_out["thinking_blocks"] = provider_thinking
+        message["provider_specific_fields"] = psf_out
+    if tool_calls:
+        cleaned: list[dict[str, object]] = []
+        for idx in sorted(tool_calls):
+            tc = tool_calls[idx]
+            fn_raw = tc.get("function")
+            fn: Mapping[str, Any] = fn_raw if isinstance(fn_raw, Mapping) else {}
+            item: dict[str, object] = {
+                "id": tc.get("id") or "",
+                "type": tc.get("type") or "function",
+                "function": {
+                    "name": str(fn.get("name") or ""),
+                    "arguments": str(fn.get("arguments") or ""),
+                },
+            }
+            if "caller" in tc:
+                item["caller"] = tc["caller"]
+            cleaned.append(item)
+        message["tool_calls"] = cleaned
+
+    data: dict[str, object] = {
+        "id": meta.get("id") or "chatcmpl-stream",
+        "created": meta.get("created") or 0,
+        "model": meta.get("model") or "",
+        "object": "chat.completion",
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": finish_reason or ("tool_calls" if tool_calls else "stop"),
+                "message": message,
+            }
+        ],
+    }
+    for key in ("system_fingerprint", "service_tier"):
+        if key in meta:
+            data[key] = meta[key]
+    if usage is not None:
+        data["usage"] = usage
+    return data
+
+
+# ---------------------------------------------------------------------------
+# Private validation helpers
+# ---------------------------------------------------------------------------
 
 
 def _choice_index(value: Any) -> int:
@@ -847,22 +1260,14 @@ def _item_output_index(item: Mapping[str, Any], by_id: Mapping[str, int]) -> int
     return None
 
 
-def _event_code(event: Mapping[str, Any]) -> str:
-    raw = event.get("code")
-    if not isinstance(raw, str):
-        error = event.get("error")
-        if isinstance(error, Mapping):
-            raw = error.get("code") or error.get("type")
-    return sanitize_code(raw)
-
-
 def _validate_finish(state: _ChatChoice) -> None:
     reason = state.finish or ""
     if reason in _FINISH_OK:
         if reason == "tool_calls" and not state.tools:
             raise StreamProtocolError("stream_missing_tool_calls")
         return
-    raise StreamProtocolError("stream_incomplete:" + (sanitize_code(reason)))
+    msg = f"stream_incomplete:{sanitize_code(reason)}"
+    raise StreamProtocolError(msg)
 
 
 def _final_tool_calls(state: _ChatChoice) -> list[dict[str, object]]:
@@ -973,7 +1378,15 @@ def _output_text(output: Sequence[Mapping[str, Any]]) -> str:
 __all__ = [
     "ChatAssembler",
     "ResponsesAssembler",
-    "provider_error_details",
-    "provider_error_from_body",
-    "sanitize_code",
+    "assemble_chat_completion_from_chunks",
+    "build_openai_chat_payload",
+    "chat_text_and_calls",
+    "chunk_has_choices",
+    "chunk_resets_content_idle",
+    "normalize_openai_tools",
+    "parse_tool_calls",
+    "responses_input_from_messages",
+    "responses_text_and_calls",
+    "responses_tools",
+    "sanitize_responses_input",
 ]

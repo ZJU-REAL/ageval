@@ -24,7 +24,7 @@ from ageval.model.usage import UsageUnavailable
 from ageval.plugins.contrib.openai_http.executor import OpenAIHTTPExecutor
 from ageval.plugins.contrib.openai_http.options import OpenAIHTTPOptions
 from ageval.plugins.executor_capabilities import get_capabilities
-from ageval.plugins.http_stream import SSEDecoder, StreamProtocolError
+from ageval.plugins.http_transport import SSEDecoder, StreamProtocolError
 
 
 def _serve(handler: type[BaseHTTPRequestHandler]) -> tuple[ThreadingHTTPServer, str]:

@@ -14,12 +14,12 @@ from ageval.config.errors import ConfigError
 from ageval.evidence.activity import ActivityLog, ActivityScope
 from ageval.model.usage import Usage, UsageUnavailable
 from ageval.plugins.contrib.anthropic_http.executor import AnthropicHTTPExecutor
-from ageval.plugins.contrib.anthropic_http.messages_stream import (
+from ageval.plugins.contrib.anthropic_http.options import AnthropicHTTPOptions
+from ageval.plugins.http_transport import (
     MessagesAssembler,
     SSEDecoder,
     StreamProtocolError,
 )
-from ageval.plugins.contrib.anthropic_http.options import AnthropicHTTPOptions
 
 
 def event(kind, **kw):
