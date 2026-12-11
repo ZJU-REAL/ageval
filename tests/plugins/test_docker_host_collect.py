@@ -8,6 +8,7 @@ import pytest
 
 from ageval.environments.protocol import WORKSPACE_PATH, BoxSpec, EnvironmentFailure, ExecResult
 from ageval.plugins.contrib.docker.host import DockerHost
+from ageval.plugins.contrib.docker.transfer import prepare_work_root
 
 
 def _started_host(tmp_path: Path) -> DockerHost:
@@ -19,7 +20,7 @@ def _started_host(tmp_path: Path) -> DockerHost:
     host = DockerHost(spec=spec)
     host._started = True
     host._container = "ageval-test"
-    host._prepare_work_root()
+    prepare_work_root(host.root)
     return host
 
 
@@ -48,8 +49,8 @@ async def test_sidecar_download_uses_compose_cp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     host = _started_host(tmp_path)
-    host._compose_project = "proj"
-    host._compose_file = "compose.yaml"
+    host._compose.project = "proj"
+    host._compose.compose_file = "compose.yaml"
     calls: list[list[str]] = []
 
     async def fake(args: list[str], *, timeout_sec: float | None) -> ExecResult:
@@ -124,10 +125,11 @@ async def test_bind_mount_download_does_not_use_docker_cp(
 
     monkeypatch.setattr(host, "_run_docker", fake)
 
-    async def tar_fallback(source: str, dest: Path) -> None:
+    async def tar_fallback(source: str, dest: Path, *, container: str) -> None:
+        del dest, container
         raise AssertionError(source)
 
-    monkeypatch.setattr(host, "_download_bind_via_tar", tar_fallback)
+    monkeypatch.setattr(host._transfer, "download_bind_via_tar", tar_fallback)
     workspace = host.host_path(WORKSPACE_PATH)
     (workspace / "note.txt").write_text("ok", encoding="utf-8")
     dest = tmp_path / "note.txt"

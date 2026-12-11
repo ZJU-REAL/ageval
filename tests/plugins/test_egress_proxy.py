@@ -62,7 +62,12 @@ def test_docker_host_llm_egress_without_hosts_fails_closed(tmp_path: Path) -> No
         options={"egress": "llm", "egress_allowlist": []},
     )
     with pytest.raises(EnvironmentFailure, match="base_url"):
-        host._reject_unsupported_egress(on_compose_network=False, service=None)
+        host._egress_net.reject_unsupported(
+            network="bridge",
+            network_mode_set=False,
+            on_compose_network=False,
+            service=None,
+        )
 
 
 def test_proxy_binds_only_the_address_it_is_given() -> None:

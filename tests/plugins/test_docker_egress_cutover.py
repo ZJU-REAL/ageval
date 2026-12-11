@@ -15,6 +15,7 @@ import pytest
 
 from ageval.environments.protocol import BoxSpec, EnvironmentFailure, ExecResult
 from ageval.plugins.contrib.docker.host import DockerHost
+from ageval.plugins.contrib.docker.transfer import restore_workspace_host_writable
 
 SUBNET = "172.31.0.0/16"
 PROXY_IP = "172.31.0.2"
@@ -185,7 +186,7 @@ def _patch(
         lambda **_kwargs: ("task:latest", "sha256:abc"),
     )
     monkeypatch.setattr(
-        "ageval.plugins.contrib.docker.host.ensure_egress_image",
+        "ageval.plugins.contrib.docker.egress_net.ensure_egress_image",
         lambda **_kwargs: "ageval-egress:test",
     )
 
@@ -216,7 +217,7 @@ async def test_preparation_stays_online_without_proxy(
     run = fake.find("run")
     assert run[run.index("--network") + 1] == "bridge"
     assert "--add-host" not in run
-    assert host._proxy_url is None
+    assert host._egress_net.proxy_url is None
     assert not fake.has("network", "create")
     assert host._env_flags({}) == [
         "-e",
@@ -243,7 +244,7 @@ async def test_restore_workspace_makes_subdirs_host_writable(
         return ExecResult(exit_code=0, stdout="", stderr="")
 
     monkeypatch.setattr(host, "exec", rec_exec)
-    await host._restore_workspace_host_writable()
+    await restore_workspace_host_writable(host._exec_for_transfer)
     assert any(c[:2] == ["chmod", "-R"] and "/attempt/workspace" in c for c in calls)
     # Recovery rebuild restores checkpoints into home/.cache, whose files are
     # root-owned after setup.sh; the host process must be able to write them.
@@ -288,11 +289,11 @@ async def test_cutover_makes_the_proxy_the_only_exit(
     assert fake.has("network", "connect", "bridge")
     assert fake.has("network", "connect", network)
     assert fake.has("network", "disconnect", "bridge")
-    assert host._proxy_url == f"http://{fake.proxy_ip}:3128"
+    assert host._egress_net.proxy_url == f"http://{fake.proxy_ip}:3128"
 
     flags = host._env_flags({})
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
-        assert flags[flags.index(f"{name}={host._proxy_url}") - 1] == "-e"
+        assert flags[flags.index(f"{name}={host._egress_net.proxy_url}") - 1] == "-e"
     # Only loopback is exempt; every other host must use the proxy.
     for name in ("NO_PROXY", "no_proxy"):
         assert f"{name}=127.0.0.1,localhost,::1" in flags
@@ -309,12 +310,12 @@ async def test_readiness_failure_fails_closed_and_cleans_up(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fake = _patch(monkeypatch, ready=False)
-    monkeypatch.setattr("ageval.plugins.contrib.docker.host._EGRESS_READY_SECONDS", 0.0)
+    monkeypatch.setattr("ageval.plugins.contrib.docker.egress_net.EGRESS_READY_SECONDS", 0.0)
     host = _host(tmp_path)
     await host.start()
     with pytest.raises(EnvironmentFailure, match="cannot reach the egress proxy"):
         await host.cut_over_egress()
-    assert host._proxy_url is None
+    assert host._egress_net.proxy_url is None
     network = fake.find("network", "create")[-1]
     assert fake.has("network", "rm", network)
     assert host.runtime_handle()["egress_proxy_container"] is None
@@ -331,7 +332,7 @@ async def test_network_create_failure_starts_no_sidecar(
     with pytest.raises(EnvironmentFailure, match="private egress network"):
         await host.cut_over_egress()
     assert not any(call[:1] == ("run",) and "--ip" in call for call in fake.calls)
-    assert host._proxy_url is None
+    assert host._egress_net.proxy_url is None
 
 
 @pytest.mark.asyncio
@@ -351,7 +352,7 @@ async def test_solver_still_on_bridge_is_refused(
     monkeypatch.setattr("ageval.plugins.contrib.docker.host.docker", keep_bridge)
     with pytest.raises(EnvironmentFailure, match="networks after cutover"):
         await host.cut_over_egress()
-    assert host._proxy_url is None
+    assert host._egress_net.proxy_url is None
 
 
 @pytest.mark.asyncio
@@ -379,7 +380,12 @@ async def test_compose_sidecar_network_is_rejected(
     _patch(monkeypatch)
     host = _host(tmp_path)
     with pytest.raises(EnvironmentFailure, match="compose sidecar network"):
-        host._reject_unsupported_egress(on_compose_network=True, service=None)
+        host._egress_net.reject_unsupported(
+            network="bridge",
+            network_mode_set=False,
+            on_compose_network=True,
+            service=None,
+        )
 
 
 @pytest.mark.asyncio
@@ -391,7 +397,7 @@ async def test_without_egress_the_cutover_is_a_noop(
     await host.start()
     await host.cut_over_egress()
     assert not fake.has("network", "create")
-    assert host._proxy_url is None
+    assert host._egress_net.proxy_url is None
     assert host.runtime_handle()["egress_network"] is None
     await host.stop(delete=True)
 
@@ -414,7 +420,7 @@ async def test_sidecar_start_failure_removes_the_created_container(
     name = created[created.index("--name") + 1]
     assert name in fake.removed, f"created sidecar {name} leaked"
     assert fake.has("network", "rm", fake.find("network", "create")[-1])
-    assert host._proxy_url is None
+    assert host._egress_net.proxy_url is None
     assert host.runtime_handle()["egress_proxy_container"] is None
 
 
@@ -429,11 +435,11 @@ async def test_sidecar_create_timeout_still_cleans_by_name(
     await host.start()
     with pytest.raises(subprocess.TimeoutExpired):
         await host.cut_over_egress()
-    assert host._egress_proxy is None
+    assert host._egress_net.proxy is None
     # The name was registered before the call, so cleanup addressed it.
     assert any(call[:2] == ("rm", "-f") for call in fake.calls)
     assert fake.has("network", "rm")
-    assert host._proxy_url is None
+    assert host._egress_net.proxy_url is None
 
 
 @pytest.mark.asyncio
@@ -447,8 +453,8 @@ async def test_network_create_timeout_cleans_the_registered_name(
     with pytest.raises(subprocess.TimeoutExpired):
         await host.cut_over_egress()
     assert fake.has("network", "rm")
-    assert host._egress_network is None
-    assert host._proxy_url is None
+    assert host._egress_net.network is None
+    assert host._egress_net.proxy_url is None
 
 
 # --- recovery: a recorded handle is evidence only after it is verified -------
@@ -478,8 +484,8 @@ async def test_reattach_adopts_a_verified_handle(
     resumed = _resuming(tmp_path)
     await resumed.attach(handle)
     assert resumed.reattached is True
-    assert resumed._proxy_url == host._proxy_url
-    assert resumed._egress_network_id == handle["egress_network_id"]
+    assert resumed._egress_net.proxy_url == host._egress_net.proxy_url
+    assert resumed._egress_net.network_id == handle["egress_network_id"]
 
 
 @pytest.mark.asyncio
@@ -501,10 +507,10 @@ async def test_reattach_refuses_a_weakened_network(
     resumed = _resuming(tmp_path)
     with pytest.raises(EnvironmentFailure, match=message):
         await resumed.attach(handle)
-    assert resumed._proxy_url is None
+    assert resumed._egress_net.proxy_url is None
     # Unverified resources must never become ours to delete.
-    assert resumed._egress_network is None
-    assert resumed._egress_proxy is None
+    assert resumed._egress_net.network is None
+    assert resumed._egress_net.proxy is None
 
 
 @pytest.mark.asyncio
@@ -516,7 +522,7 @@ async def test_reattach_refuses_a_handle_pointing_at_bridge(
     resumed = _resuming(tmp_path)
     with pytest.raises(EnvironmentFailure, match="id and name disagree"):
         await resumed.attach(handle)
-    assert resumed._egress_network is None
+    assert resumed._egress_net.network is None
 
 
 @pytest.mark.asyncio
@@ -528,7 +534,7 @@ async def test_reattach_refuses_a_foreign_proxy(
     resumed = _resuming(tmp_path)
     with pytest.raises(EnvironmentFailure, match="proxy is not owned by this attempt"):
         await resumed.attach(handle)
-    assert resumed._egress_proxy is None
+    assert resumed._egress_net.proxy is None
 
 
 @pytest.mark.asyncio
@@ -540,7 +546,7 @@ async def test_reattach_refuses_a_proxy_on_an_external_network(
     resumed = _resuming(tmp_path)
     with pytest.raises(EnvironmentFailure, match="unexpected networks"):
         await resumed.attach(handle)
-    assert resumed._egress_proxy is None
+    assert resumed._egress_net.proxy is None
 
 
 @pytest.mark.asyncio
@@ -552,7 +558,7 @@ async def test_reattach_refuses_a_stopped_proxy(
     resumed = _resuming(tmp_path)
     with pytest.raises(EnvironmentFailure, match="proxy is not running"):
         await resumed.attach(handle)
-    assert resumed._egress_proxy is None
+    assert resumed._egress_net.proxy is None
 
 
 @pytest.mark.asyncio
@@ -565,7 +571,7 @@ async def test_reattach_refuses_an_incomplete_identity(
     resumed = _resuming(tmp_path)
     with pytest.raises(EnvironmentFailure, match="no complete egress identity"):
         await resumed.attach(handle)
-    assert resumed._egress_network is None
+    assert resumed._egress_net.network is None
 
 
 @pytest.mark.asyncio
@@ -577,10 +583,10 @@ async def test_reattach_refuses_an_unexpected_solver_network(
     resumed = _resuming(tmp_path)
     with pytest.raises(EnvironmentFailure, match="recorded solver networks"):
         await resumed.attach(handle)
-    assert resumed._proxy_url is None
+    assert resumed._egress_net.proxy_url is None
     assert resumed._container is None
-    assert resumed._egress_network is None
-    assert resumed._egress_proxy is None
+    assert resumed._egress_net.network is None
+    assert resumed._egress_net.proxy is None
 
 
 # --- discard only reclaims what carries our ownership token ------------------
@@ -700,9 +706,9 @@ async def test_mixed_handle_refused_and_stop_discard_leave_b_alone(
         await resumed.attach(_mixed_handle())
     # Nothing was adopted, so the refusing host has no cleanup reference.
     assert resumed._container is None
-    assert resumed._egress_network is None
-    assert resumed._egress_proxy is None
-    assert resumed._proxy_url is None
+    assert resumed._egress_net.network is None
+    assert resumed._egress_net.proxy is None
+    assert resumed._egress_net.proxy_url is None
 
     await resumed.stop(delete=True)
     await resumed.discard(_mixed_handle())
@@ -724,7 +730,7 @@ async def test_membership_failure_refused_and_stop_discard_leave_b_alone(
     with pytest.raises(EnvironmentFailure, match="recorded solver networks"):
         await resumed.attach(_mixed_handle())
     assert resumed._container is None
-    assert resumed._egress_proxy is None
+    assert resumed._egress_net.proxy is None
 
     await resumed.stop(delete=True)
     # A subsequent mixed discard (foreign solver) must still leave B alone.
@@ -750,15 +756,15 @@ async def test_readiness_failure_refused_and_stop_leaves_b_alone(
         return ExecResult(exit_code=1, stdout="", stderr="Network is unreachable")
 
     monkeypatch.setattr(DockerHost, "_probe_exec", not_ready)
-    monkeypatch.setattr("ageval.plugins.contrib.docker.host._EGRESS_READY_SECONDS", 0.0)
+    monkeypatch.setattr("ageval.plugins.contrib.docker.egress_net.EGRESS_READY_SECONDS", 0.0)
     resumed = _resuming(tmp_path)
     with pytest.raises(EnvironmentFailure, match="cannot reach the egress proxy"):
         await resumed.attach(handle)
     # Readiness failed before adoption: no cleanup reference to B exists.
     assert resumed._container is None
-    assert resumed._egress_network is None
-    assert resumed._egress_proxy is None
-    assert resumed._proxy_url is None
+    assert resumed._egress_net.network is None
+    assert resumed._egress_net.proxy is None
+    assert resumed._egress_net.proxy_url is None
 
     await resumed.stop(delete=True)
     assert "proxy-B" not in fake.removed

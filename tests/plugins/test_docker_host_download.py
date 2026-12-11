@@ -13,7 +13,12 @@ from ageval.environments.protocol import (
     BoxSpec,
     EnvironmentFailure,
 )
-from ageval.plugins.contrib.docker.host import DockerHost, _rmtree_force, copy_bind_tree
+from ageval.plugins.contrib.docker.host import DockerHost
+from ageval.plugins.contrib.docker.transfer import (
+    copy_bind_tree,
+    prepare_work_root,
+    rmtree_force,
+)
 
 
 def _started_host(tmp_path: Path) -> DockerHost:
@@ -25,7 +30,7 @@ def _started_host(tmp_path: Path) -> DockerHost:
     host = DockerHost(spec=spec)
     host._started = True
     host._container = "ageval-test"
-    host._prepare_work_root()
+    prepare_work_root(host.root)
     return host
 
 
@@ -97,7 +102,7 @@ def test_rmtree_force_removes_readonly_residue(tmp_path: Path) -> None:
     objects.chmod(0o555)
     (dest / ".git").chmod(0o555)
 
-    _rmtree_force(dest)
+    rmtree_force(dest)
 
     assert not dest.exists()
 
@@ -109,7 +114,7 @@ def test_rmtree_force_unlinks_directory_symlink(tmp_path: Path) -> None:
     link = tmp_path / "link"
     link.symlink_to(outside, target_is_directory=True)
 
-    _rmtree_force(link)
+    rmtree_force(link)
 
     assert not link.exists()
     assert (outside / "keep.txt").read_text(encoding="utf-8") == "keep"
@@ -143,12 +148,13 @@ async def test_unreadable_file_clears_dest_before_tar_fallback(
     dest.chmod(0o444)
     seen: list[str] = []
 
-    async def fake(source: str, target: Path) -> None:
+    async def fake(source: str, target: Path, *, container: str) -> None:
+        del container
         assert not target.exists()
         seen.append(source)
         target.write_text("recovered", encoding="utf-8")
 
-    monkeypatch.setattr(host, "_download_bind_via_tar", fake)
+    monkeypatch.setattr(host._transfer, "download_bind_via_tar", fake)
     try:
         await host.download(f"{WORKSPACE_PATH}/secret.txt", dest)
         assert seen == [f"{WORKSPACE_PATH}/secret.txt"]
@@ -171,13 +177,14 @@ async def test_unreadable_child_replaces_directory_dest(
     dest = tmp_path / "tree"
     _plant_readonly_residue(dest)
 
-    async def fake(source: str, target: Path) -> None:
+    async def fake(source: str, target: Path, *, container: str) -> None:
+        del container
         assert source == WORKSPACE_PATH
         assert not target.exists()
         target.mkdir()
         (target / "visible.txt").write_text("recovered", encoding="utf-8")
 
-    monkeypatch.setattr(host, "_download_bind_via_tar", fake)
+    monkeypatch.setattr(host._transfer, "download_bind_via_tar", fake)
     try:
         await host.download(WORKSPACE_PATH, dest)
         assert (dest / "visible.txt").read_text(encoding="utf-8") == "recovered"

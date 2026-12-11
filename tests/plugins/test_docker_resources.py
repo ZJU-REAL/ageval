@@ -10,13 +10,15 @@ from pathlib import Path
 import pytest
 
 from ageval.environments.protocol import BoxSpec, EnvironmentFailure
+from ageval.plugins.contrib.docker.gpu import (
+    GpuDevice,
+    parse_gpu_inventory,
+    query_gpu_inventory,
+)
 from ageval.plugins.contrib.docker.host import DockerHost
 from ageval.plugins.contrib.docker.resources import (
     DockerRunResources,
-    GpuDevice,
     docker_run_resource_args,
-    parse_gpu_inventory,
-    query_gpu_inventory,
     sidecar_resource_overlay,
 )
 
@@ -75,7 +77,7 @@ def test_missing_nvidia_smi_is_gpu_unavailable(monkeypatch: pytest.MonkeyPatch) 
     def boom(*_args: object, **_kwargs: object) -> subprocess.CompletedProcess[str]:
         raise FileNotFoundError
 
-    monkeypatch.setattr("ageval.plugins.contrib.docker.resources.subprocess.run", boom)
+    monkeypatch.setattr("ageval.plugins.contrib.docker.gpu.subprocess.run", boom)
     with pytest.raises(EnvironmentFailure) as caught:
         query_gpu_inventory()
     assert caught.value.kind == "environment_gpu_unavailable"
@@ -123,7 +125,7 @@ def test_start_fails_closed_without_calling_docker_run(
     calls: list[tuple[str, ...]] = []
     _patch_docker(monkeypatch, calls)
     monkeypatch.setattr(
-        "ageval.plugins.contrib.docker.host.query_gpu_inventory",
+        "ageval.plugins.contrib.docker.gpu.query_gpu_inventory",
         lambda: (),
     )
     host = DockerHost(
@@ -140,7 +142,7 @@ def test_start_pins_matching_gpu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     calls: list[tuple[str, ...]] = []
     _patch_docker(monkeypatch, calls)
     monkeypatch.setattr(
-        "ageval.plugins.contrib.docker.host.query_gpu_inventory",
+        "ageval.plugins.contrib.docker.gpu.query_gpu_inventory",
         lambda: (GpuDevice(0, "NVIDIA H100 80GB HBM3"),),
     )
     host = DockerHost(

@@ -98,7 +98,7 @@ async def test_cutover_leaves_no_direct_route(tmp_path: Path) -> None:
     cid = str(handle["container_id"])
     try:
         # Preparation: ordinary bridge, no proxy variables, origin reachable.
-        assert host._proxy_url is None
+        assert host._egress_net.proxy_url is None
         prep = await host.exec(
             ["python3", "-c", "import os;print(any('proxy' in k.lower() for k in os.environ))"],
             timeout_sec=60,
@@ -116,7 +116,7 @@ async def test_cutover_leaves_no_direct_route(tmp_path: Path) -> None:
         assert reached.exit_code == 0, reached.stderr
 
         await host.cut_over_egress()
-        assert host._proxy_url is not None
+        assert host._egress_net.proxy_url is not None
         handle = host.runtime_handle()
 
         networks = docker(
@@ -196,8 +196,8 @@ async def test_cutover_leaves_no_direct_route(tmp_path: Path) -> None:
         )
         await resumed.attach(handle)
         assert resumed.reattached is True
-        assert resumed._proxy_url == host._proxy_url
-        assert resumed._egress_network == handle["egress_network"]
+        assert resumed._egress_net.proxy_url == host._egress_net.proxy_url
+        assert resumed._egress_net.network == handle["egress_network"]
 
         # Killing the sidecar makes the recorded handle unadoptable.
         docker("stop", str(handle["egress_proxy_container"]), timeout=120.0)
@@ -211,7 +211,7 @@ async def test_cutover_leaves_no_direct_route(tmp_path: Path) -> None:
         )
         with pytest.raises(EnvironmentFailure, match="proxy is not running"):
             await weaker.attach(handle)
-        assert weaker._proxy_url is None
+        assert weaker._egress_net.proxy_url is None
         docker("start", str(handle["egress_proxy_container"]), timeout=120.0)
 
         # A host that is not allowlisted is refused by the proxy itself.
@@ -286,9 +286,9 @@ async def test_mixed_handle_recovery_never_deletes_the_other_attempt(tmp_path: P
         with pytest.raises(EnvironmentFailure, match="solver is not owned by this attempt"):
             await resumed.attach(mixed)
         assert resumed._container is None
-        assert resumed._egress_network is None
-        assert resumed._egress_proxy is None
-        assert resumed._proxy_url is None
+        assert resumed._egress_net.network is None
+        assert resumed._egress_net.proxy is None
+        assert resumed._egress_net.proxy_url is None
 
         # Neither cleanup path on the refusing host may touch B.
         await resumed.stop(delete=True)

@@ -12,6 +12,7 @@ import pytest
 
 from ageval.environments.protocol import HOME_PATH, BoxSpec, EnvironmentFailure
 from ageval.plugins.contrib.docker.host import DockerHost
+from ageval.plugins.contrib.docker.transfer import prepare_work_root
 
 
 def _started_host(tmp_path: Path) -> DockerHost:
@@ -23,7 +24,7 @@ def _started_host(tmp_path: Path) -> DockerHost:
     host = DockerHost(spec=spec)
     host._started = True
     host._container = "ageval-test"
-    host._prepare_work_root()
+    prepare_work_root(host.root)
     return host
 
 
@@ -46,14 +47,16 @@ async def test_upload_falls_back_when_the_parent_dir_is_not_writable(
     src.write_text('{"ok": true}\n', encoding="utf-8")
     seen: list[str] = []
 
-    async def fake_cp(source: Path, dest: str, *, service: str | None = None) -> None:
-        del service
+    async def fake_cp(
+        source: Path, dest: str, *, container: str, service: str | None = None
+    ) -> None:
+        del container, service
         seen.append(dest)
         parent.chmod(0o755)
         target = host.host_path(dest)
         shutil.copy2(source, target)
 
-    monkeypatch.setattr(host, "_cp_into", fake_cp)
+    monkeypatch.setattr(host._transfer, "cp_into", fake_cp)
     dest = f"{HOME_PATH}/.pi/agent/models.json"
     try:
         await host.upload(src, dest)
@@ -78,13 +81,15 @@ async def test_upload_falls_back_when_the_dest_file_is_private(
     src.write_text("new\n", encoding="utf-8")
     seen: list[str] = []
 
-    async def fake_cp(source: Path, dest: str, *, service: str | None = None) -> None:
-        del service
+    async def fake_cp(
+        source: Path, dest: str, *, container: str, service: str | None = None
+    ) -> None:
+        del container, service
         seen.append(dest)
         target.chmod(0o644)
         target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
 
-    monkeypatch.setattr(host, "_cp_into", fake_cp)
+    monkeypatch.setattr(host._transfer, "cp_into", fake_cp)
     dest = f"{HOME_PATH}/.pi/agent/models.json"
     try:
         await host.upload(src, dest)
@@ -109,12 +114,14 @@ async def test_upload_permission_shutil_error_falls_back(
         del source, dest
         raise shutil.Error([("a", "b", "[Errno 13] Permission denied: 'b'")])
 
-    async def fake_cp(source: Path, dest: str, *, service: str | None = None) -> None:
-        del source, service
+    async def fake_cp(
+        source: Path, dest: str, *, container: str, service: str | None = None
+    ) -> None:
+        del source, container, service
         seen.append(dest)
 
-    monkeypatch.setattr("ageval.plugins.contrib.docker.host.copy_bind_tree", boom)
-    monkeypatch.setattr(host, "_cp_into", fake_cp)
+    monkeypatch.setattr("ageval.plugins.contrib.docker.transfer.copy_bind_tree", boom)
+    monkeypatch.setattr(host._transfer, "cp_into", fake_cp)
     await host.upload(src, HOME_PATH)
     assert seen == [HOME_PATH]
 
@@ -138,12 +145,14 @@ async def test_upload_mixed_shutil_error_does_not_fall_back(
             ]
         )
 
-    async def fake_cp(source: Path, dest: str, *, service: str | None = None) -> None:
-        del source, service
+    async def fake_cp(
+        source: Path, dest: str, *, container: str, service: str | None = None
+    ) -> None:
+        del source, container, service
         seen.append(dest)
 
-    monkeypatch.setattr("ageval.plugins.contrib.docker.host.copy_bind_tree", boom)
-    monkeypatch.setattr(host, "_cp_into", fake_cp)
+    monkeypatch.setattr("ageval.plugins.contrib.docker.transfer.copy_bind_tree", boom)
+    monkeypatch.setattr(host._transfer, "cp_into", fake_cp)
     with pytest.raises(shutil.Error):
         await host.upload(src, HOME_PATH)
     assert seen == []
@@ -162,12 +171,14 @@ async def test_upload_non_permission_oserror_does_not_fall_back(
         del source, dest
         raise OSError(errno.ENOSPC, "No space left on device")
 
-    async def fake_cp(source: Path, dest: str, *, service: str | None = None) -> None:
-        del source, service
+    async def fake_cp(
+        source: Path, dest: str, *, container: str, service: str | None = None
+    ) -> None:
+        del source, container, service
         seen.append(dest)
 
     monkeypatch.setattr(shutil, "copy2", boom)
-    monkeypatch.setattr(host, "_cp_into", fake_cp)
+    monkeypatch.setattr(host._transfer, "cp_into", fake_cp)
     with pytest.raises(OSError) as raised:
         await host.upload(src, f"{HOME_PATH}/models.json")
     assert raised.value.errno == errno.ENOSPC
