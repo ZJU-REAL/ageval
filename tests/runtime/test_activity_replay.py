@@ -31,7 +31,7 @@ def test_completed_invoke_is_not_sent_again(tmp_path: Path) -> None:
     executor = ScriptedExecutor()
     first = _service(evidence, log, executor)
     opened = first.open_session(profile_id="solver")
-    session_id = opened["session_id"]
+    session_id = str(opened["session_id"])
     assert session_id == "sess_solver_default_main_1"
     request_id = f"req_{session_id}_turn_1"
     first_result = first.invoke(
@@ -60,7 +60,7 @@ def test_completed_invoke_replay_does_not_spend_another_slot(tmp_path: Path) -> 
     log = ActivityLog.open(tmp_path / "attempt" / "activity.jsonl")
     first = _service(evidence, log, ScriptedExecutor(), limit=1)
     opened = first.open_session(profile_id="solver")
-    session_id = opened["session_id"]
+    session_id = str(opened["session_id"])
     request_id = f"req_{session_id}_turn_1"
     assert first.invoke(session_id=session_id, prompt="hello", request_id=request_id)["ok"] is True
 
@@ -96,7 +96,7 @@ def test_fatal_completed_invoke_is_retried_with_one_logical_quota_slot(tmp_path:
     )
     first = _service(evidence, log, failing, limit=1)
     opened = first.open_session(profile_id="solver")
-    session_id = opened["session_id"]
+    session_id = str(opened["session_id"])
     request_id = f"req_{session_id}_turn_1"
     failed = first.invoke(
         session_id=session_id, prompt="hello", request_id=request_id, turn_index=1
@@ -153,7 +153,7 @@ def test_repeated_fatal_retries_keep_one_logical_quota_slot(tmp_path: Path) -> N
         service = _service(evidence, ActivityLog.open(log_path), failing, limit=1)
         opened = service.open_session(profile_id="solver")
         service.invoke(
-            session_id=opened["session_id"],
+            session_id=str(opened["session_id"]),
             prompt="hello",
             request_id=request_id,
             turn_index=1,
@@ -166,7 +166,7 @@ def test_repeated_fatal_retries_keep_one_logical_quota_slot(tmp_path: Path) -> N
     resumed.invoke_quota.restore_used(ActivityLog.open(log_path).admitted_run_invoke_count())
     opened = resumed.open_session(profile_id="solver")
     result = resumed.invoke(
-        session_id=opened["session_id"],
+        session_id=str(opened["session_id"]),
         prompt="hello",
         request_id=request_id,
         turn_index=1,
@@ -240,7 +240,7 @@ def test_every_fatal_result_class_is_recorded(
     request_id = f"req_{opened['session_id']}_turn_1"
 
     failed = service.invoke(
-        session_id=opened["session_id"],
+        session_id=str(opened["session_id"]),
         prompt="hello",
         request_id=request_id,
         turn_index=1,
@@ -287,7 +287,7 @@ def test_raised_fatal_invoke_crash_is_recorded(
     request_id = f"req_{opened['session_id']}_turn_1"
 
     failed = service.invoke(
-        session_id=opened["session_id"],
+        session_id=str(opened["session_id"]),
         prompt="hello",
         request_id=request_id,
         turn_index=1,
@@ -330,14 +330,14 @@ def test_fatal_invoke_is_sticky_across_agent_sessions(tmp_path: Path) -> None:
     service = _service(evidence, log, executor, extra_profiles=("reviewer",))
     reviewer = service.open_session(profile_id="reviewer")
     service.invoke(
-        session_id=reviewer["session_id"],
+        session_id=str(reviewer["session_id"]),
         prompt="review",
         request_id=f"req_{reviewer['session_id']}_turn_1",
         turn_index=1,
     )
     solver = service.open_session(profile_id="solver")
     service.invoke(
-        session_id=solver["session_id"],
+        session_id=str(solver["session_id"]),
         prompt="solve",
         request_id=f"req_{solver['session_id']}_turn_1",
         turn_index=1,
@@ -356,7 +356,7 @@ def test_conflicting_prompt_is_alignment_mismatch(tmp_path: Path) -> None:
     log = ActivityLog.open(tmp_path / "attempt" / "activity.jsonl")
     service = _service(evidence, log, ScriptedExecutor())
     opened = service.open_session(profile_id="solver")
-    session_id = opened["session_id"]
+    session_id = str(opened["session_id"])
     request_id = f"req_{session_id}_turn_1"
     service.invoke(session_id=session_id, prompt="hello", request_id=request_id, turn_index=1)
 

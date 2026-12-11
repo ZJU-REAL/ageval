@@ -7,12 +7,14 @@ running. The interval is fixed. ``options.upstream_stall_seconds`` is the budget
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Mapping
 from contextvars import ContextVar, Token
 from datetime import UTC, datetime
 from typing import Any
 
 from ageval.config.profiles import require_upstream_stall_seconds
+from ageval.model.errors import TransportStall, fatal_invoke_failure
 from ageval.runtime.clocks import Disabled, clock_default, parse_clock
 
 _STALL_INTERVAL_SECONDS = int(clock_default("stall_interval"))
@@ -217,3 +219,94 @@ def reset_stall(token: Token[UpstreamStall | None]) -> None:
 
 def current_stall() -> UpstreamStall | None:
     return _CURRENT.get()
+
+
+def result_is_ok(result: Any) -> bool:
+    return bool(getattr(result, "ok", False))
+
+
+def result_is_repeatable(result: Any) -> bool:
+    if not bool(getattr(result, "repeatable", True)):
+        return False
+    return isinstance(getattr(result, "failure", None), TransportStall)
+
+
+def result_reason(result: Any) -> str:
+    error = getattr(result, "error", None)
+    return "" if error is None else str(error)
+
+
+def fatal_invoke_of(result: Any) -> tuple[str, str] | None:
+    failure = getattr(result, "failure", None)
+    metadata = getattr(result, "metadata", None)
+    return fatal_invoke_failure(
+        error=result_reason(result) or None,
+        failure=failure if isinstance(failure, BaseException) else None,
+        metadata=metadata if isinstance(metadata, Mapping) else None,
+    )
+
+
+def result_stall_exhausted(result: Any) -> bool:
+    if str(getattr(result, "error", "") or "") == "stall_exhausted":
+        return True
+    meta = getattr(result, "metadata", None)
+    return isinstance(meta, dict) and bool(meta.get("stall_exhausted"))
+
+
+def cancellable_sleep(
+    seconds: float,
+    *,
+    sleep_fn: Callable[[float], None],
+    cancel_event: threading.Event | None,
+    cancelled_exc: type[BaseException],
+) -> None:
+    """Run ``sleep_fn(seconds)`` while polling ``cancel_event`` so cancel wakes promptly."""
+    if cancel_event is not None and cancel_event.is_set():
+        raise cancelled_exc()
+    if cancel_event is None:
+        sleep_fn(seconds)
+        return
+    done = threading.Event()
+    error: list[BaseException] = []
+
+    def _run() -> None:
+        try:
+            sleep_fn(seconds)
+        except BaseException as exc:  # noqa: BLE001 — re-raised on the caller thread
+            error.append(exc)
+        finally:
+            done.set()
+
+    threading.Thread(target=_run, name="ageval-stall-sleep", daemon=True).start()
+    while not done.wait(0.05):
+        if cancel_event.is_set():
+            raise cancelled_exc()
+    if error:
+        raise error[0]
+    if cancel_event.is_set():
+        raise cancelled_exc()
+
+
+def format_stall_progress_event(
+    payload: Mapping[str, Any],
+    *,
+    task_id: str,
+    attempt_index: int,
+    default_phase: str,
+) -> tuple[dict[str, object], str]:
+    """Build the progress event dict and phase label for a stall emission."""
+    outcome = str(payload.get("outcome") or "")
+    phase = str(payload.get("phase") or default_phase)
+    event: dict[str, object] = {
+        "type": "upstream_stall",
+        "task_id": task_id,
+        "attempt_index": attempt_index,
+        "state": "upstream_stall",
+        "outcome": outcome,
+        "seconds_until_next": int(payload.get("seconds_until_next") or 0),
+        "remaining_budget": int(payload.get("remaining_budget") or 0),
+        "phase": phase,
+        "reason": str(payload.get("reason") or ""),
+    }
+    label = "upstream_stall" if outcome in {"started", "wait"} else phase
+    return event, label
