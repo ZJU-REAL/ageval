@@ -590,7 +590,7 @@ def test_list_tasks_skips_blob_after_publish(
     def _no_blob(*_args: object, **_kwargs: object) -> None:
         raise AssertionError("list_tasks must not read the package blob")
 
-    monkeypatch.setattr("services.registry.packages.service.read_blob", _no_blob)
+    monkeypatch.setattr("services.registry.packages.artifacts.read_blob", _no_blob)
     listed = svc.list_tasks(
         dataset_id="test/publish-min",
         auth=auth,

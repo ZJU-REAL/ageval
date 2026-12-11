@@ -1,4 +1,4 @@
-"""Org / members / invites."""
+"""Org / members / invites service."""
 
 from __future__ import annotations
 
@@ -11,136 +11,34 @@ from services.registry.access import AccessPolicy
 from services.registry.auth.tokens import TokenInfo
 from services.registry.clock import now
 from services.registry.errors import RegistryAppError
-from services.registry.orgs.official import is_official_upload_org
-from services.registry.orgs.rows import (
-    MembershipRow,
-    OrgInviteKeyRow,
-    OrgRow,
-    UserProfileRow,
-    normalize_user_id,
+from services.registry.orgs.dto import (
+    DESCRIPTION_MAX,
+    DeleteOrgPayload,
+    InviteListPayload,
+    LeaveOrgPayload,
+    MemberListPayload,
+    OrgListPayload,
+    RemoveMemberPayload,
+    invite_key_to_dict,
+    membership_to_dict,
+    normalize_description,
+    normalize_display_name,
+    org_to_dict,
 )
+from services.registry.orgs.official import is_official_upload_org
+from services.registry.orgs.protocol import OrgStoreProtocol
+from services.registry.orgs.rows import OrgRow, normalize_user_id
 from services.registry.packages.brand_marks import normalize_icon_github, normalize_icon_key
 
 _ORG_NAME_RE = re.compile(r"^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$")
-_DISPLAY_NAME_MAX = 80
-_DESCRIPTION_MAX = 500
-
-
-def org_to_dict(row: OrgRow) -> dict[str, Any]:
-    out: dict[str, Any] = {
-        "org_id": row.org_id,
-        "name": row.name,
-        "display_name": row.display_name,
-        "description": row.description,
-        "is_claimable": row.is_claimable,
-        "created_at": row.created_at,
-        "official": is_official_upload_org(row.org_id),
-    }
-    if row.icon_key:
-        out["icon_key"] = row.icon_key
-    if row.icon_github:
-        out["icon_github"] = row.icon_github
-    return out
-
-
-def membership_to_dict(
-    row: MembershipRow,
-    *,
-    profile: UserProfileRow | None = None,
-) -> dict[str, Any]:
-    out: dict[str, Any] = {
-        "org_id": row.org_id,
-        "user_id": row.user_id,
-        "role": row.role,
-        "created_at": row.created_at,
-    }
-    if profile is not None:
-        if profile.display_name:
-            out["display_name"] = profile.display_name
-        if profile.avatar_url:
-            out["avatar_url"] = profile.avatar_url
-        if profile.github_id:
-            out["github_id"] = profile.github_id
-    return out
-
-
-def invite_key_to_dict(
-    row: OrgInviteKeyRow,
-    *,
-    invite_key: str | None = None,
-) -> dict[str, Any]:
-    """Serialize invite key metadata for owner APIs.
-
-    Pass ``invite_key`` only on create so the secret is returned once.
-    List/revoke omit it; storage keeps hash + prefix only.
-    """
-    out: dict[str, Any] = {
-        "key_id": row.key_id,
-        "org_id": row.org_id,
-        "token_prefix": row.token_prefix,
-        "created_by": row.created_by,
-        "max_uses": row.max_uses,
-        "use_count": row.use_count,
-        "expires_at": row.expires_at,
-        "revoked_at": row.revoked_at,
-        "created_at": row.created_at,
-        "active": row.revoked_at is None
-        and (row.expires_at is None or row.expires_at > now())
-        and (row.max_uses is None or row.use_count < row.max_uses),
-    }
-    if invite_key:
-        out["invite_key"] = invite_key
-    return out
-
-
-def normalize_display_name(raw: object) -> str:
-    if not isinstance(raw, str):
-        raise RegistryAppError("invalid_request", "display_name must be a string", http_status=400)
-    name = " ".join(raw.split())
-    if any(ord(ch) < 32 for ch in name):
-        raise RegistryAppError(
-            "invalid_request",
-            "display_name cannot include control characters",
-            http_status=400,
-        )
-    if len(name) > _DISPLAY_NAME_MAX:
-        raise RegistryAppError(
-            "invalid_request",
-            f"display_name must be at most {_DISPLAY_NAME_MAX} characters",
-            http_status=400,
-        )
-    return name
-
-
-def normalize_description(raw: object, *, max_len: int) -> str:
-    if not isinstance(raw, str):
-        raise RegistryAppError(
-            "invalid_request",
-            "description must be a string",
-            http_status=400,
-        )
-    text = raw.replace("\r\n", "\n").replace("\r", "\n").strip()
-    if any(ord(ch) < 32 and ch != "\n" for ch in text):
-        raise RegistryAppError(
-            "invalid_request",
-            "description cannot include control characters",
-            http_status=400,
-        )
-    if len(text) > max_len:
-        raise RegistryAppError(
-            "invalid_request",
-            f"description must be at most {max_len} characters",
-            http_status=400,
-        )
-    return text
 
 
 class OrgService:
-    def __init__(self, orgs: Any, access: AccessPolicy) -> None:
+    def __init__(self, orgs: OrgStoreProtocol, access: AccessPolicy) -> None:
         self.orgs = orgs
         self.access = access
 
-    def get(self, org_id: str) -> Any:
+    def get(self, org_id: str) -> OrgRow | None:
         return self.orgs.get_org(org_id)
 
     def owner_status(self, org_id: str, auth: TokenInfo) -> str:
@@ -161,7 +59,7 @@ class OrgService:
             raise RegistryAppError("unauthorized", "user identity required", http_status=401)
         name = name.strip().casefold()
         display_name = display_name or name
-        desc = normalize_description(description, max_len=_DESCRIPTION_MAX)
+        desc = normalize_description(description, max_len=DESCRIPTION_MAX)
         if not name or not _ORG_NAME_RE.match(name):
             raise RegistryAppError(
                 "invalid_request",
@@ -188,10 +86,10 @@ class OrgService:
             raise RegistryAppError("conflict", "org already exists", http_status=409) from exc
         return org_to_dict(org)
 
-    def list_for_user(self, *, auth: TokenInfo) -> dict[str, Any]:
+    def list_for_user(self, *, auth: TokenInfo) -> OrgListPayload:
         if not auth.user_id:
             raise RegistryAppError("unauthorized", "login required", http_status=401)
-        items = []
+        items: list[dict[str, Any]] = []
         for org, role in self.orgs.list_orgs_for_user(auth.user_id):
             d = org_to_dict(org)
             d["role"] = role
@@ -227,7 +125,7 @@ class OrgService:
         desc = (
             None
             if description is None
-            else normalize_description(description, max_len=_DESCRIPTION_MAX)
+            else normalize_description(description, max_len=DESCRIPTION_MAX)
         )
         next_key: str | None = None
         next_github: str | None = None
@@ -298,16 +196,24 @@ class OrgService:
         self._require_owner(org_id, auth)
         uses: int | None = None
         if max_uses is not None and max_uses != "":
+            if not isinstance(max_uses, int | float | str | bytes | bytearray):
+                raise RegistryAppError("invalid_request", "max_uses must be int", http_status=400)
             try:
-                uses = int(max_uses)  # type: ignore[arg-type]
+                uses = int(max_uses)
             except (TypeError, ValueError) as exc:
                 raise RegistryAppError(
                     "invalid_request", "max_uses must be int", http_status=400
                 ) from exc
         exp: float | None = None
         if expires_at is not None and expires_at != "":
+            if not isinstance(expires_at, int | float | str | bytes | bytearray):
+                raise RegistryAppError(
+                    "invalid_request",
+                    "expires_at must be unix timestamp",
+                    http_status=400,
+                )
             try:
-                exp = float(expires_at)  # type: ignore[arg-type]
+                exp = float(expires_at)
             except (TypeError, ValueError) as exc:
                 raise RegistryAppError(
                     "invalid_request",
@@ -321,17 +227,27 @@ class OrgService:
                 http_status=400,
             )
         if exp is None and expires_in_days is not None:
+            if not isinstance(expires_in_days, int | float | str | bytes | bytearray):
+                raise RegistryAppError(
+                    "invalid_request",
+                    "expires_in_days must be positive number",
+                    http_status=400,
+                )
             try:
-                days = float(expires_in_days)  # type: ignore[arg-type]
-                if days <= 0:
-                    raise ValueError("non-positive")
-                exp = now() + days * 86400.0
+                days = float(expires_in_days)
             except (TypeError, ValueError) as exc:
                 raise RegistryAppError(
                     "invalid_request",
                     "expires_in_days must be positive number",
                     http_status=400,
                 ) from exc
+            if days <= 0:
+                raise RegistryAppError(
+                    "invalid_request",
+                    "expires_in_days must be positive number",
+                    http_status=400,
+                )
+            exp = now() + days * 86400.0
         plain = f"ageval-inv_{secrets.token_urlsafe(24)}"
         token_hash = hashlib.sha256(plain.encode("utf-8")).hexdigest()
         prefix = plain[:16] + "…"
@@ -350,7 +266,7 @@ class OrgService:
             raise RegistryAppError("invalid_request", str(exc), http_status=400) from exc
         return invite_key_to_dict(row, invite_key=plain)
 
-    def list_invites(self, *, org_id: str, auth: TokenInfo) -> dict[str, Any]:
+    def list_invites(self, *, org_id: str, auth: TokenInfo) -> InviteListPayload:
         org_id = org_id.casefold()
         self._require_owner(org_id, auth)
         items = [invite_key_to_dict(r) for r in self.orgs.list_invite_keys(org_id)]
@@ -385,7 +301,7 @@ class OrgService:
         payload["membership"] = membership_to_dict(mem)
         return payload
 
-    def list_members(self, *, org_id: str, auth: TokenInfo) -> dict[str, Any]:
+    def list_members(self, *, org_id: str, auth: TokenInfo) -> MemberListPayload:
         org_id = org_id.casefold()
         org = self.orgs.get_org(org_id)
         if org is None:
@@ -403,15 +319,7 @@ class OrgService:
         self, *, org_id: str, user_id: str, role: str, auth: TokenInfo
     ) -> dict[str, Any]:
         org_id = org_id.casefold()
-        if not auth.user_id and not AccessPolicy.is_admin(auth.scopes):
-            raise RegistryAppError("unauthorized", "login required", http_status=401)
-        mem = self.orgs.membership(org_id, auth.user_id) if auth.user_id else None
-        if not AccessPolicy.is_admin(auth.scopes) and (mem is None or mem.role != "owner"):
-            raise RegistryAppError(
-                "forbidden",
-                "owner required to add members",
-                http_status=403,
-            )
+        self._require_member_manager(org_id, auth, "owner required to add members")
         target = normalize_user_id(user_id)
         if not target:
             raise RegistryAppError("invalid_request", "user_id required", http_status=400)
@@ -429,15 +337,7 @@ class OrgService:
         self, *, org_id: str, user_id: str, role: str, auth: TokenInfo
     ) -> dict[str, Any]:
         org_id = org_id.casefold()
-        if not auth.user_id and not AccessPolicy.is_admin(auth.scopes):
-            raise RegistryAppError("unauthorized", "login required", http_status=401)
-        mem = self.orgs.membership(org_id, auth.user_id) if auth.user_id else None
-        if not AccessPolicy.is_admin(auth.scopes) and (mem is None or mem.role != "owner"):
-            raise RegistryAppError(
-                "forbidden",
-                "owner required to change member role",
-                http_status=403,
-            )
+        self._require_member_manager(org_id, auth, "owner required to change member role")
         target = normalize_user_id(user_id)
         if not target:
             raise RegistryAppError("invalid_request", "user_id required", http_status=400)
@@ -502,7 +402,7 @@ class OrgService:
             "to": membership_to_dict(new_target),
         }
 
-    def remove_member(self, *, org_id: str, user_id: str, auth: TokenInfo) -> dict[str, Any]:
+    def remove_member(self, *, org_id: str, user_id: str, auth: TokenInfo) -> RemoveMemberPayload:
         org_id = org_id.casefold()
         target = normalize_user_id(user_id) or user_id.casefold()
         mem = self.orgs.membership(org_id, auth.user_id) if auth.user_id else None
@@ -520,7 +420,7 @@ class OrgService:
             raise RegistryAppError("forbidden", str(exc), http_status=403) from exc
         return {"ok": True, "org_id": org_id, "user_id": target}
 
-    def leave(self, *, org_id: str, auth: TokenInfo) -> dict[str, Any]:
+    def leave(self, *, org_id: str, auth: TokenInfo) -> LeaveOrgPayload:
         org_id = org_id.casefold()
         if not auth.user_id:
             raise RegistryAppError("unauthorized", "user identity required", http_status=401)
@@ -532,7 +432,7 @@ class OrgService:
             raise RegistryAppError("forbidden", str(exc), http_status=403) from exc
         return {"ok": True, "org_id": org_id, "left": True}
 
-    def delete(self, *, org_id: str, auth: TokenInfo) -> dict[str, Any]:
+    def delete(self, *, org_id: str, auth: TokenInfo) -> DeleteOrgPayload:
         org_id = org_id.casefold()
         self._require_owner(org_id, auth)
         try:
@@ -542,6 +442,13 @@ class OrgService:
         except ValueError as exc:
             raise RegistryAppError("conflict", str(exc), http_status=409) from exc
         return {"ok": True, "org_id": org_id, "dissolved": True}
+
+    def _require_member_manager(self, org_id: str, auth: TokenInfo, message: str) -> None:
+        if not auth.user_id and not AccessPolicy.is_admin(auth.scopes):
+            raise RegistryAppError("unauthorized", "login required", http_status=401)
+        mem = self.orgs.membership(org_id, auth.user_id) if auth.user_id else None
+        if not AccessPolicy.is_admin(auth.scopes) and (mem is None or mem.role != "owner"):
+            raise RegistryAppError("forbidden", message, http_status=403)
 
     def _require_owner(self, org_id: str, auth: TokenInfo) -> None:
         status = self.access.org_owner_status(org_id=org_id, auth=auth)

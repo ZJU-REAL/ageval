@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from services.registry.content.files import FilePayload
 from services.registry.errors import RegistryAppError
 
 _PATH = Path(__file__).with_name("builtin_plugins.json")
@@ -209,7 +210,7 @@ def builtin_list_files(dataset_id: str) -> dict[str, Any]:
     return {"dataset_id": plugin_id, "items": items}
 
 
-def builtin_read_file(dataset_id: str, file_path: str) -> dict[str, Any]:
+def builtin_read_file(dataset_id: str, file_path: str) -> FilePayload:
     from services.registry.content.files import (
         MAX_FILE_BYTES,
         PackagePathError,

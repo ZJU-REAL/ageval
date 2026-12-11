@@ -177,7 +177,7 @@ def test_reject_agent_yaml_as_dataset(env: dict[str, str], tmp_path: Path) -> No
     import tarfile
 
     from services.registry.errors import RegistryAppError
-    from services.registry.packages.service import PackageService
+    from services.registry.packages.artifacts import validate_archive
 
     pkg = tmp_path / "sneaky"
     pkg.mkdir()
@@ -191,9 +191,8 @@ def test_reject_agent_yaml_as_dataset(env: dict[str, str], tmp_path: Path) -> No
     with tarfile.open(archive_path, "w:gz") as tar:
         tar.add(pkg / "agent.yaml", arcname="agent.yaml")
 
-    svc = PackageService.__new__(PackageService)  # _validate_archive uses no self state
     with pytest.raises(RegistryAppError) as exc:
-        svc._validate_archive(
+        validate_archive(
             archive_path,
             package_kind="dataset",
             media_type="application/vnd.ageval.dataset.v1.tar+gzip",

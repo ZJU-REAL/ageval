@@ -192,13 +192,6 @@ class RegistryState:
         self.spool_dir.mkdir(parents=True, exist_ok=True)
 
 
-def _parse_multipart(body: bytes, content_type: str) -> dict[str, bytes]:
-    """Compatibility alias for tests that import the stdlib parser."""
-    from services.registry.http.dispatch import parse_multipart
-
-    return parse_multipart(body, content_type)
-
-
 def make_handler(state: RegistryState) -> type[BaseHTTPRequestHandler]:
     api = RegistryHttpApi(state)
 

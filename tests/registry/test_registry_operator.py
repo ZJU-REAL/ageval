@@ -697,7 +697,7 @@ def test_suite_upload_rejects_suite_pass_field(
 
 def test_multipart_payload_trailing_lf_preserved() -> None:
     """Archive bytes ending in 0x0a must not be stripped (gzip footer risk)."""
-    from services.registry.app import _parse_multipart
+    from services.registry.http.dispatch import parse_multipart
 
     archive = b"hello-archive-payload\n"
     boundary = "testbound"
@@ -714,7 +714,7 @@ def test_multipart_payload_trailing_lf_preserved() -> None:
         + archive
         + f"\r\n--{boundary}--\r\n".encode()
     )
-    parts = _parse_multipart(body, f"multipart/form-data; boundary={boundary}")
+    parts = parse_multipart(body, f"multipart/form-data; boundary={boundary}")
     assert parts["archive"] == archive
     assert parts["archive"].endswith(b"\n")
 

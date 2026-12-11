@@ -3,13 +3,52 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, TypedDict
 
 from services.registry.results.rows import (
     AttemptResultRow,
     ResultShareRow,
     SuiteResultRow,
 )
+
+
+class SharePayload(TypedDict):
+    result_kind: str
+    result_id: str
+    target_type: str
+    target_id: str
+    created_at: float
+
+
+class ShareListPayload(TypedDict):
+    result_kind: str
+    result_id: str
+    items: list[SharePayload]
+
+
+class DeleteAttemptPayload(TypedDict):
+    ok: bool
+    result_kind: str
+    result_id: str
+    blob_deleted: bool
+
+
+class DetachAgentPayload(TypedDict):
+    ok: bool
+    changed: bool
+    remaining: bool
+
+
+class AttemptFilesPayload(TypedDict):
+    run_id: str
+    dataset_id: str
+    task_id: str
+    digest: str
+    items: list[dict[str, Any]]
+
+
+class OkPayload(TypedDict):
+    ok: bool
 
 
 def attempt_to_dict(row: AttemptResultRow) -> dict[str, Any]:
@@ -54,7 +93,7 @@ def _load_error_json(raw: str | None) -> Any:
     return json.loads(raw)
 
 
-def share_to_dict(row: ResultShareRow) -> dict[str, Any]:
+def share_to_dict(row: ResultShareRow) -> SharePayload:
     return {
         "result_kind": row.result_kind,
         "result_id": row.result_id,

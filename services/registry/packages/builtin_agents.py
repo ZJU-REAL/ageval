@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from services.registry.content.files import FilePayload
 from services.registry.errors import RegistryAppError
 
 from ageval.agents.reserved import (
@@ -108,7 +109,7 @@ def builtin_list_files(dataset_id: str) -> dict[str, Any]:
     return {"dataset_id": harness_id, "items": items}
 
 
-def builtin_read_file(dataset_id: str, file_path: str) -> dict[str, Any]:
+def builtin_read_file(dataset_id: str, file_path: str) -> FilePayload:
     from services.registry.content.files import (
         MAX_FILE_BYTES,
         PackagePathError,

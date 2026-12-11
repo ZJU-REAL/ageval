@@ -13,7 +13,16 @@ import tarfile
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypedDict
+
+
+class FilePayload(TypedDict):
+    path: str
+    size: int
+    encoding: str
+    content: str
+    truncated: bool
+
 
 # Hub / Config overlay source: root ``profiles.yaml`` plus ``profiles*.yaml``
 # anywhere except ``tasks/`` (basename ``profiles`` or ``profiles.*``).
@@ -327,7 +336,7 @@ def file_payload(
     *,
     size: int,
     truncated: bool = False,
-) -> dict[str, Any]:
+) -> FilePayload:
     """JSON envelope for file content (UTF-8 text or base64)."""
     try:
         text = data.decode("utf-8")

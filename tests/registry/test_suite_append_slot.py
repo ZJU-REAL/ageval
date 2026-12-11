@@ -191,7 +191,9 @@ def test_append_slot_updates_metrics_and_keeps_old_attempt(tmp_path: Path) -> No
     assert old["status"] == "ERROR"
     got = results.get_suite("suite_slot")
     assert got is not None
-    assert got.created_at == results.get_suite("suite_slot").created_at
+    refetched = results.get_suite("suite_slot")
+    assert refetched is not None
+    assert got.created_at == refetched.created_at
 
 
 def test_append_slot_refuses_replace_flag_and_missing_run(tmp_path: Path) -> None:

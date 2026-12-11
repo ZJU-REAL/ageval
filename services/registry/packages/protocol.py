@@ -5,12 +5,22 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from services.registry.packages.rows import DatasetAclRow, DraftRow, ReleaseRow
+    from services.registry.packages.rows import DatasetAclRow, DraftRow, ReleaseRow, SourceRow
 
 
 @runtime_checkable
 class PackageStoreProtocol(Protocol):
     def insert(self, row: ReleaseRow) -> None: ...
+
+    def insert_source(self, row: SourceRow) -> None: ...
+
+    def update_source(self, row: SourceRow) -> None: ...
+
+    def get_source(self, dataset_id: str, version: str) -> SourceRow | None: ...
+
+    def list_sources(self) -> list[SourceRow]: ...
+
+    def set_source_available(self, dataset_id: str, version: str, available: bool) -> None: ...
 
     def get_by_version(self, dataset_id: str, version: str) -> ReleaseRow | None: ...
 

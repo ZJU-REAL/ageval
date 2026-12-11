@@ -3,9 +3,66 @@
 from __future__ import annotations
 
 import contextlib
-from typing import Any
+import json
+from typing import Any, TypedDict
 
 from services.registry.packages.rows import ReleaseRow, SourceRow
+
+
+class AssetEntry(TypedDict):
+    path: str
+    sha256: str
+
+
+class PluginSlotEntry(TypedDict):
+    id: str
+    kind: str
+    entry: str
+    priority: int
+
+
+class DeleteReleaseResult(TypedDict):
+    ok: bool
+    dataset_id: str
+    version: str
+    blob_deleted: bool
+
+
+class FavoriteResult(TypedDict):
+    dataset_id: str
+    package_kind: str
+    favorite_count: int
+    favorited: bool
+
+
+class PackageFilesResult(TypedDict):
+    dataset_id: str
+    digest: str
+    version: str
+    items: list[dict[str, Any]]
+
+
+class PackageTasksResult(TypedDict):
+    dataset_id: str
+    digest: str
+    version: str
+    items: list[dict[str, Any]]
+    total: int
+    limit: int | None
+    offset: int
+    has_shared: bool
+    overlay_prefixes: list[str]
+
+
+class AgentPreview(TypedDict):
+    agent_id: str
+    version: str
+    format: str
+    label: str | None
+    description: str | None
+    tags: list[str]
+    binding: dict[str, Any]
+    files: list[str]
 
 
 def package_kind_for_media_type(media_type: str) -> str:
@@ -53,8 +110,6 @@ def release_to_dict(row: ReleaseRow) -> dict[str, Any]:
 
 def source_to_dict(row: SourceRow) -> dict[str, Any]:
     """Source-only registration payload (no blob was uploaded)."""
-    import json
-
     try:
         task_ids = json.loads(row.tasks_json)
     except (TypeError, json.JSONDecodeError):
