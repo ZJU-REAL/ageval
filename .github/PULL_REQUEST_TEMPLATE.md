@@ -21,5 +21,5 @@
 
 - [ ] No credentials or plaintext tokens in YAML, lock, evidence, or examples
 - [ ] Trajectory or `RunTerminal.completed` is not treated as `PASS`
-- [ ] Corresponding documentation (`docs/design/*`, `ARCHITECTURE.md`, `website/`) is updated when wrapping up changes to product semantics, module structure, or user-facing behavior
+- [ ] `website/` is updated if user-facing behavior changed
 - [ ] Regression tests or public smoke checks cover the changed path; a fixture alone is not `runnable-mvp`

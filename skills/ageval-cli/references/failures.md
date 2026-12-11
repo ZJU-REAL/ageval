@@ -30,4 +30,3 @@
 | Nearly all FAIL with empty patches / widespread image resolution failures | Inspect representative evidence for a shared setup failure, fix and verify it, then start a fresh suite. See `$eval-ops-pitfalls` |
 | PEP668 / `externally-managed-environment` during scoring setup | Check the failing install's execution location, interpreter, and virtual environment. See `$eval-ops-pitfalls` |
 
-Design: `docs/design/07-evidence-and-analysis.md`, `docs/design/01-core-lifecycle.md`.

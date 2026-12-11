@@ -27,10 +27,7 @@ SPA lives under `src/`; Python serves the built `dist/` only.
 
 ## Design
 
-- [`docs/design/09-web-ui-design-system.md`](../../docs/design/09-web-ui-design-system.md) — visual constitution
-- [`apps/shared/DESIGN.md`](../shared/DESIGN.md) — SPA token YAML
-- [DESIGN.md](./DESIGN.md) — Taste, reuse map
-- [AGENTS.md](./AGENTS.md) — scope, stack, API
+Shared tokens, UI primitives, and taste rules live in [`apps/shared`](../shared) (`apps/shared/AGENTS.md`) and are checked by `scripts/check_design_tokens.py`.
 
 ## Develop
 

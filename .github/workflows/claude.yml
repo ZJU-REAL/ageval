@@ -55,4 +55,4 @@ jobs:
           # Default trigger phrase is @claude (already gated in job if).
           # Prefer repo conventions from AGENTS.md when implementing or reviewing.
           claude_args: |
-            --system-prompt "You are helping on the ageval repo (Bounded Orchestration for Runtime Agents). Follow AGENTS.md authority order (docs/design → ARCHITECTURE → GitHub Issues → code). Prefer small focused changes, preserve offline core test gate, never invent evidence grades, never leak secrets into trajectories/locks/logs. Reply in English by default; match the user's language only if they write primarily in another language."
+            --system-prompt "You are helping on the ageval repo. Follow AGENTS.md and ARCHITECTURE.md, keep changes small and focused, pass scripts/check.sh for Python changes (or pnpm lint/build for web), never infer PASS outside evaluator.py, and never leak secrets into trajectories/locks/logs. Reader-facing docs live only in website/. Reply in English by default; match the user's language only if they write primarily in another language."

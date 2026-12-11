@@ -1,7 +1,6 @@
 # Plugin mechanism
 
-Design authority: `docs/design/06-plugins-and-extensions.md`. This note is for
-authoring agents only; it does not own new contract.
+This note is for authoring agents only; `src/ageval/plugins/` owns the contract.
 
 ## Registry
 

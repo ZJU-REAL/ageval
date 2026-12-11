@@ -15,10 +15,9 @@ body:
     id: proposal
     attributes:
       label: Suggested implementation
-      description: Optional. Summarize the proposed approach (bullets, control flow, or pseudocode) and link any docs/design pages to update.
+      description: Optional. Summarize the proposed approach (bullets, control flow, or pseudocode).
       placeholder: |
-        Related: docs/design/…
-        Related Issue / docs/design links:
+        Related Issue:
     validations:
       required: false
 
@@ -27,8 +26,8 @@ body:
     attributes:
       label: Does this change product or mechanism semantics?
       options:
-        - No (implementation / docs / examples)
-        - Yes (update docs/design when completing the change)
+        - No (implementation / tests / examples)
+        - Yes (update website/ if user-facing)
         - Unsure
     validations:
       required: true

@@ -12,9 +12,6 @@ again. A failed install is `environment_setup_failed` /
 `docker/Dockerfile.bake` can install tmux at image build; that layer is an
 optimization.
 
-Placement next to ACP, miniswe, and openhands:
-[docs/design/05-executors-and-acp.md](../../docs/design/05-executors-and-acp.md#executor-placement).
-
 `task_complete` ends the episode. The package evaluator still owns PASS.
 
 A resumed episode rebuilds its message list from the activity log, including a

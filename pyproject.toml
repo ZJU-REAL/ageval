@@ -100,7 +100,7 @@ dev = [
 target-version = "py312"
 line-length = 100
 src = ["src", "tests", "plugins", "services", "scripts"]
-extend-exclude = ["docs", "specs", "examples"]
+extend-exclude = ["examples"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "SIM105", "T201", "BLE001", "S110", "TRY"]

@@ -1,7 +1,5 @@
 # Isolation notes for package authors
 
-Authority: `docs/design/03-task-sdk-and-evaluation.md`, `docs/design/04-environments.md`.
-
 ## Gold / evaluation material
 
 - Put hidden labels under `evaluation/` (paths never mounted to Agent).

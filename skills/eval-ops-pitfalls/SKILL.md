@@ -13,7 +13,7 @@ description: >
 
 Use this skill when preparing or troubleshooting evaluation runs with ageval.
 Check infrastructure and evaluator setup before drawing conclusions about model
-performance. Mechanism details are defined in `docs/design/*`. Dataset-specific
+performance. Dataset-specific
 scoring commands, dependencies, and file preparation belong to the dataset's
 README, configuration, and evaluator implementation.
 
@@ -65,10 +65,8 @@ FAIL results separately.
 
 ## References
 
-| Topic | Authority |
+| Topic | Location |
 | --- | --- |
-| Limits and ACP timeout mechanisms | `docs/design/01-core-lifecycle.md`, `docs/design/05-executors-and-acp.md` |
-| Evaluation execution and isolation | `docs/design/03-task-sdk-and-evaluation.md` |
 | Package-source settings | `src/ageval/plugins/contrib/docker/README.md` |
 | Scoring commands, dependencies, and file preparation | The dataset's README, configuration, and evaluator implementation |
 | Other CLI failures | `$ageval-cli` -> `references/failures.md` |

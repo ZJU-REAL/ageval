@@ -297,7 +297,6 @@ ageval/
 ├── apps/viewer                      # ageval view 本地 SPA
 ├── apps/hub                         # Hub SPA
 ├── services/registry/               # 包与结果 HTTP 服务及后台 hosted worker
-├── docs/                            # 机制设计文档
 └── website/                         # 双语产品文档站
 ```
 
@@ -309,8 +308,7 @@ ageval/
 
 ## 文档
 
-- 用法：[文档站](https://zju-real.github.io/ageval/zh-CN/docs/)（[源码](website/)）
-- 设计：[docs/](docs/README.md)
+- 文档：[文档站](https://zju-real.github.io/ageval/zh-CN/docs/)（[源码](website/)）
 - 示例：[examples/README.md](examples/README.md)
 - [AGENTS.md](AGENTS.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)

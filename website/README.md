@@ -2,21 +2,10 @@
 
 Bilingual Fumadocs site for **ageval**.
 
-This directory is the **reader-facing documentation site**. It does **not**:
+This directory is the sole **reader-facing documentation site**. It does **not**:
 
-- own mechanism or product design specifications (`docs/` and `ARCHITECTURE.md` are authoritative)
 - import production `src/ageval` runtime packages
 - replace `apps/viewer` (local Viewer SPA) or `apps/hub` (Registry Hub SPA)
-
-## Authority boundary
-
-| Surface                        | Role                                                               |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `docs/design/` + `docs/PRD.md` | Mechanism / product design authority                               |
-| `ARCHITECTURE.md`              | Module structure authority                                         |
-| GitHub Issues                  | Incremental delivery tracking                                      |
-| **`website/` (this tree)**     | User-facing guides and reference pages (synced when closing tasks) |
-| `apps/*` / `services/*` README | SPA / service development detail                                   |
 
 ## Local development
 
@@ -54,9 +43,9 @@ reference/         # cli, config-fields, results-and-pass, examples
 contribute/        # architecture, contributing
 ```
 
-## Design system
+## Design tokens
 
-[DESIGN.md](DESIGN.md) defines the shared visual language: International Klein Blue + cool ink, shared across landing and docs (`Anton` wordmark on landing; `Geist` / `Noto Sans SC` everywhere else).
+Visual tokens are shared across landing, docs, Hub, and Viewer and checked by `scripts/check_design_tokens.py`.
 
 ## Checks
 

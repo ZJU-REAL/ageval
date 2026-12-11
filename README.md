@@ -297,7 +297,6 @@ ageval/
 ├── apps/viewer                      # ageval view SPA
 ├── apps/hub                         # Hub SPA
 ├── services/registry/               # package + results HTTP service & hosted worker
-├── docs/                            # mechanism design specifications
 └── website/                         # bilingual product documentation
 ```
 
@@ -309,8 +308,7 @@ ageval/
 
 ## Docs
 
-- Usage: [docs site](https://zju-real.github.io/ageval/en/docs/) ([source](website/))
-- Design: [`docs/`](docs/README.md)
+- Documentation: [docs site](https://zju-real.github.io/ageval/en/docs/) ([source](website/))
 - Examples: [`examples/README.md`](examples/README.md)
 - [`AGENTS.md`](AGENTS.md)
 - [`ARCHITECTURE.md`](ARCHITECTURE.md)
