@@ -6,13 +6,15 @@ from pathlib import Path
 
 import pytest
 
+from ageval.application.suite.planner import SuitePlan
+from ageval.application.suite.runner import run_one
+from ageval.application.suite.settlement import task_row_from_rollup
 from ageval.application.suite.suite_metrics import task_refs_for_summary
-from ageval.application.suite.suite_run import SuitePlan, _run_one, _task_row_from_rollup
 from ageval.config.errors import ConfigError
 
 
 def test_task_row_keeps_the_primary_attempt_limit() -> None:
-    row = _task_row_from_rollup(
+    row = task_row_from_rollup(
         {
             "task_id": "t",
             "status": "FAIL",
@@ -57,7 +59,7 @@ async def test_attempt_row_carries_limit(tmp_path: Path) -> None:
         task_ids=["t"],
         max_concurrent_tasks=1,
     )
-    row = await _run_one(plan, "t", 0, overrides=None, run_fn=run_fn)
+    row = await run_one(plan, "t", 0, overrides=None, run_fn=run_fn)
     assert row["status"] == "FAIL"
     assert row["score"] == 0.3
     assert row["limit"] == "agent_invocations"
@@ -88,7 +90,7 @@ async def test_error_attempt_row_copies_the_error_object(tmp_path: Path) -> None
         task_ids=["t"],
         max_concurrent_tasks=1,
     )
-    row = await _run_one(plan, "t", 0, overrides=None, run_fn=run_fn)
+    row = await run_one(plan, "t", 0, overrides=None, run_fn=run_fn)
     assert row["status"] == "ERROR"
     assert row["score"] is None
     assert row["limit"] is None
@@ -107,7 +109,7 @@ async def test_config_error_before_a_phase_has_null_phase(tmp_path: Path) -> Non
         task_ids=["t"],
         max_concurrent_tasks=1,
     )
-    row = await _run_one(plan, "t", 0, overrides=None, run_fn=run_fn)
+    row = await run_one(plan, "t", 0, overrides=None, run_fn=run_fn)
     assert row["status"] == "ERROR"
     assert row["error"]["phase"] is None
     assert row["error"]["title"] == "ConfigError"

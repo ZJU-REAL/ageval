@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ageval.application.run import _locate_resume
-from ageval.application.suite.suite_run import (
-    _error_attempt_keys,
-    _existing_attempt_keys,
-    _recoverable_invoke_keys,
+from ageval.application.recovery import locate_resume
+from ageval.application.suite.planner import (
+    error_attempt_keys,
+    existing_attempt_keys,
+    recoverable_invoke_keys,
 )
 from ageval.attempt.recover import find_recoverable_invoke_attempt, write_attempt_header
 from ageval.evidence.activity import ActivityLog
@@ -65,7 +65,7 @@ def _seal(
 
 def test_explicit_resume_attaches_to_the_sealed_fatal_invoke(tmp_path: Path) -> None:
     sealed = _seal(tmp_path, attempt="att_model")
-    plan = _locate_resume(
+    plan = locate_resume(
         tmp_path,
         lock_digest=_DIGEST,
         task_id="alpha",
@@ -99,7 +99,7 @@ def test_suite_lookup_requires_matching_slot_and_digest(tmp_path: Path) -> None:
         )
         is None
     )
-    plan = _locate_resume(
+    plan = locate_resume(
         tmp_path,
         lock_digest=_DIGEST,
         task_id="alpha",
@@ -121,7 +121,7 @@ def test_sealed_error_and_fail_resume_with_retained_activity(tmp_path: Path) -> 
     )
     fail = _seal(tmp_path, attempt="att_fail", status="FAIL", title="", phase=None)
     for path in (env, fail):
-        plan = _locate_resume(
+        plan = locate_resume(
             tmp_path,
             lock_digest=_DIGEST,
             task_id="alpha",
@@ -148,7 +148,7 @@ def test_missing_recovery_activity_does_not_attach(tmp_path: Path) -> None:
         )
         is None
     )
-    plan = _locate_resume(
+    plan = locate_resume(
         tmp_path,
         lock_digest=_DIGEST,
         task_id="alpha",
@@ -178,7 +178,7 @@ def test_unsealed_attempt_wins_over_a_recoverable_error(tmp_path: Path) -> None:
         environment_kind="local",
         nonce="nce_open",
     )
-    plan = _locate_resume(
+    plan = locate_resume(
         tmp_path,
         lock_digest=_DIGEST,
         task_id="alpha",
@@ -216,7 +216,7 @@ def test_suite_scheduler_attaches_fatal_error_but_not_other_errors() -> None:
         },
         {"task_id": "gamma", "attempt_index": 0, "status": "FAIL", "error": None},
     ]
-    attach = _recoverable_invoke_keys(rows)
+    attach = recoverable_invoke_keys(rows)
     assert attach == {("alpha", 0)}
-    assert _error_attempt_keys(rows) == {("beta", 0)}
-    assert _existing_attempt_keys(rows) - attach == {("beta", 0), ("gamma", 0)}
+    assert error_attempt_keys(rows) == {("beta", 0)}
+    assert existing_attempt_keys(rows) - attach == {("beta", 0), ("gamma", 0)}

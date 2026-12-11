@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ageval.application.run import _error_fact
+from ageval.application.attempt_runtime import error_fact
 from ageval.attempt import run_attempt
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.phases import cleanup, environment, evaluate, record
@@ -222,7 +222,7 @@ async def test_mismatched_system_effect_writes_recovery_rebuild_failed(
     monkeypatch.setattr(cleanup, "run", lambda inner: _phase("cleanup", inner))
     failed = _ctx(tmp_path / "second", host, log, ExtensionGraph(profile_id="solver"))
     await run_attempt(failed)
-    error = _error_fact(failed)
+    error = error_fact(failed)
     assert error is not None
     assert error["title"] == "recovery_rebuild_failed"
     result = bind_result(

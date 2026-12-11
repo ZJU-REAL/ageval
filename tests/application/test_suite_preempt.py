@@ -9,9 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from ageval.application.suite.planner import existing_attempt_keys, is_suspended_row
 from ageval.application.suite.suite_run import (
-    _existing_attempt_keys,
-    _is_suspended_row,
     execute_suite_run,
     is_suite_cancel_requested,
     is_suite_preempt_requested,
@@ -137,9 +136,9 @@ async def test_resume_clears_preempt_and_reruns_suspended_slot() -> None:
     first = await execute_suite_run(plan, run_fn=runner1)
     suite_id = first["suite_run_id"]
     alpha = next(row for row in first["attempts"] if row["task_id"] == "alpha")
-    assert _is_suspended_row(alpha)
-    assert ("alpha", 0) not in _existing_attempt_keys(first["attempts"])
-    assert ("beta", 0) not in _existing_attempt_keys(first["attempts"])
+    assert is_suspended_row(alpha)
+    assert ("alpha", 0) not in existing_attempt_keys(first["attempts"])
+    assert ("beta", 0) not in existing_attempt_keys(first["attempts"])
 
     plan2 = plan_suite_run(SUITE, n_attempts=1, max_concurrent_tasks=1, suite_run_id=suite_id)
     plan2.task_ids = ["alpha", "beta"]

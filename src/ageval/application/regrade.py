@@ -13,21 +13,21 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-from ageval.application.phase_timing import timing_from_facts
-from ageval.application.run import (
-    _agent_environment_options,
-    _agent_service,
-    _bind_evaluate_session_target,
-    _box_spec,
-    _environment_options,
-    _error_fact,
-    _exit_code,
-    _fact_detail,
-    _open_evidence,
-    _optional_dir,
-    _selected_profile_id,
-    _write_result,
+from ageval.application.attempt_runtime import (
+    agent_environment_options,
+    bind_evaluate_session_target,
+    box_spec,
+    environment_options,
+    error_fact,
+    exit_code,
+    fact_detail,
+    open_evidence,
+    optional_dir,
+    selected_profile_id,
+    start_agent_service,
+    write_result,
 )
+from ageval.application.phase_timing import timing_from_facts
 from ageval.attempt import run_regrade
 from ageval.attempt.artifact_harvest import regrade_harvest_gap
 from ageval.attempt.ctx import AttemptCtx
@@ -134,7 +134,7 @@ async def _regrade_one(
     run_ident = identity_factory.new_run()
     trial_ident = identity_factory.new_trial(run_ident, lock.digest)
     attempt_ident = identity_factory.new_attempt(trial_ident)
-    evidence = _open_evidence(
+    evidence = open_evidence(
         dataset_root=dataset_root,
         lock=lock,
         run_id=run_ident.value,
@@ -145,19 +145,19 @@ async def _regrade_one(
     _copy_optional_tree(source / VERIFIER_COLLECT_REL, evidence.path(VERIFIER_COLLECT_REL))
 
     registry = ensure_bootstrapped()
-    profile_id = _selected_profile_id(lock)
+    profile_id = selected_profile_id(lock)
     services = ServiceTable()
     binder = AgentBinder(
         profiles=tuple(lock.agent_profiles),
         services=services,
         registry=registry,
         environment=lock.environment,
-        environment_options=_environment_options(lock),
+        environment_options=environment_options(lock),
         requires=thaw(lock.requires),
         task_root=task_root,
     )
     graph = binder.graph(profile_id)
-    agent_service = _agent_service(
+    agent_service = start_agent_service(
         attempt_id=attempt_ident.value,
         binder=binder,
         lock=lock,
@@ -167,13 +167,13 @@ async def _regrade_one(
         registry,
         graph,
         ENVIRONMENT,
-        spec=_box_spec(
+        spec=box_spec(
             lock,
             task_root=task_root,
             attempt_root=evidence.path(AGENT_BOX_REL),
         ),
         plugin_layers=layers_for_graph(graph),
-        options=_agent_environment_options(lock, graph),
+        options=agent_environment_options(lock, graph),
     )
     services.register(ENVIRONMENT, host, plugin_id=graph.winners[ENVIRONMENT].plugin_id)
     ctx = AttemptCtx(
@@ -190,14 +190,14 @@ async def _regrade_one(
         cancellation=CancellationSignal(),
         task_root=task_root,
         dataset_root=dataset_root,
-        seed_dir=_optional_dir(task_root, lock, "seed_dir", SEED_DIR),
-        environment_src=_optional_dir(task_root, lock, "environment_dir", ENVIRONMENT_DIR),
-        evaluation_src=_optional_dir(task_root, lock, "evaluation_dir", EVALUATION_DIR),
+        seed_dir=optional_dir(task_root, lock, "seed_dir", SEED_DIR),
+        environment_src=optional_dir(task_root, lock, "environment_dir", ENVIRONMENT_DIR),
+        evaluation_src=optional_dir(task_root, lock, "evaluation_dir", EVALUATION_DIR),
         agent_service=agent_service,
         keep_workspace=keep_workspace,
         keep_vendor_raw=keep_vendor_raw,
     )
-    _bind_evaluate_session_target(ctx, agent_service)
+    bind_evaluate_session_target(ctx, agent_service)
     parent = agent_service.service
     parent.on_limit_reached = ctx.note_limit_reached
     parent.on_phase_clock = lambda frozen: (
@@ -218,9 +218,9 @@ async def _regrade_one(
         capabilities_used=sorted(host.capabilities.names()),
         agent_invocations=len(evidence.list_invocations()),
         evidence_path=evidence.locator,
-        cleanup_warning=_fact_detail(ctx, "cleanup_warning", "error"),
-        error=_error_fact(ctx),
-        limit=_fact_detail(ctx, "limit_reached", "name"),
+        cleanup_warning=fact_detail(ctx, "cleanup_warning", "error"),
+        error=error_fact(ctx),
+        limit=fact_detail(ctx, "limit_reached", "name"),
         facts=tuple(ctx.facts_as_list()),
     )
     facts = ctx.facts_as_list()
@@ -232,7 +232,7 @@ async def _regrade_one(
             "keep_vendor_raw": ctx.keep_vendor_raw,
         }
     )
-    _write_result(evidence, result)
+    write_result(evidence, result)
     return _row(
         source_run_id=source.name,
         task_id=task_id,
@@ -242,7 +242,7 @@ async def _regrade_one(
         evidence_path=result.evidence_path,
         logs=result.logs,
         error=dict(result.error) if result.error else None,
-        exit_code=_exit_code(result),
+        exit_code=exit_code(result),
     )
 
 
@@ -260,7 +260,7 @@ def _record_harvest_error(
     run_ident = identity_factory.new_run()
     trial_ident = identity_factory.new_trial(run_ident, lock.digest)
     attempt_ident = identity_factory.new_attempt(trial_ident)
-    evidence = _open_evidence(
+    evidence = open_evidence(
         dataset_root=dataset_root,
         lock=lock,
         run_id=run_ident.value,
@@ -288,7 +288,7 @@ def _record_harvest_error(
         }
     ]
     evidence.write_summary({"result": result.as_dict(), "facts": facts, "phase_timing": {}})
-    _write_result(evidence, result)
+    write_result(evidence, result)
     return _row(
         source_run_id=source_run_id,
         task_id=task_id,
@@ -298,7 +298,7 @@ def _record_harvest_error(
         evidence_path=result.evidence_path,
         logs=result.logs,
         error=dict(result.error) if result.error else None,
-        exit_code=_exit_code(result),
+        exit_code=exit_code(result),
     )
 
 

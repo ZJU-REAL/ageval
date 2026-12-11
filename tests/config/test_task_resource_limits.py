@@ -9,7 +9,7 @@ from typing import Any, cast
 import pytest
 from tests.helpers.lock import job_document, lock_standalone
 
-from ageval.application.run import _agent_environment_options
+from ageval.application.attempt_runtime import agent_environment_options
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.phases.evaluate import _scoring_environment_options
 from ageval.config.errors import ConfigError
@@ -102,7 +102,7 @@ def test_docker_lock_projects_agent_and_scoring_options(tmp_path: Path) -> None:
         job=job_document({"solver": dict(DOCKER)}, environment="docker"),
     )
     assert thaw(locked.parameters)["gpus"] == 1
-    agent = _agent_environment_options(locked, ExtensionGraph(profile_id="solver"))
+    agent = agent_environment_options(locked, ExtensionGraph(profile_id="solver"))
     assert agent["cpus"] == 2
     assert agent["memory_mb"] == 4096
     assert agent["gpus"] == 1
@@ -117,7 +117,7 @@ def test_docker_lock_projects_agent_and_scoring_options(tmp_path: Path) -> None:
 def test_local_lock_does_not_project_docker_limits(tmp_path: Path) -> None:
     root = _task(tmp_path, {"cpus": 2, "memory_mb": 4096, "gpus": 1})
     locked = lock_standalone(root, "boxed", job=job_document({"solver": dict(LOCAL)}))
-    options = _agent_environment_options(locked, ExtensionGraph(profile_id="solver"))
+    options = agent_environment_options(locked, ExtensionGraph(profile_id="solver"))
     assert "cpus" not in options
     assert "gpus" not in options
 

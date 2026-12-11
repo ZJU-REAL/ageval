@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from ageval.application.run import _merge_attempt_declarations
+from ageval.application.attempt_runtime import merge_attempt_declarations
 from ageval.environments.protocol import BoxSpec, EnvironmentFailure
 from ageval.plugins.contrib.docker.compose_parity import (
     prepare_runtime_compose,
@@ -244,7 +244,7 @@ def test_unparseable_compose_is_left_for_compose_up(tmp_path: Path) -> None:
 
 def test_merge_parameters_fill_gaps_and_job_wins() -> None:
     options = {"network_mode": "bridge", "user": "root"}
-    _merge_attempt_declarations(
+    merge_attempt_declarations(
         options,
         {
             "network_mode": "service:api",

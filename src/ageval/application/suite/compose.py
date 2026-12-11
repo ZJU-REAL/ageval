@@ -25,7 +25,8 @@ from ageval.config.dataset import load_dataset_manifest
 from ageval.config.errors import ConfigError
 from ageval.evidence.locators import default_runs_root, resolve_attempt_run_dir
 
-from .suite_run import SuitePlan, _build_summary, _write_summary
+from .planner import SuitePlan
+from .settlement import build_summary, write_summary
 
 _EXIT_BY_STATUS = {"PASS": 0, "FAIL": 1}
 
@@ -222,7 +223,7 @@ def compose_suite_from_attempts(
     if suite_run_id:
         plan_kwargs["suite_run_id"] = suite_run_id
     plan = SuitePlan(**plan_kwargs)
-    summary = _build_summary(plan, attempts, overrides=overrides, profiles_path=profiles_path)
+    summary = build_summary(plan, attempts, overrides=overrides, profiles_path=profiles_path)
     summary["status"] = "complete"
     summary["note"] = (
         str(summary.get("note") or "")
@@ -247,7 +248,7 @@ def compose_suite_from_attempts(
     }
 
     if not dry_run:
-        _write_summary(plan, summary)
+        write_summary(plan, summary)
         suite_dir = Path(summary["summary_path"]).parent
         if derived_name:
             import hashlib
@@ -278,7 +279,7 @@ def compose_suite_from_attempts(
                 "merge_manifest": "merge-manifest.json",
                 "sources": [s["suite"] for s in sources],
             }
-            _write_summary(plan, summary)
+            write_summary(plan, summary)
             (suite_dir / "merge-manifest.json").write_text(
                 json.dumps(
                     {

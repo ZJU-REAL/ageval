@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ageval.application.run import _prune_settled_recovery
+from ageval.application.recovery import prune_settled_recovery
 from ageval.cli.recovery_state import resolve_keep_recovery_state
 from ageval.config.errors import ConfigError
 from ageval.model.errors import FATAL_INVOKE_TITLE
@@ -58,7 +58,7 @@ def test_unsealed_attempt_keeps_recovery_bundle(tmp_path: Path) -> None:
     (tmp_path / "checkpoints").mkdir()
     (tmp_path / "activity.jsonl").write_text("{}\n", encoding="utf-8")
     (tmp_path / "state").mkdir()
-    _prune_settled_recovery(tmp_path, keep_workspace=False, keep_recovery_state=False)
+    prune_settled_recovery(tmp_path, keep_workspace=False, keep_recovery_state=False)
     assert (tmp_path / "activity.jsonl").is_file()
     assert (tmp_path / "checkpoints").is_dir()
     assert (tmp_path / "state").is_dir()
@@ -66,13 +66,13 @@ def test_unsealed_attempt_keeps_recovery_bundle(tmp_path: Path) -> None:
 
 def test_settled_policies_are_independent(tmp_path: Path) -> None:
     _settled(tmp_path)
-    _prune_settled_recovery(tmp_path, keep_workspace=True, keep_recovery_state=False)
+    prune_settled_recovery(tmp_path, keep_workspace=True, keep_recovery_state=False)
     assert not (tmp_path / "activity.jsonl").exists()
     assert not (tmp_path / "checkpoints").exists()
     assert (tmp_path / "state").is_dir()
 
     _settled(tmp_path)
-    _prune_settled_recovery(tmp_path, keep_workspace=False, keep_recovery_state=True)
+    prune_settled_recovery(tmp_path, keep_workspace=False, keep_recovery_state=True)
     assert (tmp_path / "activity.jsonl").is_file()
     assert (tmp_path / "checkpoints").is_dir()
     assert not (tmp_path / "state").exists()
@@ -87,7 +87,7 @@ def test_recoverable_invoke_error_keeps_recovery_bundle(tmp_path: Path) -> None:
         '"message":"ModelConfigError:chat_http_403:insufficient balance"}}\n',
         encoding="utf-8",
     )
-    _prune_settled_recovery(tmp_path, keep_workspace=False, keep_recovery_state=False)
+    prune_settled_recovery(tmp_path, keep_workspace=False, keep_recovery_state=False)
     assert (tmp_path / "activity.jsonl").is_file()
     assert (tmp_path / "checkpoints").is_dir()
     assert (tmp_path / "replay-input.json").is_file()
@@ -101,6 +101,6 @@ def test_other_sealed_errors_still_drop_the_bundle(tmp_path: Path) -> None:
         '"message":"environment_timeout"}}\n',
         encoding="utf-8",
     )
-    _prune_settled_recovery(tmp_path, keep_workspace=False, keep_recovery_state=False)
+    prune_settled_recovery(tmp_path, keep_workspace=False, keep_recovery_state=False)
     assert not (tmp_path / "activity.jsonl").exists()
     assert not (tmp_path / "checkpoints").exists()

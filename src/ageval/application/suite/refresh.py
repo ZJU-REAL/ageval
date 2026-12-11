@@ -15,12 +15,12 @@ from pathlib import Path
 from typing import Any
 
 from ageval.application.suite.compose import _attempt_row
-from ageval.application.suite.suite_metrics import aggregate_k_metrics, task_refs_for_summary
-from ageval.application.suite.suite_run import (
-    _counts_and_exit_code,
-    _metrics_from_k_agg,
-    _task_row_from_rollup,
+from ageval.application.suite.settlement import (
+    counts_and_exit_code,
+    metrics_from_k_agg,
+    task_row_from_rollup,
 )
+from ageval.application.suite.suite_metrics import aggregate_k_metrics, task_refs_for_summary
 from ageval.application.suite.suite_usage import collect_suite_usage
 from ageval.evidence.locators import default_runs_root, default_suite_runs_root
 
@@ -85,9 +85,9 @@ def _recompute(dataset_root: Path, summary: dict[str, Any], attempts: list[dict[
     n_attempts = int(summary.get("n_attempts") or 1)
     k_agg = aggregate_k_metrics(attempts, task_ids=task_ids, n_attempts=n_attempts)
     task_rows = list(k_agg.pop("task_rows"))
-    tasks_out = [_task_row_from_rollup(t) for t in task_rows]
-    metrics = _metrics_from_k_agg(k_agg, n_attempts=n_attempts)
-    counts, exit_code = _counts_and_exit_code(tasks_out)
+    tasks_out = [task_row_from_rollup(t) for t in task_rows]
+    metrics = metrics_from_k_agg(k_agg, n_attempts=n_attempts)
+    counts, exit_code = counts_and_exit_code(tasks_out)
     refs = task_refs_for_summary(tasks_out, attempts=attempts)
     usage = collect_suite_usage(
         dataset_root,

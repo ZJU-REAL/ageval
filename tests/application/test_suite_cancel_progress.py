@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from ageval.application.suite.planner import existing_attempt_keys
 from ageval.application.suite.suite_run import (
-    _existing_attempt_keys,
     execute_suite_run,
     is_suite_cancel_requested,
     plan_suite_run,
@@ -66,7 +66,7 @@ def test_existing_keys_skip_cancelled_placeholders() -> None:
             "run_id": None,
         },
     ]
-    assert _existing_attempt_keys(rows) == {("alpha", 0)}
+    assert existing_attempt_keys(rows) == {("alpha", 0)}
 
 
 @pytest.mark.asyncio

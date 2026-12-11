@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ageval.application.run import _locate_resume, _ResumePlan
+from ageval.application.recovery import ResumePlan, locate_resume
 from ageval.application.suite.refresh import refresh_suite_slots
 from ageval.attempt.recover import write_attempt_header
 from ageval.evidence.activity import ActivityLog
@@ -47,8 +47,8 @@ def _seal(
     return attempt_dir
 
 
-def _locate(root: Path, attempt: str, *, lock_digest: str = _DIGEST) -> _ResumePlan:
-    return _locate_resume(
+def _locate(root: Path, attempt: str, *, lock_digest: str = _DIGEST) -> ResumePlan:
+    return locate_resume(
         root,
         lock_digest=lock_digest,
         task_id="alpha",

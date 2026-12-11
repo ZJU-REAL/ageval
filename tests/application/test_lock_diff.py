@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from ageval.application.lock_diff import lock_diff
-from ageval.application.run import _locate_resume, _record_resume
+from ageval.application.recovery import locate_resume, record_resume
 from ageval.attempt.recover import write_attempt_header
 from ageval.evidence.activity import ActivityLog
 from ageval.evidence.store import AttemptEvidenceStore
@@ -60,7 +60,7 @@ def _attempt(root: Path, *, sealed: bool = False) -> AttemptEvidenceStore:
 
 
 def _locate(root: Path, *, task: str = "alpha"):
-    return _locate_resume(
+    return locate_resume(
         root,
         lock_digest="digest-new",
         task_id=task,
@@ -150,7 +150,7 @@ def test_resume_records_all_changes_for_sealed_and_unsealed(tmp_path: Path, seal
     assert len(plan.activity.records) == 1
     new = _lock(id="new-model-alias", timeout=1800)
     new["digest"] = "digest-new"
-    doc = _record_resume(evidence, plan.activity, plan, new)
+    doc = record_resume(evidence, plan.activity, plan, new)
     assert doc is not None
     assert doc["locked_config_digest"] == "digest-old"
     assert doc["resumed_under_digest"] == "digest-new"
@@ -174,7 +174,7 @@ def test_repeated_resume_keeps_original_diff_baseline(tmp_path: Path) -> None:
         plan = _locate(tmp_path)
         new = _lock(id=model)
         new["digest"] = f"digest-{model}"
-        doc = _record_resume(evidence, plan.activity, plan, new)
+        doc = record_resume(evidence, plan.activity, plan, new)
         assert doc is not None
         assert doc["lock_diff"][0]["before"] == "provider/model-v1"
         assert doc["lock_diff"][0]["after"] == model
@@ -204,7 +204,7 @@ def test_unavailable_original_lock_is_reported_not_refused(
         path.write_bytes(raw)
     plan = _locate(tmp_path)
     assert plan.refused is None
-    doc = _record_resume(evidence, plan.activity, plan, {"digest": "digest-new"})
+    doc = record_resume(evidence, plan.activity, plan, {"digest": "digest-new"})
     assert doc is not None
     assert doc["lock_diff"] is None
     assert doc["lock_diff_error"] == error
@@ -217,7 +217,7 @@ def test_unreadable_original_lock_is_reported(tmp_path: Path) -> None:
     path.unlink()
     path.mkdir()
     plan = _locate(tmp_path)
-    doc = _record_resume(evidence, plan.activity, plan, {"digest": "digest-new"})
+    doc = record_resume(evidence, plan.activity, plan, {"digest": "digest-new"})
     assert doc is not None
     assert doc["lock_diff"] is None
     assert doc["lock_diff_error"] == "lock_summary_unreadable"
@@ -229,7 +229,7 @@ def test_resume_diff_redacts_values_before_return_and_activity_write(tmp_path: P
     new = _lock(id="alias")
     new["options"] = {"credential": "private-credential-value", "extra": "sk-secretkey12345678"}
     plan = _locate(tmp_path)
-    doc = _record_resume(evidence, plan.activity, plan, new)
+    doc = record_resume(evidence, plan.activity, plan, new)
     assert doc is not None
     serialized = json.dumps(doc) + (evidence.root / "activity.jsonl").read_text()
     assert "private-credential-value" not in serialized
@@ -251,7 +251,7 @@ def test_task_identity_guard_remains_without_mutating_evidence(tmp_path: Path) -
 
 def test_suite_auto_recovery_still_requires_matching_digest(tmp_path: Path) -> None:
     _attempt(tmp_path)
-    plan = _locate_resume(
+    plan = locate_resume(
         tmp_path,
         lock_digest="digest-new",
         task_id="alpha",
