@@ -4,7 +4,7 @@ import * as React from "react";
 import { cn } from "@ageval/shared/lib/utils";
 
 /** Fill-in slot: hairline dashed underline. Optional hover menu for a quick pick. */
-export const dashButtonClass = cn(
+const dashButtonClass = cn(
   "inline-flex h-auto min-h-0 min-w-0 max-w-[16rem] items-center gap-1.5 align-middle",
   "rounded-none border-0 border-b border-dashed border-hairline bg-transparent px-0.5 pb-px",
   "text-sm font-medium text-ink",

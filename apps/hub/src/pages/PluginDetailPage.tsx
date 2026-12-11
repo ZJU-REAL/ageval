@@ -22,7 +22,7 @@ import { Chip } from "@/components/ui/chip";
 import {
   declaredSlotsFromPreview,
   PluginSlotTimeline,
-} from "@/components/plugin-slot-timeline";
+} from "@ageval/shared/components/plugin-slot-timeline";
 import {
   decodeDatasetId,
   decodeFileContent,

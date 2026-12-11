@@ -8,7 +8,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { BrandMarkTone } from "@ageval/shared/lib/brand-marks";
 import type { LeaderLine } from "@ageval/shared/lib/scatter-label-layout";
 
-export const MORPH_MS = 500;
+const MORPH_MS = 500;
 
 export type ScatterPose = {
   id: string;
@@ -76,7 +76,7 @@ function lerpLeader(
   return null;
 }
 
-export function mixScatterPoses(
+function mixScatterPoses(
   from: ScatterPose[],
   to: ScatterPose[],
   t: number,

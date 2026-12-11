@@ -4,7 +4,7 @@ import { Liquid } from "liquid-gooey";
 import { LIQUID_ITEM_RADIUS, LIQUID_MOVE } from "@ageval/shared/lib/liquid";
 import { cn } from "@ageval/shared/lib/utils";
 
-export type LiquidBar = { x: number; y: number; w: number; h: number };
+type LiquidBar = { x: number; y: number; w: number; h: number };
 
 export function useTrackedRect(
   rootRef: RefObject<HTMLElement | null>,

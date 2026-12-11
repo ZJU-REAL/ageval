@@ -1,22 +1,10 @@
-/** Parsers for Attempt checks.json and trajectory.jsonl archives. */
+/** Parsers for Attempt trajectory.jsonl archives. */
 
 import type { TrajectoryStep } from "@ageval/shared/lib/trial-types";
 
 const MAX_TRAJECTORY_STEPS = 2_000;
 const MAX_JSONL_LINE = 64_000;
 const MAX_STEP_CONTENT = 8_000;
-
-export type AttemptCheck = {
-  id: string;
-  title?: string | null;
-  status?: string | null;
-  score?: number | null;
-  script?: string | null;
-  environment?: string | null;
-  exit_code?: number | null;
-  stdout?: string | null;
-  stderr?: string | null;
-};
 
 function asObject(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -25,7 +13,7 @@ function asObject(value: unknown): Record<string, unknown> | null {
 }
 
 /** Sibling extra, else already-sealed usage.extra on old jsonl. Empty omitted. */
-export function terminalExtra(
+function terminalExtra(
   rec: Record<string, unknown>,
 ): Record<string, unknown> | null {
   const sibling = asObject(rec.extra);
@@ -36,44 +24,8 @@ export function terminalExtra(
   return null;
 }
 
-export function parseChecksJson(text: string): AttemptCheck[] {
-  try {
-    const data = JSON.parse(text) as unknown;
-    if (!data || typeof data !== "object" || Array.isArray(data)) return [];
-    const raw = (data as { checks?: unknown }).checks;
-    if (!Array.isArray(raw)) return [];
-    const out: AttemptCheck[] = [];
-    for (const item of raw) {
-      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
-      const rec = item as Record<string, unknown>;
-      if (typeof rec.id !== "string" || !rec.id.trim()) continue;
-      out.push({
-        id: rec.id,
-        title: typeof rec.title === "string" ? rec.title : null,
-        status: typeof rec.status === "string" ? rec.status : null,
-        score:
-          typeof rec.score === "number" && Number.isFinite(rec.score)
-            ? rec.score
-            : null,
-        script: typeof rec.script === "string" ? rec.script : null,
-        environment:
-          typeof rec.environment === "string" ? rec.environment : null,
-        exit_code:
-          typeof rec.exit_code === "number" && Number.isInteger(rec.exit_code)
-            ? rec.exit_code
-            : null,
-        stdout: typeof rec.stdout === "string" ? rec.stdout : null,
-        stderr: typeof rec.stderr === "string" ? rec.stderr : null,
-      });
-    }
-    return out;
-  } catch {
-    return [];
-  }
-}
-
 /** Copy package-role profile_id onto rows that only the terminal carried. */
-export function backfillStepProfileIds(steps: TrajectoryStep[]): TrajectoryStep[] {
+function backfillStepProfileIds(steps: TrajectoryStep[]): TrajectoryStep[] {
   const byTurn = new Map<number, string>();
   for (const step of steps) {
     const ti = step.turn_index;

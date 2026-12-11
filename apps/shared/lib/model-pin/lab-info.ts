@@ -4,7 +4,7 @@
  * homepage. Partial by design: labs without an entry render bare, and
  * new pin labs may appear before this map learns them.
  */
-export type LabInfo = {
+type LabInfo = {
   description: string;
   website: string;
 };

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
-import { BoardChartControls } from "@/components/board-chart-controls";
-import { LeaderboardPareto } from "@/components/leaderboard-pareto";
+import { BoardChartControls } from "@ageval/shared/components/board-chart-controls";
+import { LeaderboardPareto } from "@ageval/shared/components/leaderboard-pareto";
 import {
   LEADERBOARD_OPTIONAL_COLUMNS,
   LEADERBOARD_OPTIONAL_DEFAULT,
@@ -16,7 +16,7 @@ import {
   type SuiteRow,
 } from "@/lib/api";
 import { getGithubUser } from "@/lib/auth";
-import type { BoardChart, ParetoAxis } from "@/lib/leaderboard-charts";
+import type { BoardChart, ParetoAxis } from "@ageval/shared/lib/leaderboard-charts";
 import { LEADERBOARD_K_FIXTURES } from "@/lib/leaderboard-fixtures";
 import {
   Select,

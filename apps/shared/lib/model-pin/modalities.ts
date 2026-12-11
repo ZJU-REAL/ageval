@@ -1,6 +1,6 @@
 import type { ModelModalities, PinnedModel } from "./types";
 
-export const MODALITY_TABS = [
+const MODALITY_TABS = [
   "all",
   "text",
   "image",

@@ -1,4 +1,4 @@
-export type ModelPrice = {
+type ModelPrice = {
   input: number;
   output: number;
 };
@@ -8,7 +8,7 @@ export type ModelModalities = {
   output: string[];
 };
 
-export type ReasoningOption = {
+type ReasoningOption = {
   type: string;
   values?: string[];
 };
@@ -38,7 +38,7 @@ export type PinnedModel = {
   reasoning_options?: ReasoningOption[];
 };
 
-export type PinnedLab = {
+type PinnedLab = {
   name: string;
   /** Pin SVG filename, or empty when a Hub brand mark owns the glyph. */
   logo: string;

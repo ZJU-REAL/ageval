@@ -3,7 +3,7 @@ import { useState } from "react";
 import { BRAND_MARK_BY_ID, catalogAssetUrl, type ResolvedMark } from "@ageval/shared/lib/brand-marks";
 import { cn } from "@ageval/shared/lib/utils";
 
-function LetterMark({
+export function LetterMark({
   letter,
   size,
   className,

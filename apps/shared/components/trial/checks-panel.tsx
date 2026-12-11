@@ -5,7 +5,7 @@ import { CodeHighlight } from "@ageval/shared/lib/code-highlight";
 import { alignInScrollParent } from "@ageval/shared/lib/scroll-port";
 import { cn } from "@ageval/shared/lib/utils";
 
-export type EvaluationCheck = {
+type EvaluationCheck = {
   id: string;
   title?: string | null;
   status?: string | null;
@@ -17,7 +17,7 @@ export type EvaluationCheck = {
   stderr?: string | null;
 };
 
-export function isChecksPath(path: string | null | undefined): boolean {
+function isChecksPath(path: string | null | undefined): boolean {
   if (!path) return false;
   const name = path.split("/").filter(Boolean).pop() || "";
   return name === "checks.json";

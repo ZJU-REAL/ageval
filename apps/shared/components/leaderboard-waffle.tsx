@@ -16,7 +16,7 @@ const KIND_CLASS: Record<TrialKind, string> = {
   error: "bg-error",
 };
 
-function EmptyBoard({
+export function EmptyBoard({
   emptyTitle,
   emptyBody,
 }: {

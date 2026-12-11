@@ -45,7 +45,7 @@ function rowKey(row: PackageRelease): string {
   return catalogPreviewKey(row);
 }
 
-export function CatalogCard({
+function CatalogCard({
   kind,
   row,
   onOpen,

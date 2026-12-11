@@ -15,7 +15,7 @@ import {
 
 import type { TrajectoryStep } from "@ageval/shared/lib/trial-types";
 
-export type IconComp = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+type IconComp = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 
 export type StepMajor =
   | "user"
@@ -66,7 +66,7 @@ export function isBatchAutoApprovePermission(step: TrajectoryStep): boolean {
   );
 }
 
-export type StepClassification = {
+type StepClassification = {
   major: StepMajor;
   role: string;
   label: string;
@@ -176,7 +176,7 @@ export function stepIcon(opts: {
   return MessageSquare;
 }
 
-export function parsesAsJson(text: string): boolean {
+function parsesAsJson(text: string): boolean {
   const t = text.trim();
   if (!t.startsWith("{") && !t.startsWith("[")) return false;
   try {

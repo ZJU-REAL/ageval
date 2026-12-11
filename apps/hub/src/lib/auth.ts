@@ -71,7 +71,3 @@ export function clearToken(): void {
   localStorage.removeItem(NAME_KEY);
   localStorage.removeItem(AVATAR_KEY);
 }
-
-export function isLoggedIn(): boolean {
-  return Boolean(getToken());
-}

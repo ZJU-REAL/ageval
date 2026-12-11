@@ -1,5 +1,4 @@
-import { FIRST_PARTY_MARK_ID } from "@ageval/shared/lib/brand-marks/catalog";
-import { resolveEntityMark, type EntityMarkHint, type ResolvedMark } from "@ageval/shared/lib/brand-marks/resolve";
+import { resolveEntityMark, type EntityMarkHint } from "@ageval/shared/lib/brand-marks/resolve";
 
 /** Duck type for a Registry package row — Hub passes PackageRelease. */
 export type PackageMarkSource = {
@@ -27,9 +26,4 @@ export function entityHintFromPackage(row: PackageMarkSource): EntityMarkHint {
 
 export function markFromPackage(row: PackageMarkSource) {
   return resolveEntityMark(entityHintFromPackage(row));
-}
-
-/** Bundled first-party mark (same identity as the sidebar GitHub link). */
-export function markFromGithubRepoLink(): ResolvedMark {
-  return { kind: "catalog", id: FIRST_PARTY_MARK_ID };
 }

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { Markdown } from "@ageval/shared/components/markdown";
-import { codeToHtml, isMarkdownPath } from "@ageval/shared/lib/shiki-preview";
+import { isMarkdownPath } from "@ageval/shared/lib/markdown-frontmatter";
+import { codeToHtml } from "@ageval/shared/lib/shiki-preview";
 import { useTheme } from "@ageval/shared/lib/theme";
 import { cn } from "@ageval/shared/lib/utils";
 

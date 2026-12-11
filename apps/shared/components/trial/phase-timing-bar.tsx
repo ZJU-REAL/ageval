@@ -10,21 +10,21 @@ import {
   TooltipTrigger,
 } from "@ageval/shared/components/ui/tooltip";
 
-export type PhaseSeg = {
+type PhaseSeg = {
   id: string;
   label?: string;
   duration_ms?: number;
   tokens?: number;
 };
 
-export type PhaseTiming = {
+type PhaseTiming = {
   phases?: PhaseSeg[];
   total_ms?: number;
   started_at?: string | null;
   finished_at?: string | null;
 };
 
-export type TokenTiming = {
+type TokenTiming = {
   segments?: PhaseSeg[];
   total_tokens?: number;
 };

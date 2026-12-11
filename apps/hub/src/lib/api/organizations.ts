@@ -27,7 +27,7 @@ export type OrgMember = {
   github_id?: string;
 };
 
-export type UserOfficialOrg = {
+type UserOfficialOrg = {
   org_id: string;
   display_name?: string;
   official: true;
@@ -58,7 +58,7 @@ export type OrgInviteKey = {
   invite_key?: string;
 };
 
-export type OrgTransferResult = {
+type OrgTransferResult = {
   ok: boolean;
   org_id: string;
   from: OrgMember;

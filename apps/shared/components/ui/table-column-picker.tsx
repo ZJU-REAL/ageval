@@ -9,7 +9,7 @@ import {
 } from "@ageval/shared/components/ui/dropdown-menu";
 import { cn } from "@ageval/shared/lib/utils";
 
-export type TableColumnOption<T extends string> = {
+type TableColumnOption<T extends string> = {
   id: T;
   label: string;
 };

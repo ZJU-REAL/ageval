@@ -32,7 +32,7 @@ import {
   type TabId,
 } from "@ageval/shared/components/trial/tabs";
 
-export type AttemptFileSource = {
+type AttemptFileSource = {
   getMeta: () => Promise<AttemptMeta>;
   listFiles: () => Promise<{ items?: FileItem[] }>;
   getFile: (archivePath: string) => Promise<FileContent>;

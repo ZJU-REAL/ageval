@@ -1,35 +1,9 @@
 import { useState } from "react";
 
-import { BrandMark } from "@ageval/shared/components/brand-mark";
+import { BrandMark, LetterMark } from "@ageval/shared/components/brand-mark";
 import { BRAND_MARK_BY_ID } from "@ageval/shared/lib/brand-marks";
 import { LAB_BRAND_MARK, labLogoSrc, loadModelPin } from "@ageval/shared/lib/model-pin";
 import { cn } from "@ageval/shared/lib/utils";
-
-export function LetterMark({
-  letter,
-  size,
-  className,
-  title,
-}: {
-  letter: string;
-  size: number;
-  className?: string;
-  title?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-canvas-soft font-medium text-mute",
-        className,
-      )}
-      title={title}
-      style={{ width: size, height: size, fontSize: Math.max(10, size * 0.48) }}
-      aria-hidden
-    >
-      {letter}
-    </span>
-  );
-}
 
 export function LabMark({
   lab,

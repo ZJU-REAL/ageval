@@ -9,7 +9,7 @@ import {
   GroupedTables,
   type GroupedTableGroup,
 } from "@/components/grouped-tables";
-import { LeaderboardPareto } from "@/components/leaderboard-pareto";
+import { LeaderboardPareto } from "@ageval/shared/components/leaderboard-pareto";
 import { LeaderboardWaffle } from "@/components/leaderboard-waffle";
 import { OfficialMark } from "@/components/official-mark";
 import { suiteDetailPath } from "@/components/suite-inspector";
@@ -22,7 +22,7 @@ import {
   type PackageRelease,
   type SuiteRow,
 } from "@/lib/api";
-import type { BoardChart, ParetoAxis } from "@/lib/leaderboard-charts";
+import type { BoardChart, ParetoAxis } from "@ageval/shared/lib/leaderboard-charts";
 import { harnessHref, modelCatalogHref } from "@/lib/links";
 import { BrandMark } from "@ageval/shared/components/brand-mark";
 import { HarnessLabel } from "@ageval/shared/components/harness-label";

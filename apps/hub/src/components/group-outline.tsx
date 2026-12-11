@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { OUTLINE_SMOOTH_PX } from "@ageval/shared/lib/scroll-port";
 import { cn } from "@ageval/shared/lib/utils";
 
-export type GroupOutlineItem = {
+type GroupOutlineItem = {
   id: string;
   name: string;
   count: number;
@@ -23,7 +23,7 @@ function barWidth(count: number, minCount: number, maxCount: number) {
   return BAR_MIN + t * (BAR_MAX - BAR_MIN);
 }
 
-export function GroupOutline({
+function GroupOutline({
   items,
   activeId,
   label,

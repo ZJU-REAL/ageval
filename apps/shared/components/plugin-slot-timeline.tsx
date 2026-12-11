@@ -25,7 +25,7 @@ const SLOT_LEVEL: Record<string, number> = {
   cleanup_report: 5,
 };
 
-export type DeclaredSlot = {
+type DeclaredSlot = {
   id: string;
   kind: "exclusive" | "chain";
   entry?: string;
@@ -68,7 +68,7 @@ const LEVEL_LABELS = [
   "Cleanup",
 ] as const;
 
-export function resolvePluginEntryPath(entry: string | undefined, files: string[]): string {
+function resolvePluginEntryPath(entry: string | undefined, files: string[]): string {
   const fallback = files.includes("plugin.yaml")
     ? "plugin.yaml"
     : files.includes("ageval.plugin.yaml")

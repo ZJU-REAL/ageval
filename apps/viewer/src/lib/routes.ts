@@ -1,6 +1,6 @@
 import type { Job, TaskRow } from "@/lib/api";
 
-export function enc(value: string): string {
+function enc(value: string): string {
   return encodeURIComponent(value);
 }
 

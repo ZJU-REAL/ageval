@@ -2,9 +2,7 @@ import { useNavigate } from "react-router-dom";
 
 import { LeaderboardWaffle as SharedWaffle } from "@ageval/shared/components/leaderboard-waffle";
 import { encodeDatasetId, type SuiteRow } from "@/lib/api";
-import type { WaffleTrial } from "@/lib/leaderboard-charts";
-
-export { WaffleLegend } from "@ageval/shared/components/leaderboard-waffle";
+import type { WaffleTrial } from "@ageval/shared/lib/leaderboard-charts";
 
 /** Hub routes stay here. The chart itself is shared with Viewer. */
 export function LeaderboardWaffle({

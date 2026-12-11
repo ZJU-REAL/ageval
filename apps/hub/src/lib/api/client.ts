@@ -6,13 +6,6 @@ export type FileItem = {
   size: number;
 };
 
-export type TreeEntry = {
-  path: string;
-  name: string;
-  type?: string;
-  size?: number;
-};
-
 export type FileContent = {
   path: string;
   size: number;
@@ -32,7 +25,7 @@ export class RegistryHttpError extends Error {
   }
 }
 
-export function registryBase(): string {
+function registryBase(): string {
   const raw = import.meta.env.VITE_REGISTRY_URL as string | undefined;
   if (raw && raw.trim()) return raw.replace(/\/$/, "");
   // Dev: same-origin -> Vite proxy to Registry.

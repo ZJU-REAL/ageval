@@ -35,7 +35,7 @@ export function joinOverlay(overlay: string, pin: ModelPin | null | undefined): 
   return { overlay: text, canonical: null, hits: collected };
 }
 
-export function overlayCandidates(overlay: string, prefixes: readonly string[]): string[] {
+function overlayCandidates(overlay: string, prefixes: readonly string[]): string[] {
   const text = overlay.trim();
   const out: string[] = [];
   const seen = new Set<string>();

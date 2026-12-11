@@ -7,7 +7,7 @@ export function asFiniteNumber(value: unknown): number | null {
   return value;
 }
 
-export function asInt(value: unknown): number | null {
+function asInt(value: unknown): number | null {
   const n = asFiniteNumber(value);
   if (n == null || !Number.isInteger(n)) return null;
   return n;

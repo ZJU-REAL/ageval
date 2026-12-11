@@ -15,7 +15,7 @@ import {
 } from "./client";
 import { parsePublishedAgentRef } from "./overlays";
 
-export type DeclaredSlot = {
+type DeclaredSlot = {
   id: string;
   kind: "exclusive" | "chain";
   entry?: string;
@@ -107,7 +107,7 @@ export type PackageTaskRow = {
   last_score?: number | null;
 };
 
-export type PackageTaskPage = {
+type PackageTaskPage = {
   items: PackageTaskRow[];
   total: number;
   limit: number;

@@ -342,7 +342,7 @@ export async function deleteResult(
  * Suite rows store the local plugin.yaml id (`nooa`). Marketplace routes use
  * the Registry package id (`my-lab/nooa`). Map when a catalog is available.
  */
-export function resolveMarketplacePluginId(
+function resolveMarketplacePluginId(
   pluginId: string,
   catalog: PackageRelease[],
   preferredOrgId?: string | null,

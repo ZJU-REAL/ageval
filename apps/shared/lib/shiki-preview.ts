@@ -31,7 +31,7 @@ const LANGS = [
 
 let highlighterPromise: Promise<Highlighter> | null = null;
 
-export function getHighlighter(): Promise<Highlighter> {
+function getHighlighter(): Promise<Highlighter> {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighter({
       themes: ["github-dark", "github-light"],
@@ -42,7 +42,7 @@ export function getHighlighter(): Promise<Highlighter> {
 }
 
 /** Map package path → Shiki language id. */
-export function langFromPath(path: string | null | undefined): string {
+function langFromPath(path: string | null | undefined): string {
   const lower = (path || "").toLowerCase();
   const base = lower.split("/").pop() || lower;
 
@@ -74,11 +74,6 @@ export function langFromPath(path: string | null | undefined): string {
     return "ini";
   }
   return "plaintext";
-}
-
-export function isMarkdownPath(path: string | null | undefined): boolean {
-  const lower = (path || "").toLowerCase();
-  return lower.endsWith(".md") || lower.endsWith(".markdown");
 }
 
 export async function codeToHtml(

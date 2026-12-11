@@ -13,7 +13,7 @@ export function emptyJobPref(): JobPref {
   return { pinned: false, note: "" };
 }
 
-export function prefsScope(datasetId: string | null | undefined): string {
+function prefsScope(datasetId: string | null | undefined): string {
   const text = (datasetId || "").trim();
   return text || "_";
 }

@@ -2,7 +2,7 @@
 
 import { requestJson } from "./client";
 
-export type HostedJobError = {
+type HostedJobError = {
   title: string;
   message: string;
 };

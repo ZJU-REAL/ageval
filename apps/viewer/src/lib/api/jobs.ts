@@ -89,7 +89,7 @@ export type TaskRow = {
   previous?: PreviousAttempt[];
 };
 
-export type DeletePath = {
+type DeletePath = {
   locator: string;
   bytes: number;
   role: "suite" | "attempt" | string;
@@ -110,7 +110,7 @@ export type DeletePreview = {
   warning?: { code?: string; message?: string } | null;
 };
 
-export type DeleteResult = {
+type DeleteResult = {
   ok: boolean;
   job_id: string;
   kind: "suite" | "single" | string;

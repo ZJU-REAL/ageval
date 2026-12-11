@@ -1,14 +1,12 @@
 /** Filter key for an Attempt row: the error title, a legacy string, or the reached limit. */
 
-export type ErrorRecord = {
+type ErrorRecord = {
   phase?: string | null;
   title?: string;
   message?: string;
 };
 
-export type ErrorValue = string | ErrorRecord | null;
-
-export type ErrorFields = {
+type ErrorFields = {
   title: string;
   message: string;
 };

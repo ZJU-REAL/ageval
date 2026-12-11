@@ -32,7 +32,7 @@ import {
   parseParetoAxis,
   type BoardChart,
   type ParetoAxis,
-} from "@/lib/leaderboard-charts";
+} from "@ageval/shared/lib/leaderboard-charts";
 import { CommandStrip } from "@ageval/shared/components/command-strip";
 import { LoadingState } from "@ageval/shared/components/empty-state";
 import { Markdown } from "@ageval/shared/components/markdown";

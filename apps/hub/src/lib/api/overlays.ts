@@ -1,7 +1,7 @@
 /** Lock/suite job overlay types and pure formatting/extraction helpers. */
 
 /** Nested profile `model:`. */
-export type HubModelSpec = {
+type HubModelSpec = {
   id: string;
   api?: string;
   reasoning?: { effort?: string };
@@ -10,7 +10,7 @@ export type HubModelSpec = {
   extra?: Record<string, unknown>;
 };
 
-export type JobOverlayProfile = {
+type JobOverlayProfile = {
   executor?: string;
   /** Nested object only. A stored string id is coerced when a profile is emitted. */
   model?: HubModelSpec;

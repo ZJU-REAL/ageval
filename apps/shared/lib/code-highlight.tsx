@@ -289,7 +289,7 @@ function formatJsonl(text: string): string {
     .join("\n");
 }
 
-export type CodeLang =
+type CodeLang =
   | "json"
   | "jsonl"
   | "python"
@@ -299,7 +299,7 @@ export type CodeLang =
   | "toml"
   | "text";
 
-export function detectLang(path: string | null | undefined, content: string): CodeLang {
+function detectLang(path: string | null | undefined, content: string): CodeLang {
   const lower = (path || "").toLowerCase();
   if (lower.endsWith(".jsonl")) return "jsonl";
   if (lower.endsWith(".json")) return "json";
@@ -333,7 +333,7 @@ export function detectLang(path: string | null | undefined, content: string): Co
   return "text";
 }
 
-export function preparePreview(
+function preparePreview(
   path: string | null | undefined,
   content: string,
 ): { lang: CodeLang; text: string } {

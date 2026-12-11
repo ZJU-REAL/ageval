@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { AgentDetailPage } from "@/pages/AgentDetailPage";
@@ -7,9 +8,6 @@ import { DatasetDetailPage } from "@/pages/DatasetDetailPage";
 import { DatasetsPage } from "@/pages/DatasetsPage";
 import { HomePage } from "@/pages/HomePage";
 import { LeaderboardPage } from "@/pages/LeaderboardPage";
-import { InboxPage } from "@/pages/InboxPage";
-import { LoginCallbackPage } from "@/pages/LoginCallbackPage";
-import { LoginPage } from "@/pages/LoginPage";
 import { OrganizationDetailPage } from "@/pages/OrganizationDetailPage";
 import { OrganizationsPage } from "@/pages/OrganizationsPage";
 import { ModelDetailPage } from "@/pages/ModelDetailPage";
@@ -22,17 +20,13 @@ import { SuiteDetailPage } from "@/pages/SuiteDetailPage";
 import { TaskDetailPage } from "@/pages/TaskDetailPage";
 import { UserPage } from "@/pages/UserPage";
 
-/** Shared route table. Peek omits Inbox/login so the modal cannot nest those shells. */
-export function HubRoutes({
-  includeWorkspace = true,
-}: {
-  includeWorkspace?: boolean;
-}) {
+/** Shared route table. App passes workspace-only routes (Inbox/login) as children so PeekHost cannot nest them. */
+export function HubRoutes({ children }: { children?: ReactNode }) {
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/leaderboard" replace />} />
       <Route path="/home" element={<HomePage />} />
-      {includeWorkspace ? <Route path="/inbox" element={<InboxPage />} /> : null}
+      {children}
       <Route path="/datasets" element={<DatasetsPage />} />
       <Route path="/leaderboard" element={<LeaderboardPage />} />
       <Route path="/datasets/:datasetId" element={<DatasetDetailPage />} />
@@ -57,12 +51,6 @@ export function HubRoutes({
       <Route path="/users/:login" element={<UserPage />} />
       <Route path="/s/:token" element={<ShareSnapshotPage />} />
       <Route path="/s/:token/attempts/:runId" element={<ShareAttemptPage />} />
-      {includeWorkspace ? (
-        <>
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/login/callback" element={<LoginCallbackPage />} />
-        </>
-      ) : null}
       <Route path="*" element={<Navigate to="/leaderboard" replace />} />
     </Routes>
   );

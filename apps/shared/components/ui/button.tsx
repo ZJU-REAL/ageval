@@ -18,15 +18,15 @@ export const quietHoverClass =
 export const sidebarHoverClass = "hover:bg-canvas/50 hover:text-ink";
 
 /** One hairline group. Inner radius stays 8. Do not use 6px. */
-export const segmentGroupClass =
+const segmentGroupClass =
   "inline-flex shrink-0 items-center gap-0.5 rounded-[8px] border border-hairline bg-canvas p-0.5";
 
-export const segmentItemClass =
+const segmentItemClass =
   "rounded-[8px] px-2.5 py-1 text-sm transition-colors duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70";
 
-export const segmentOnClass = "bg-canvas-soft-2 text-ink";
+const segmentOnClass = "bg-canvas-soft-2 text-ink";
 
-export const segmentOffClass = "text-body hover:bg-canvas-soft";
+const segmentOffClass = "text-body hover:bg-canvas-soft";
 
 /**
  * File-tree row. Not a Button. Selected fill is canvas-soft-2.
@@ -76,7 +76,7 @@ export const buttonVariants = cva(
   },
 );
 
-export interface ButtonProps
+interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;

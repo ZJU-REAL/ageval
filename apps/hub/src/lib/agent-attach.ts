@@ -3,7 +3,7 @@ import { overlayModelId, resolveHarnessId } from "@ageval/shared/lib/utils";
 
 export const ATTACH_ROLE_ALL = "all";
 
-export type OverlayRole = {
+type OverlayRole = {
   id: string;
   harness: string;
 };
@@ -21,7 +21,7 @@ export function overlayRoles(overlay: JobOverlay | null | undefined): OverlayRol
   return out;
 }
 
-export function rolesShareHarness(roles: OverlayRole[]): boolean {
+function rolesShareHarness(roles: OverlayRole[]): boolean {
   if (roles.length < 2) return false;
   const keys = roles.map((row) => row.harness.trim().toLowerCase());
   if (keys.some((key) => !key)) return false;

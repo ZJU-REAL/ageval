@@ -2,19 +2,21 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Bot, Boxes, Database } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 
-import { BoardChartControls } from "@/components/board-chart-controls";
+import { BoardChartControls } from "@ageval/shared/components/board-chart-controls";
 import { CatalogScopeBar } from "@/components/catalog-scope-bar";
 import { CatalogEmpty, CatalogLoading } from "@/components/catalog-empty";
 import { PageHead } from "@/components/page-head";
-import { WaffleLegend } from "@/components/leaderboard-waffle";
+import { WaffleLegend } from "@ageval/shared/components/leaderboard-waffle";
+import { PlazaAgentTables } from "@/components/plaza-tables/agent-tables";
+import { PlazaDatasetTables } from "@/components/plaza-tables/dataset-tables";
+import {
+  PlazaModelTables,
+  plazaModelRowCount,
+} from "@/components/plaza-tables/model-tables";
 import {
   PLAZA_CHROME_ID,
   PLAZA_PIN_SLOT_ID,
-  PlazaAgentTables,
-  PlazaDatasetTables,
-  PlazaModelTables,
-  plazaModelRowCount,
-} from "@/components/plaza-tables";
+} from "@/components/plaza-tables/shared";
 import { UnderlineTabs } from "@ageval/shared/components/underline-tabs";
 import {
   latestPackageByDataset,
@@ -34,7 +36,7 @@ import {
   parseParetoAxis,
   type BoardChart,
   type ParetoAxis,
-} from "@/lib/leaderboard-charts";
+} from "@ageval/shared/lib/leaderboard-charts";
 
 type PlazaView = "dataset" | "agent" | "model";
 

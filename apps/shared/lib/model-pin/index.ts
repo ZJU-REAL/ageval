@@ -1,7 +1,6 @@
 export {
   directoryPrice,
   joinOverlay,
-  overlayCandidates,
   overlayLab,
   pinnedModel,
 } from "./join";
@@ -15,14 +14,6 @@ export {
   modalityTabFromSearch,
   modelModalities,
 } from "./modalities";
-export { emptyPin, labLogoSrc, loadModelPin } from "./pin";
+export { labLogoSrc, loadModelPin } from "./pin";
 export type { ModalityTab } from "./modalities";
-export type {
-  ModelJoin,
-  ModelModalities,
-  ModelPin,
-  ModelPrice,
-  PinnedLab,
-  PinnedModel,
-  ReasoningOption,
-} from "./types";
+export type { ModelPin } from "./types";

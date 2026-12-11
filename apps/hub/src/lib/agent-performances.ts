@@ -1,7 +1,7 @@
 import type { AgentPerformance } from "./api";
 import { performanceCanonical } from "./model-appearances";
 
-export type PerformanceGroup = {
+type PerformanceGroup = {
   key: string;
   heading: string | null;
   rows: AgentPerformance[];

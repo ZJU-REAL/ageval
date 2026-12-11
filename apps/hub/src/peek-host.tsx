@@ -8,7 +8,7 @@ export type PeekTarget =
   | { type: "suite"; datasetId: string; suiteRunId: string }
   | { type: "user"; login: string };
 
-export function peekToPath(peek: PeekTarget): string {
+function peekToPath(peek: PeekTarget): string {
   if (peek.type === "user") {
     return `/users/${encodeURIComponent(peek.login)}`;
   }
@@ -30,7 +30,7 @@ export function PeekHost({
   return (
     <PeekRouter initial={initial} key={initial}>
       <FrameModal open title="Preview" onClose={onClose}>
-        <HubRoutes includeWorkspace={false} />
+        <HubRoutes />
       </FrameModal>
     </PeekRouter>
   );

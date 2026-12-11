@@ -26,7 +26,7 @@ function starBurst() {
   });
 }
 
-export function StarToggle({
+function StarToggle({
   starred,
   busy = false,
   onToggle,

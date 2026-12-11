@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 
 import { cn } from "@ageval/shared/lib/utils";
 
-export type TrajectoryOutlineItem = {
+type TrajectoryOutlineItem = {
   id: string;
   text: string;
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;

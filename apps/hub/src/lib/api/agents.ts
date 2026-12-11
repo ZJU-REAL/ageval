@@ -19,7 +19,7 @@ export type AgentRefLink = {
   package_id: string;
 };
 
-export type RuntimeTeammate = {
+type RuntimeTeammate = {
   role: string;
   executor: string;
   entry: string;

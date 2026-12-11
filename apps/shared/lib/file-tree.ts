@@ -86,29 +86,8 @@ export function pathMatchesPrefixes(path: string, prefixes: string[]): boolean {
   return false;
 }
 
-/** Unique ``overlays/…`` paths from a secret-free job_overlay. */
-export function overlayPathsFromJobOverlay(overlay: {
-  agent_profiles?: Record<string, { overlays?: string[] } | undefined>;
-} | null | undefined): string[] {
-  const profiles = overlay?.agent_profiles;
-  if (!profiles) return [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const raw of Object.values(profiles)) {
-    const list = raw?.overlays;
-    if (!Array.isArray(list)) continue;
-    for (const item of list) {
-      const path = String(item || "").trim();
-      if (!path.startsWith("overlays/") || seen.has(path)) continue;
-      seen.add(path);
-      out.push(path);
-    }
-  }
-  return out;
-}
-
 /** Best-effort extract of ``- overlays/…`` list items from a profiles.yaml. */
-export function overlayPathsFromProfilesYaml(text: string): string[] {
+function overlayPathsFromProfilesYaml(text: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const line of text.split(/\r?\n/)) {
@@ -166,14 +145,4 @@ export function ancestorDirPaths(filePath: string): string[] {
     dirs.push(acc);
   }
   return dirs;
-}
-
-/** Flatten for tests / counts. */
-export function countTreeFiles(nodes: TreeNode[]): number {
-  let n = 0;
-  for (const node of nodes) {
-    if (node.type === "file") n += 1;
-    else if (node.children) n += countTreeFiles(node.children);
-  }
-  return n;
 }

@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 
 import type { ViewSession } from "@/lib/api";
 
-export type SessionState = {
+type SessionState = {
   session: ViewSession | null;
   error: string | null;
 };

@@ -31,7 +31,7 @@ const TONE: Record<ModalityKind, { fg: string; plate: string }> = {
   pdf: { fg: "text-mod-pdf", plate: "bg-mod-pdf-soft" },
 };
 
-export const MODALITY_BADGE_META: Record<
+const MODALITY_BADGE_META: Record<
   ModalityKind,
   { label: string; hint: string }
 > = {
@@ -112,7 +112,7 @@ export const MODALITY_TAB_META: {
   },
 ];
 
-export function ModalityMark({
+function ModalityMark({
   kind,
   className,
 }: {

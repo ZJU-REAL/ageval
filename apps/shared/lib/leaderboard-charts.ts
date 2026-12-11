@@ -9,7 +9,7 @@ import {
 } from "@ageval/shared/lib/model-pin";
 import { overlayModelId } from "@ageval/shared/lib/utils";
 
-export type ChartTaskRef = {
+type ChartTaskRef = {
   task_id?: string;
   status?: string | null;
   score?: number | null;
@@ -50,7 +50,7 @@ function overlayAgentProfiles(
 export type BoardChart = "table" | "waffle" | "pareto";
 export type ParetoAxis = "cost" | "tokens" | "time";
 export type TrialKind = "pass" | "fail" | "error";
-export type CostSource = "reported" | "estimated" | "missing";
+type CostSource = "reported" | "estimated" | "missing";
 
 export const BOARD_CHARTS: readonly { id: BoardChart; label: string }[] = [
   { id: "table", label: "Table" },
@@ -73,7 +73,7 @@ export type WaffleTrial = {
   attemptIndex: number;
 };
 
-export type SuiteUsage = {
+type SuiteUsage = {
   promptTokens: number | null;
   completionTokens: number | null;
   cachedTokens: number | null;
@@ -83,7 +83,7 @@ export type SuiteUsage = {
   durationS: number | null;
 };
 
-export type SuiteChartPoint = {
+type SuiteChartPoint = {
   suite: ChartSuite;
   passRate: number | null;
   tokens: number | null;
@@ -105,7 +105,7 @@ export function parseParetoAxis(raw: string | null | undefined): ParetoAxis {
   return AXIS_IDS.has(v) ? (v as ParetoAxis) : "cost";
 }
 
-export function trialKind(raw: string | null | undefined): TrialKind {
+function trialKind(raw: string | null | undefined): TrialKind {
   const s = (raw || "").trim().toUpperCase();
   if (s === "PASS") return "pass";
   if (s === "FAIL") return "fail";
@@ -124,7 +124,7 @@ function usageBag(metrics: Record<string, unknown> | null | undefined): Record<s
 }
 
 /** Observational usage on suite metrics, when upload/summary carried it. */
-export function suiteUsage(suite: ChartSuite): SuiteUsage {
+function suiteUsage(suite: ChartSuite): SuiteUsage {
   const m = suite.metrics || {};
   const u = usageBag(m);
   const sourceRaw = u.cost_source;
@@ -143,7 +143,7 @@ export function suiteUsage(suite: ChartSuite): SuiteUsage {
   };
 }
 
-export function totalTokens(usage: SuiteUsage): number | null {
+function totalTokens(usage: SuiteUsage): number | null {
   const a = usage.promptTokens;
   const b = usage.completionTokens;
   if (a == null && b == null) return null;
@@ -159,7 +159,7 @@ function overlayModel(suite: ChartSuite): string {
   return (suite.model_label || "").trim();
 }
 
-export function estimateCostUsd(
+function estimateCostUsd(
   usage: SuiteUsage,
   suite: ChartSuite,
   pin: ModelPin | null | undefined,

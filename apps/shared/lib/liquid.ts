@@ -1,8 +1,8 @@
 /** Shared liquid-gooey knobs for Hub chrome. Fill is per-surface. */
 
-export const LIQUID_BLUR = 3;
-export const LIQUID_CONTRAST = 22;
-export const LIQUID_SHADOW = "var(--viewer-shadow-pop)";
+const LIQUID_BLUR = 3;
+const LIQUID_CONTRAST = 22;
+const LIQUID_SHADOW = "var(--viewer-shadow-pop)";
 /** CSS + SVG blob radius for group items / thumbs. Keep hover in sync. */
 export const LIQUID_ITEM_RADIUS = 8;
 

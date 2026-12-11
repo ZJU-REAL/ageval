@@ -10,9 +10,8 @@ import {
 } from "@ageval/shared/components/trial/tabs";
 
 export const OBSERVATION_REL = "evaluation/observation.jsonl";
-export const CHECKS_REL = "evaluation/checks.json";
 
-export function runRootPrefix(runId: string): string {
+function runRootPrefix(runId: string): string {
   return `.ageval/runs/${runId}`;
 }
 
@@ -30,12 +29,12 @@ export function toArchivePath(relPath: string, runId: string): string {
   return clean ? `${runRootPrefix(runId)}/${clean}` : runRootPrefix(runId);
 }
 
-export function fileName(path: string): string {
+function fileName(path: string): string {
   const parts = path.split("/").filter(Boolean);
   return parts[parts.length - 1] || path;
 }
 
-export function hasAnyUnder(relPaths: string[], dir: string): boolean {
+function hasAnyUnder(relPaths: string[], dir: string): boolean {
   const d = dir.replace(/\/$/, "");
   return relPaths.some((p) => p === d || p.startsWith(d + "/"));
 }

@@ -49,7 +49,7 @@ export const LEADERBOARD_OPTIONAL_COLUMNS = [
   { id: "suite_run_id", label: "Suite run" },
 ] as const;
 
-export type LeaderboardOptionalColumn =
+type LeaderboardOptionalColumn =
   (typeof LEADERBOARD_OPTIONAL_COLUMNS)[number]["id"];
 
 export const LEADERBOARD_OPTIONAL_IDS = LEADERBOARD_OPTIONAL_COLUMNS.map(

@@ -1,6 +1,6 @@
 import { ModelItem } from "@/components/model-item";
 
-export type ModelDirectoryRow = {
+type ModelDirectoryRow = {
   overlay: string;
   canonical: string | null;
   selected?: boolean;

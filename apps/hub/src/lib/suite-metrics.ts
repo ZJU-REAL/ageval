@@ -3,16 +3,16 @@
  * pass@k / pass^k are job aggregates — never suite PASS.
  */
 
-export type KMetricCell = {
+type KMetricCell = {
   value: number | null;
   n_tasks?: number;
   incomplete_tasks?: number;
 };
 
-export type KMetricMap = Record<string, KMetricCell | number | null | undefined>;
+type KMetricMap = Record<string, KMetricCell | number | null | undefined>;
 
 /** Read metrics.n_attempts when present (CLI/job budget only). */
-export function metricsNAttempts(
+function metricsNAttempts(
   metrics: Record<string, unknown> | null | undefined,
 ): number | null {
   if (!metrics) return null;
@@ -25,7 +25,7 @@ export function metricsNAttempts(
  * Primary display k for Leaderboard columns.
  * Prefer max(k_values) or max key in pass_at_k; fall back to n_attempts; else null.
  */
-export function primaryDisplayK(
+function primaryDisplayK(
   metrics: Record<string, unknown> | null | undefined,
 ): number | null {
   if (!metrics) return null;
@@ -66,7 +66,7 @@ function cellValue(raw: unknown): number | null {
 }
 
 /** Value of pass@k or pass^k for a specific k (string or number key). */
-export function metricAtK(
+function metricAtK(
   map: unknown,
   k: number | null,
 ): number | null {

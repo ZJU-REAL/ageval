@@ -2,7 +2,7 @@
 
 const FENCE = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
-export type FrontmatterField = { key: string; value: string };
+type FrontmatterField = { key: string; value: string };
 
 export function splitMarkdownFrontmatter(source: string): {
   fields: FrontmatterField[];

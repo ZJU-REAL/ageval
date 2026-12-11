@@ -33,7 +33,7 @@ export function formatAxisLabel(raw: string | null | undefined): {
   return { text: `${parts[0]}+...`, title: parts.join("+") };
 }
 
-export function lastModelSegment(raw: string): string {
+function lastModelSegment(raw: string): string {
   const value = raw.trim();
   if (!value) return "";
   const bits = value.split("/");
@@ -256,17 +256,6 @@ export function formatDate(
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
   return `${formatDay(iso)} ${hh}:${mm}`;
-}
-
-/** Coerce API error fields to a string for React children (objects crash React #31). */
-export function formatError(value: unknown): string {
-  if (value == null || value === "") return "";
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return String(value);
-  }
 }
 
 export function formatBytes(value: number | null | undefined): string {

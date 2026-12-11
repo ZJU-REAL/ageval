@@ -21,7 +21,7 @@ export function loadModelPin(): ModelPin {
   };
 }
 
-export function emptyPin(): ModelPin {
+function emptyPin(): ModelPin {
   return {
     format: "ageval.model-pin/1",
     source: "",

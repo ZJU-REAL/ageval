@@ -22,7 +22,7 @@ function draftFromHint(hint: EntityMarkHint): MarkDraft {
   return { mode: "default" };
 }
 
-export type IconSaveBody = { icon_key: string; icon_github: string };
+type IconSaveBody = { icon_key: string; icon_github: string };
 
 export function EntityMarkControl({
   hint,

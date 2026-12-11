@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { HoverTip } from "@ageval/shared/components/hover-tip";
+import { EmptyBoard } from "@ageval/shared/components/leaderboard-waffle";
 import { resolveLabMarkAsset } from "@ageval/shared/lib/lab-mark-asset";
 import {
   joinOverlay,
@@ -54,26 +55,6 @@ const T = 44;
 const B = 80;
 const PLOT_W = W - L - R;
 const PLOT_H = H - T - B;
-
-function EmptyBoard({
-  emptyTitle,
-  emptyBody,
-}: {
-  emptyTitle?: string;
-  emptyBody?: string;
-}) {
-  return (
-    <div className="blob-panel space-y-3 p-6">
-      <p className="text-sm font-medium text-ink">
-        {emptyTitle || "No Leaderboard rows yet"}
-      </p>
-      <p className="text-sm text-mute">
-        {emptyBody ||
-          "Public board lists complete, release-bound suites after Dataset org listing approval. Incomplete or draft-bound runs stay on Internal and the task Jobs list. Upload with ageval results upload-suite, then request listing. Metrics are observational, not a suite-level PASS."}
-      </p>
-    </div>
-  );
-}
 
 function formatAxis(axis: ParetoAxis, n: number): string {
   if (axis === "cost") return formatUsd(n);

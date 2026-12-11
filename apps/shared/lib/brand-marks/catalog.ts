@@ -7,7 +7,7 @@
 
 export type BrandMarkTone = "color" | "ink" | "paper";
 
-export type BrandMarkEntry = {
+type BrandMarkEntry = {
   id: string;
   label: string;
   file: string;

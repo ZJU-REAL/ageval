@@ -7,9 +7,9 @@
  * only when the label sits far enough from the point.
  */
 
-export type Rect = { x: number; y: number; w: number; h: number };
+type Rect = { x: number; y: number; w: number; h: number };
 
-export type ScatterLabelInput = {
+type ScatterLabelInput = {
   x: number;
   y: number;
   text: string;
@@ -30,7 +30,7 @@ export type LeaderLine = {
   cy: number;
 };
 
-export type PlacedScatterLabel = {
+type PlacedScatterLabel = {
   text: string;
   extraW: number;
   textW: number;
@@ -41,7 +41,7 @@ export type PlacedScatterLabel = {
   leader: LeaderLine | null;
 };
 
-export type ScatterLabelBounds = {
+type ScatterLabelBounds = {
   left: number;
   top: number;
   right: number;
@@ -61,7 +61,7 @@ const DOT_R_MAX = 5.5;
 const FONT_MIN = 11;
 const FONT_MAX = 14;
 
-export type MarkScale = { dotR: number; fontPx: number };
+type MarkScale = { dotR: number; fontPx: number };
 
 /** CSS-pixel dot radius (4–5.5) and label size, linear in chart width. */
 export function markScaleForWidth(cssW: number): MarkScale {
@@ -418,7 +418,7 @@ function scaleLeader(leader: LeaderLine, k: number): LeaderLine {
   };
 }
 
-export type PlaceScatterLabelsOpts = {
+type PlaceScatterLabelsOpts = {
   /** Coordinate units per CSS pixel (viewBox width / rendered CSS width). */
   unit?: number;
   fontPx?: number;

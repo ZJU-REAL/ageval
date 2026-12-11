@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 
 /** Apple keyboard uses meta (⌘); Windows / Linux use Control. */
-export type ModKey = "meta" | "ctrl";
+type ModKey = "meta" | "ctrl";
 
-export function isAppleNavigator(
+function isAppleNavigator(
   nav: Pick<Navigator, "platform" | "userAgent"> & {
     userAgentData?: { platform?: string };
   },
