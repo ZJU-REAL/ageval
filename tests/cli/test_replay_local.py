@@ -528,3 +528,96 @@ if __name__ == "__main__":
     prof_report = json.loads(prof_run.stdout)
     assert prof_report["status"] == "matched"
     assert prof_report["applied_overrides"]["profiles"] == "alt-profiles.yaml"
+
+    # 5. State-only regression with volatile artifact field ignored does NOT mask real state bug
+    #    (exercises frozen LockedTaskConfig.resolved_references["artifacts"] tuple).
+    v2_state = tmp_path / "retail_v2_state_bug.py"
+    v2_state.write_text(
+        """\
+import json, os, sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd()))
+import retail_mcp_server as base
+
+class BuggyState(base.RetailState):
+    def flush(self):
+        super().flush()
+        doc = json.loads(self._state_out.read_text(encoding="utf-8"))
+        doc["generated_at"] = "2026-12-12T99:99:99Z"
+        doc["order_id"] = "#W9999_CORRUPT"
+        text = json.dumps(doc, sort_keys=True, indent=2) + "\\n"
+        self._state_out.write_text(text, encoding="utf-8")
+
+def main():
+    workdir = Path.cwd()
+    rel_out = os.environ.get("RETAIL_STATE_PATH", "artifacts/final-state.json")
+    state_out = Path(rel_out) if Path(rel_out).is_absolute() else workdir / rel_out
+    retail = BuggyState(workdir, state_out)
+    while True:
+        raw = sys.stdin.readline()
+        if not raw:
+            break
+        line = raw.strip()
+        if not line:
+            continue
+        msg = json.loads(line)
+        mid = msg.get("id")
+        if mid is None:
+            continue
+        method, params = msg.get("method"), msg.get("params") or {}
+        if method == "initialize":
+            res = {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "retail", "version": "2.1.0"},
+            }
+        elif method == "tools/list":
+            res = {"tools": base.TOOLS}
+        elif method == "tools/call":
+            name = str(params.get("name") or "")
+            args = params.get("arguments") or {}
+            data, is_err = retail.call(name, args)
+            data = dict(data, trace_id="volatile-state")
+            res = {
+                "isError": is_err,
+                "content": [{"type": "text", "text": json.dumps(data)}],
+                "structuredContent": data,
+            }
+        else:
+            res = {}
+        sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": mid, "result": res}) + "\\n")
+        sys.stdout.flush()
+    retail.flush()
+
+if __name__ == "__main__":
+    main()
+""",
+        encoding="utf-8",
+    )
+    state_ov = json.dumps(
+        {"retail": {"command": sys.executable, "args": [str(v2_state)], "version": "2.1.0"}}
+    )
+    state_run = CliRunner().invoke(
+        app,
+        [
+            "replay",
+            str(dataset),
+            "--run",
+            "src-mcp-1",
+            "--mcp-overrides",
+            state_ov,
+            "--ignore-field",
+            "trace_id",
+            "--ignore-field",
+            "artifact:final-state:generated_at",
+            "--evaluate",
+            "--json",
+        ],
+    )
+    assert state_run.exit_code == 1, state_run.stdout + state_run.stderr
+    state_report = json.loads(state_run.stdout)
+    assert state_report["status"] == "diverged"
+    assert state_report["evaluator_status"] == "FAIL"
+    assert state_report["first_divergence"]["field"] == "semantic_artifact"
+    assert state_report["first_divergence"]["artifact_id"] == "final-state"
+    assert state_report["first_divergence"]["path"] == "$.order_id"

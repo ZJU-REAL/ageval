@@ -40,7 +40,9 @@ async def execute_recorded_actions(ctx: Any) -> dict[str, object]:
     manifest = ctx.replay_plan if isinstance(ctx.replay_plan, Mapping) else {}
     actions = manifest.get("actions")
     planned = (
-        [item for item in actions if isinstance(item, Mapping)] if isinstance(actions, list) else []
+        [item for item in actions if isinstance(item, Mapping)]
+        if isinstance(actions, Sequence) and not isinstance(actions, str | bytes)
+        else []
     )
     executable = [item for item in planned if item.get("executable") is True]
     if str(manifest.get("tool_semantics") or "") == TOOL_SEMANTICS_MCP:
@@ -403,7 +405,9 @@ def replay_display_rows(ctx: Any) -> list[dict[str, object]]:
         return []
     actions = plan.get("actions")
     planned = (
-        [item for item in actions if isinstance(item, Mapping)] if isinstance(actions, list) else []
+        [item for item in actions if isinstance(item, Mapping)]
+        if isinstance(actions, Sequence) and not isinstance(actions, str | bytes)
+        else []
     )
     observations = _read_observations(getattr(getattr(ctx, "evidence", None), "root", None))
     by_id = {str(item.get("tool_call_id") or ""): item for item in observations}
@@ -585,7 +589,7 @@ def _source_prompt(ctx: Any) -> tuple[str, str]:
 def _artifact_divergence(ctx: Any, source: Path) -> dict[str, object] | None:
     refs = getattr(ctx.lock, "resolved_references", None) or {}
     declared = refs.get("artifacts") if isinstance(refs, Mapping) else None
-    if not isinstance(declared, list):
+    if not isinstance(declared, Sequence) or isinstance(declared, str | bytes):
         return None
     manifest = getattr(ctx, "replay_plan", None)
     use_semantic = (
