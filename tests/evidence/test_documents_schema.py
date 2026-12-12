@@ -220,6 +220,173 @@ def test_summary_and_terminal_follow_omit_none(tmp_path: Path) -> None:
     assert rejected
 
 
+def test_summary_seals_canonical_trial_projection(tmp_path: Path) -> None:
+    """``write_summary`` seals actors, usage/cache heuristics, checks, and trajectory counts."""
+    defs = _defs()
+    dataset = tmp_path / "dataset"
+    root = dataset / ".ageval" / "runs" / "att-proj"
+    store = AttemptEvidenceStore(
+        root=root,
+        attempt_id="att-proj",
+        run_id="run-proj",
+        dataset_root=dataset,
+    )
+    store.write_lock_summary(
+        {
+            "task_id": "alpha",
+            "dataset_id": "test/proj",
+            "dataset_version": "0.2.0",
+            "environment": "docker",
+            "provenance": {
+                "upstream": {
+                    "name": "example",
+                    "url": "https://example.invalid/repo",
+                    "ref": "main",
+                }
+            },
+            "profiles": [
+                {
+                    "id": "solver",
+                    "executor": "acp",
+                    "model": "claude-sonnet",
+                    "extensions": [{"plugin": "acp", "options": {"entry": "pi"}}],
+                },
+                {
+                    "id": "reviewer",
+                    "executor": "openai-http",
+                    "model": "gpt-4.1-mini",
+                },
+            ],
+        }
+    )
+    traj_rows = [
+        {"type": "turn", "role": "user", "content": "solve", "turn_index": 1},
+        {"type": "tool_call", "tool_call_id": "c1", "function_name": "sh", "turn_index": 1},
+        {"type": "observation", "tool_call_id": "c1", "content": "ok", "turn_index": 1},
+        {"type": "permission_decision", "outcome": "approved", "turn_index": 1},
+        {"type": "turn", "role": "assistant", "content": "done", "turn_index": 1},
+        {
+            "type": "terminal",
+            "ok": True,
+            "turn_index": 1,
+            "elapsed_ms": 1500.0,
+            "profile_id": "solver",
+            # Disjoint (Anthropic-style): cached_tokens > prompt_tokens
+            "usage": {
+                "prompt_tokens": 100,
+                "completion_tokens": 40,
+                "cached_tokens": 300,
+                "cost_usd": 0.01,
+            },
+            "extra": {"cached_write_tokens": 100},
+            "metadata": {
+                "profile_id": "solver",
+                "executor_kind": "acp",
+                "acp_entry_id": "pi",
+                "model": "claude-sonnet",
+                "actual_reasoning_effort": "high",
+            },
+        },
+        {"type": "turn", "role": "assistant", "content": "looks good", "turn_index": 2},
+        {
+            "type": "terminal",
+            "ok": True,
+            "turn_index": 2,
+            "elapsed_ms": 500.0,
+            "profile_id": "reviewer",
+            # Inclusion (OpenAI-style): cached_tokens <= prompt_tokens
+            "usage": {
+                "prompt_tokens": 200,
+                "completion_tokens": 20,
+                "cached_tokens": 100,
+                "cost_usd": 0.005,
+            },
+            "metadata": {
+                "profile_id": "reviewer",
+                "executor_kind": "openai-http",
+                "model": "gpt-4.1-mini",
+            },
+        },
+    ]
+    (root / "trajectory.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in traj_rows) + "\n", encoding="utf-8"
+    )
+    store.write_evaluation(
+        "checks",
+        {
+            "schema": "ageval.evaluation.checks/1",
+            "checks": [
+                {"id": "c1", "status": "PASS"},
+                {"id": "c2", "status": "FAIL"},
+                {"id": "c3", "status": "ERROR"},
+                {"id": "c4", "status": "SKIP"},
+            ],
+        },
+    )
+    timing = {
+        "schema": TIMING_SCHEMA,
+        "phases": [{"id": "run", "label": "Agent Execution", "duration_ms": 2000.0}],
+        "total_ms": 2000.0,
+        "started_at": "2026-08-20T10:00:00Z",
+        "finished_at": "2026-08-20T10:00:02Z",
+    }
+    store.write_summary(
+        {
+            "result": _result().as_dict(),
+            "facts": [],
+            "phase_timing": timing,
+            "keep_vendor_raw": False,
+        }
+    )
+
+    summary = json.loads((root / "summary.json").read_text(encoding="utf-8"))
+    _check({"$ref": "#/$defs/SummaryDocument"}, summary, defs)
+
+    proj = summary["projection"]
+    assert proj["schema"] == "ageval.trial.projection/1"
+    assert proj["environment"] == "docker"
+    assert proj["framework"] == "acp"
+    assert proj["dataset_ref"] == "test/proj@0.2.0"
+    assert proj["upstream_url"] == "https://example.invalid/repo"
+    assert proj["duration"] == "2.0s"
+    assert proj["started"] == "2026-08-20T10:00:00Z"
+
+    assert proj["check_counts"] == {"total": 4, "passed": 1, "failed": 1, "error": 1, "other": 1}
+    assert proj["trajectory_counts"] == {
+        "total": 8,
+        "turns": 3,
+        "tool_calls": 1,
+        "observations": 1,
+        "terminals": 2,
+        "permission_decisions": 1,
+    }
+
+    by_pid = {a["profile_id"]: a for a in proj["actors"]}
+    assert by_pid["solver"]["agent"] == "pi"
+    assert by_pid["solver"]["reasoning_effort"] == "high"
+    assert by_pid["solver"]["usage"]["cache_relation"] == "disjoint"
+    assert by_pid["solver"]["usage"]["display_input_tokens"] == 500
+    assert by_pid["solver"]["usage"]["cache_hit_rate"] == 300 / 500
+    assert by_pid["reviewer"]["usage"]["cache_relation"] == "inclusion"
+    assert by_pid["reviewer"]["usage"]["cache_hit_rate"] == 100 / 200
+
+    agg = proj["usage"]
+    assert agg["input_tokens"] == 300
+    assert agg["display_input_tokens"] == 700
+    assert agg["output_tokens"] == 60
+    assert agg["cached_read_tokens"] == 400
+    assert agg["cache_relation"] is None  # mixed inclusion + disjoint across actors
+    assert agg["cache_hit_rate"] == 400 / 700
+    assert abs(agg["cost_amount"] - 0.015) < 1e-9
+    assert agg["cost_currency"] == "USD"
+
+    token_timing = proj["token_timing"]
+    assert token_timing["schema"] == "ageval.token_timing/1"
+    segs = {s["id"]: s["tokens"] for s in token_timing["segments"]}
+    assert segs == {"cached_input": 400, "uncached_input": 300, "output": 60}
+    assert token_timing["total_tokens"] == 760
+
+
 def test_generated_typescript_matches_schema() -> None:
     proc = subprocess.run(
         [sys.executable, "scripts/gen_evidence_ts.py", "--check"],

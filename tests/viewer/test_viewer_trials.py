@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from ageval.config.errors import ConfigError
+from ageval.evidence.usage import summarize_actor_usage
 from ageval.viewer import jobs, trials
 
 REPO = Path(__file__).resolve().parents[2]
@@ -781,16 +782,11 @@ def test_multi_role_actors_time_usage_and_provenance(tmp_path: Path) -> None:
     assert usage.get("cache_hit_rate") == pytest.approx(8576 / 11433)
     assert usage.get("cost_amount") == pytest.approx(0.012)
     # disjoint heuristic: cache > input → hit = cache/(input+cache)
-    disjoint = (
-        trials._usage_summary_for_actor(  # noqa: SLF001
-            {"input_tokens": 100, "cached_read_tokens": 500}
-        )
-        or {}
-    )
+    disjoint = summarize_actor_usage({"input_tokens": 100, "cached_read_tokens": 500}) or {}
     assert disjoint.get("cache_relation") == "disjoint"
     assert disjoint.get("cache_hit_rate") == pytest.approx(500 / 600)
     assert disjoint.get("display_input_tokens") == 600
-    assert "cache 83%" in (disjoint.get("label") or "")
+    assert "cache 83%" in str(disjoint.get("label") or "")
     assert usage.get("context_used") == 15925
     label = service.get("usage_label") or ""
     assert "in " in label and "out " in label
@@ -1121,3 +1117,139 @@ def test_trajectory_backfills_profile_id_by_turn_without_regrouping(
         "service",
         "service",
     ]
+
+
+def test_trial_detail_reads_canonical_summary_projection_directly(tmp_path: Path) -> None:
+    """Thin reader uses ``summary.projection`` directly without scanning trajectory/checks."""
+    db = _clean_db(tmp_path)
+    job_id = _seed_suite_run(db)
+    root = db / ".ageval" / "runs" / "run_alpha_1"
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "lock.json").write_text(
+        json.dumps(
+            {
+                "task_id": "alpha",
+                "dataset_id": "test/suite-min",
+                "dataset_version": "0.1.0",
+                "environment": "docker",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (root / "result.json").write_text(
+        json.dumps({"status": "PASS", "score": 1.0, "agent_invocations": 1}) + "\n",
+        encoding="utf-8",
+    )
+    # Deliberately omit trajectory.jsonl, invocations, and checks.json — projection is sufficient.
+    projection = {
+        "schema": "ageval.trial.projection/1",
+        "actors": [
+            {
+                "role": "solver",
+                "agent": "pi",
+                "model": "claude-sonnet",
+                "reasoning_effort": "medium",
+                "profile_id": "solver",
+                "executor_kind": "acp",
+                "invokes": 2,
+                "latency_ms_sum": 3200.0,
+                "time_label": "3.2s (2)",
+                "usage": {
+                    "input_tokens": 200,
+                    "output_tokens": 50,
+                    "total_tokens": 250,
+                    "cached_read_tokens": 100,
+                    "cached_write_tokens": None,
+                    "cache_hit_rate": 0.5,
+                    "cache_relation": "inclusion",
+                    "display_input_tokens": 200,
+                    "cost_amount": 0.002,
+                    "cost_currency": "USD",
+                    "context_used": 400,
+                    "context_size": 100000,
+                    "label": "in 200 / out 50 · cache 50% · $0.002",
+                },
+                "usage_label": "in 200 / out 50 · cache 50% · $0.002",
+            }
+        ],
+        "framework": "acp",
+        "executor_kind": "acp",
+        "environment": "docker",
+        "agent_label": "solver",
+        "model_label": "claude-sonnet",
+        "duration": "3.2s",
+        "started": "2026-08-20T10:00:00Z",
+        "usage": {
+            "input_tokens": 200,
+            "output_tokens": 50,
+            "total_tokens": 250,
+            "cached_read_tokens": 100,
+            "cached_write_tokens": None,
+            "cache_hit_rate": 0.5,
+            "cache_relation": "inclusion",
+            "display_input_tokens": 200,
+            "cost_amount": 0.002,
+            "cost_currency": "USD",
+            "context_used": 400,
+            "context_size": 100000,
+            "label": "in 200 / out 50 · cache 50% · $0.002",
+        },
+        "token_timing": {
+            "schema": "ageval.token_timing/1",
+            "segments": [
+                {"id": "cached_input", "label": "Cached Input", "tokens": 100},
+                {"id": "uncached_input", "label": "Uncached Input", "tokens": 100},
+                {"id": "output", "label": "Output", "tokens": 50},
+            ],
+            "total_tokens": 250,
+        },
+        "check_counts": {"total": 3, "passed": 2, "failed": 1, "error": 0, "other": 0},
+        "trajectory_counts": {
+            "total": 6,
+            "turns": 2,
+            "tool_calls": 1,
+            "observations": 1,
+            "terminals": 2,
+            "permission_decisions": 0,
+        },
+        "dataset_id": "test/suite-min",
+        "dataset_version": "0.1.0",
+        "dataset_ref": "test/suite-min@0.1.0",
+        "upstream_url": "https://example.invalid/repo",
+        "upstream_name": "example",
+        "upstream_ref": "main",
+    }
+    (root / "summary.json").write_text(
+        json.dumps(
+            {
+                "schema": "ageval.evidence.summary/1",
+                "run_id": "run_alpha_1",
+                "phase_timing": {
+                    "schema": "ageval.phase_timing/1",
+                    "phases": [{"id": "run", "label": "Agent Execution", "duration_ms": 3200.0}],
+                    "total_ms": 3200.0,
+                    "started_at": "2026-08-20T10:00:00Z",
+                },
+                "projection": projection,
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    detail = trials.get_trial(db, job_id, "alpha", "run_alpha_1")
+    # Ensure entire payload (including phase_timing) is JSON-serializable.
+    json.dumps(detail)
+    trial = detail["trial"]
+    assert trial["phase_timing"]["total_ms"] == 3200.0
+    assert trial["duration"] == "3.2s"
+    assert trial["started"] == "2026-08-20T10:00:00Z"
+    assert trial["framework"] == "acp"
+    assert trial["actors"][0]["agent"] == "pi"
+    assert trial["usage"]["cache_relation"] == "inclusion"
+    assert trial["usage"]["cache_hit_rate"] == pytest.approx(0.5)
+    assert trial["check_counts"] == {"total": 3, "passed": 2, "failed": 1, "error": 0, "other": 0}
+    assert trial["trajectory_counts"]["tool_calls"] == 1
+    assert trial["token_timing"]["total_tokens"] == 250
+    assert trial["upstream_url"] == "https://example.invalid/repo"

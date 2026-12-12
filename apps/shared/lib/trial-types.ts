@@ -1,6 +1,13 @@
 /** Trial / trajectory shapes aligned with local viewer (apps/viewer). */
 
-import type { PhaseTimingDocument, TerminalUsage } from "./evidence.gen";
+import type {
+  CheckCountsProjection,
+  PhaseTimingDocument,
+  TerminalUsage,
+  TokenTimingDocument,
+  TrajectoryCountsProjection,
+  UsageProjection,
+} from "./evidence.gen";
 
 export type TrialActor = {
   role: string;
@@ -8,21 +15,11 @@ export type TrialActor = {
   model?: string | null;
   reasoning_effort?: string | null;
   profile_id?: string;
+  executor_kind?: string | null;
   invokes?: number;
   latency_ms_sum?: number | null;
   time_label?: string | null;
-  usage?: {
-    input_tokens?: number | null;
-    output_tokens?: number | null;
-    total_tokens?: number | null;
-    cached_read_tokens?: number | null;
-    cache_hit_rate?: number | null;
-    cost_amount?: number | null;
-    cost_currency?: string | null;
-    context_used?: number | null;
-    context_size?: number | null;
-    label?: string | null;
-  } | null;
+  usage?: Partial<UsageProjection> | null;
   usage_label?: string | null;
 };
 
@@ -83,11 +80,13 @@ export type Trial = {
   extra?: Record<string, unknown> | null;
   /** Wall-time phases (environment/run/evaluate/record/cleanup). Wire shape is generated. */
   phase_timing?: PhaseTimingDocument | null;
-  token_timing?: {
-    schema?: string;
-    segments?: Array<{ id: string; label?: string; tokens?: number }>;
-    total_tokens?: number;
-  } | null;
+  /** Aggregate observational usage across actors from canonical summary projection. */
+  usage?: UsageProjection | null;
+  token_timing?: TokenTimingDocument | null;
+  /** Observational check counts from evaluation/checks.json (never PASS). */
+  check_counts?: CheckCountsProjection | null;
+  /** Observational row counts from trajectory.jsonl. */
+  trajectory_counts?: TrajectoryCountsProjection | null;
   /** Present on a trial detail when analysis/<analyzer>/report.json exists. */
   analysis?: Array<{
     analyzer: string;

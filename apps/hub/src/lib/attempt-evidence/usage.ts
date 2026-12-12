@@ -1,16 +1,24 @@
-/** Duration, latency, token count, and actor usage formatting helpers. */
+/** Thin clock reader for canonical summary projections plus minimal legacy usage fallback. */
 
+import type { TrialProjection } from "@ageval/shared/lib/evidence.gen";
 import type { Trial, TrialActor } from "@ageval/shared/lib/trial-types";
 
+export function isCanonicalProjection(raw: unknown): raw is TrialProjection {
+  return (
+    Boolean(raw) &&
+    typeof raw === "object" &&
+    !Array.isArray(raw) &&
+    (raw as Record<string, unknown>).schema === "ageval.trial.projection/1"
+  );
+}
+
 export function asFiniteNumber(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return value;
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 function asInt(value: unknown): number | null {
   const n = asFiniteNumber(value);
-  if (n == null || !Number.isInteger(n)) return null;
-  return n;
+  return n != null && Number.isInteger(n) ? n : null;
 }
 
 export function durationFromPhaseTiming(
@@ -21,8 +29,7 @@ export function durationFromPhaseTiming(
   if (ms < 1000) return `${Math.round(ms)}ms`;
   const totalS = ms / 1000;
   if (totalS < 60) {
-    if (totalS < 10) return `${totalS.toFixed(1)}s`;
-    return `${Math.round(totalS)}s`;
+    return totalS < 10 ? `${totalS.toFixed(1)}s` : `${Math.round(totalS)}s`;
   }
   const minutes = Math.floor(totalS / 60);
   const seconds = Math.round(totalS - minutes * 60);
@@ -32,29 +39,38 @@ export function durationFromPhaseTiming(
     : `${minutes}m`;
 }
 
-/** Started / duration from an Attempt `summary.json` (same source as job detail). */
+/** Started / duration from an Attempt `summary.json` (prefers canonical projection). */
 export function clockFromSummaryJson(text: string): {
   started: string | null;
   duration: string | null;
 } {
   try {
     const data = JSON.parse(text) as {
+      projection?: unknown;
       phase_timing?: Trial["phase_timing"] | { started_at?: unknown };
     };
-    const raw = data.phase_timing;
+    const rawPhase = data.phase_timing;
     const phase =
-      raw && typeof raw === "object" ? (raw as Trial["phase_timing"]) : null;
-    const started =
+      rawPhase && typeof rawPhase === "object"
+        ? (rawPhase as Trial["phase_timing"])
+        : null;
+    const phaseStarted =
       phase && typeof phase.started_at === "string" && phase.started_at.trim()
         ? phase.started_at.trim()
         : null;
-    return { started, duration: durationFromPhaseTiming(phase) };
+    if (isCanonicalProjection(data.projection)) {
+      return {
+        started: data.projection.started || phaseStarted,
+        duration: data.projection.duration || durationFromPhaseTiming(phase),
+      };
+    }
+    return { started: phaseStarted, duration: durationFromPhaseTiming(phase) };
   } catch {
     return { started: null, duration: null };
   }
 }
 
-export function formatLatencyMs(
+export function legacyFormatLatencyMs(
   total: number | undefined,
   nInv: number,
 ): string | null {
@@ -83,12 +99,8 @@ function fmtTokenCount(n: number): string {
   return String(n);
 }
 
-function fmtCost(amount: number): string {
-  if (amount === 0) return "0";
-  return Number(amount).toPrecision(4).replace(/\.?0+$/, "");
-}
-
-export function summarizeUsage(
+/** Minimal fallback for pre-existing archives sealed before `summary.projection`. */
+export function legacySummarizeUsage(
   usage: Record<string, unknown> | null | undefined,
   extraRaw?: Record<string, unknown> | null,
 ): NonNullable<TrialActor["usage"]> | null {
@@ -123,13 +135,14 @@ export function summarizeUsage(
   let costAmount = asFiniteNumber(fields.cost_usd);
   let costCurrency: string | null = costAmount != null ? "USD" : null;
   const costRaw =
-    extra.cost && typeof extra.cost === "object" && !Array.isArray(extra.cost)
+    (extra.cost && typeof extra.cost === "object" && !Array.isArray(extra.cost)
       ? (extra.cost as Record<string, unknown>)
-      : fields.cost &&
-          typeof fields.cost === "object" &&
-          !Array.isArray(fields.cost)
-        ? (fields.cost as Record<string, unknown>)
-        : null;
+      : null) ??
+    (fields.cost &&
+    typeof fields.cost === "object" &&
+    !Array.isArray(fields.cost)
+      ? (fields.cost as Record<string, unknown>)
+      : null);
   if (costAmount == null && costRaw) {
     costAmount = asFiniteNumber(costRaw.amount);
     if (typeof costRaw.currency === "string" && costRaw.currency.trim()) {
@@ -138,28 +151,18 @@ export function summarizeUsage(
   }
 
   const contextRaw =
-    extra.context &&
+    (extra.context &&
     typeof extra.context === "object" &&
     !Array.isArray(extra.context)
       ? (extra.context as Record<string, unknown>)
-      : fields.context &&
-          typeof fields.context === "object" &&
-          !Array.isArray(fields.context)
-        ? (fields.context as Record<string, unknown>)
-        : null;
+      : null) ??
+    (fields.context &&
+    typeof fields.context === "object" &&
+    !Array.isArray(fields.context)
+      ? (fields.context as Record<string, unknown>)
+      : null);
   const contextUsed = asInt(contextRaw?.used) ?? asInt(fields.used);
   const contextSize = asInt(contextRaw?.size) ?? asInt(fields.size);
-
-  let cacheHitRate: number | null = null;
-  if (inp != null && cachedRead != null && inp > 0) {
-    if (cachedRead <= inp) {
-      cacheHitRate = cachedRead / inp;
-    } else {
-      const denom =
-        inp + cachedRead + (cachedWrite && cachedWrite > 0 ? cachedWrite : 0);
-      cacheHitRate = denom > 0 ? cachedRead / denom : null;
-    }
-  }
 
   if (
     inp == null &&
@@ -171,10 +174,33 @@ export function summarizeUsage(
     return null;
   }
 
+  let cacheRelation: "inclusion" | "disjoint" | null = null;
+  let cacheHitRate: number | null = null;
+  let displayInput = inp;
+  if (inp != null && cachedRead != null && inp >= 0 && cachedRead >= 0) {
+    if (cachedRead === 0 && inp > 0) {
+      cacheRelation = "inclusion";
+      cacheHitRate = 0;
+    } else if (cachedRead > 0) {
+      if (cachedRead <= inp && inp > 0) {
+        cacheRelation = "inclusion";
+        cacheHitRate = cachedRead / inp;
+      } else {
+        const denom =
+          inp + cachedRead + (cachedWrite && cachedWrite > 0 ? cachedWrite : 0);
+        if (denom > 0) {
+          cacheRelation = "disjoint";
+          cacheHitRate = cachedRead / denom;
+          displayInput = denom;
+        }
+      }
+    }
+  }
+
   const parts: string[] = [];
-  if (inp != null || outp != null) {
+  if (displayInput != null || outp != null) {
     parts.push(
-      `in ${inp != null ? fmtTokenCount(inp) : "-"} / out ${outp != null ? fmtTokenCount(outp) : "-"}`,
+      `in ${displayInput != null ? fmtTokenCount(displayInput) : "-"} / out ${outp != null ? fmtTokenCount(outp) : "-"}`,
     );
   }
   if (cacheHitRate != null) {
@@ -184,11 +210,11 @@ export function summarizeUsage(
   }
   if (costAmount != null) {
     const cur = (costCurrency || "").toUpperCase();
-    parts.push(
-      cur === "" || cur === "USD"
-        ? `$${fmtCost(costAmount)}`
-        : `${fmtCost(costAmount)} ${cur}`,
-    );
+    const amt =
+      costAmount === 0
+        ? "0"
+        : Number(costAmount).toPrecision(4).replace(/\.?0+$/, "");
+    parts.push(cur === "" || cur === "USD" ? `$${amt}` : `${amt} ${cur}`);
   }
 
   return {
@@ -196,7 +222,10 @@ export function summarizeUsage(
     output_tokens: outp,
     total_tokens: total,
     cached_read_tokens: cachedRead,
+    cached_write_tokens: cachedWrite,
     cache_hit_rate: cacheHitRate,
+    cache_relation: cacheRelation,
+    display_input_tokens: displayInput,
     cost_amount: costAmount,
     cost_currency: costCurrency,
     context_used: contextUsed,

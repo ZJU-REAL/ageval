@@ -23,7 +23,7 @@ import {
   pickPackageVersion,
   type AttemptMeta,
 } from "@/lib/api";
-import { toArchivePath } from "@/lib/attempt-evidence";
+import { clockFromSummaryJson, toArchivePath } from "@/lib/attempt-evidence";
 import { getGithubUser, getToken } from "@/lib/auth";
 import { INTERNAL_LINK_CLASS } from "@ageval/shared/lib/links";
 
@@ -38,16 +38,10 @@ async function readAttemptStartedAt(
       token,
     );
     const text = decodeFileContent(file);
-    if (!text) return null;
-    const data = JSON.parse(text) as {
-      phase_timing?: { started_at?: unknown };
-    };
-    const raw = data.phase_timing?.started_at;
-    if (typeof raw === "string" && raw.trim()) return raw.trim();
+    return text ? clockFromSummaryJson(text).started : null;
   } catch {
     return null;
   }
-  return null;
 }
 
 /**
