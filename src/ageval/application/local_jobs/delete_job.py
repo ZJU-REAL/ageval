@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ageval.application.local_jobs import listing
-from ageval.application.local_jobs.scanning import read_json_object
+from ageval.application.local_jobs.scanning import evidence_index, read_json_object
 from ageval.config.errors import ConfigError
 from ageval.evidence.locators import (
     default_suite_runs_root,
@@ -122,23 +122,7 @@ def _collect_referenced_run_ids(summary: dict[str, Any]) -> list[str]:
 
 
 def _suites_claiming_run(root: Path, run_id: str, *, exclude: str | None = None) -> list[str]:
-    suite_root = default_suite_runs_root(root)
-    if not suite_root.is_dir():
-        return []
-    claimants: list[str] = []
-    for child in sorted(suite_root.iterdir(), key=lambda p: p.name):
-        if not child.is_dir() or (exclude and child.name == exclude):
-            continue
-        try:
-            safe_id_segment(child.name, field="job_id")
-        except ConfigError:
-            continue
-        summary = read_json_object(child / "summary.json")
-        if summary is None:
-            continue
-        if run_id in _collect_referenced_run_ids(summary):
-            claimants.append(child.name)
-    return claimants
+    return evidence_index(root).suites_claiming_run(run_id, exclude=exclude)
 
 
 def _suite_in_progress(suite_dir: Path) -> bool:
@@ -263,6 +247,13 @@ class LocalJobsCommands:
                 deleted.append(locator)
             else:
                 missing.append(locator)
+        idx = evidence_index(root)
+        if preview["kind"] == "suite":
+            idx.delete_suite(str(preview["job_id"]))
+            for rid in preview["cascade_run_ids"]:
+                idx.delete_attempt(str(rid))
+        else:
+            idx.delete_attempt(str(preview["job_id"]))
         return {
             "ok": True,
             "job_id": preview["job_id"],
