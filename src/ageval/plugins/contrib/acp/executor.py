@@ -452,33 +452,17 @@ class AcpExecutor(BaseExecutor):
         for desc in self._mcp_servers:
             name = str(desc.get("name") or "")
             transport = str(desc.get("transport") or "stdio").lower()
-            if transport == "http":
+            if transport in {"http", "sse"}:
                 raw_headers = desc.get("headers")
                 headers = [
                     HttpHeader(name=str(k), value=str(v))
                     for k, v in (raw_headers.items() if isinstance(raw_headers, Mapping) else ())
                 ]
+                url = str(desc.get("url") or "")
                 out.append(
-                    HttpMcpServer(
-                        type="http",
-                        name=name,
-                        url=str(desc.get("url") or ""),
-                        headers=headers,
-                    )
-                )
-            elif transport == "sse":
-                raw_headers = desc.get("headers")
-                headers = [
-                    HttpHeader(name=str(k), value=str(v))
-                    for k, v in (raw_headers.items() if isinstance(raw_headers, Mapping) else ())
-                ]
-                out.append(
-                    SseMcpServer(
-                        type="sse",
-                        name=name,
-                        url=str(desc.get("url") or ""),
-                        headers=headers,
-                    )
+                    HttpMcpServer(type="http", name=name, url=url, headers=headers)
+                    if transport == "http"
+                    else SseMcpServer(type="sse", name=name, url=url, headers=headers)
                 )
             else:
                 raw_args = desc.get("args")

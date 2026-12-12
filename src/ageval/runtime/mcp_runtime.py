@@ -39,6 +39,22 @@ class McpRpcError(RuntimeError):
         self.data = data
 
 
+def unwrap_jsonrpc_result(msg: Mapping[str, object]) -> dict[str, object]:
+    """Return the JSON-RPC ``result`` mapping or raise ``McpRpcError``."""
+    err = msg.get("error")
+    if err is not None:
+        if isinstance(err, dict):
+            code = err.get("code")
+            raise McpRpcError(
+                code if isinstance(code, int) else None,
+                str(err.get("message") or "mcp error"),
+                err.get("data"),
+            )
+        raise McpRpcError(None, str(err))
+    result = msg.get("result")
+    return dict(result) if isinstance(result, dict) else {}
+
+
 class McpStdioClient:
     """Thread-safe NDJSON JSON-RPC client speaking MCP over a ``StdioTransport``."""
 
@@ -99,18 +115,7 @@ class McpStdioClient:
                 f": {tail}" if tail else ""
             )
             raise McpTransportError(eof_msg)
-        if "error" in msg and msg["error"] is not None:
-            err = msg["error"]
-            if isinstance(err, dict):
-                code = err.get("code")
-                raise McpRpcError(
-                    code if isinstance(code, int) else None,
-                    str(err.get("message") or "mcp error"),
-                    err.get("data"),
-                )
-            raise McpRpcError(None, str(err))
-        result = msg.get("result")
-        return dict(result) if isinstance(result, dict) else {}
+        return unwrap_jsonrpc_result(msg)
 
     def notify(self, method: str, params: Mapping[str, object] | None = None) -> None:
         if self._closed or self._eof:
@@ -230,7 +235,6 @@ class McpServerHandle:
     resolved_headers: dict[str, str] = field(default_factory=dict)
     client: McpStdioClient | None = None
     server_version: str | None = None
-    started: bool = False
     stopped: bool = False
 
 
@@ -318,8 +322,6 @@ class McpRuntimeManager:
                 self.servers[handle.name] = handle
                 if handle.transport == "stdio":
                     await self._start_stdio(host, placement=placement, handle=handle)
-                else:
-                    handle.started = True
         except Exception as exc:
             await self.stop()
             if isinstance(exc, EnvironmentFailure):
@@ -351,7 +353,6 @@ class McpRuntimeManager:
             ver = server_info.get("version")
             if isinstance(ver, str) and ver.strip():
                 handle.server_version = ver.strip()
-        handle.started = True
 
     async def seal_run(self) -> list[str]:
         """Stop/flush managed MCP servers before artifact harvest and gold upload."""
@@ -393,4 +394,5 @@ __all__ = [
     "McpServerHandle",
     "McpStdioClient",
     "McpTransportError",
+    "unwrap_jsonrpc_result",
 ]

@@ -207,16 +207,12 @@ async def _seal_run_agent_service(ctx: AttemptCtx) -> None:
 
 async def _seal_run_mcp(ctx: AttemptCtx) -> list[str]:
     seal = getattr(ctx.mcp_runtime, "seal_run", None)
-    if callable(seal):
-        result = seal()
-        if inspect.isawaitable(result):
-            awaited = await result
-            return list(awaited) if isinstance(awaited, list) else []
-        return list(result) if isinstance(result, list) else []
-    stop = getattr(ctx.mcp_runtime, "stop", None)
-    if callable(stop):
-        await _maybe_await(stop())
-    return []
+    if not callable(seal):
+        return []
+    result = seal()
+    if inspect.isawaitable(result):
+        result = await result
+    return list(result) if isinstance(result, list) else []
 
 
 async def _maybe_await(result: Any) -> None:

@@ -38,6 +38,7 @@ from ageval.runtime.mcp_runtime import (
     McpRuntimeManager,
     McpServerHandle,
     McpTransportError,
+    unwrap_jsonrpc_result,
 )
 
 MCP_TRANSPORT_UNSUPPORTED = "mcp_transport_unsupported"
@@ -122,18 +123,7 @@ class McpHttpClient:
             raise McpTransportError(err_msg) from exc
 
         msg = _decode_http_or_sse_jsonrpc(raw, content_type=ctype, req_id=req_id)
-        if "error" in msg and msg["error"] is not None:
-            err = msg["error"]
-            if isinstance(err, dict):
-                code = err.get("code")
-                raise McpRpcError(
-                    code if isinstance(code, int) else None,
-                    str(err.get("message") or "mcp error"),
-                    err.get("data"),
-                )
-            raise McpRpcError(None, str(err))
-        result = msg.get("result")
-        return dict(result) if isinstance(result, dict) else {}
+        return unwrap_jsonrpc_result(msg)
 
     def notify(
         self,
@@ -321,18 +311,7 @@ class McpSseClient:
         if msg.get("__eof__") is True:
             err_msg = f"mcp sse {self._name!r} stream closed before responding to {method}"
             raise McpTransportError(err_msg)
-        if "error" in msg and msg["error"] is not None:
-            err = msg["error"]
-            if isinstance(err, dict):
-                code = err.get("code")
-                raise McpRpcError(
-                    code if isinstance(code, int) else None,
-                    str(err.get("message") or "mcp error"),
-                    err.get("data"),
-                )
-            raise McpRpcError(None, str(err))
-        result = msg.get("result")
-        return dict(result) if isinstance(result, dict) else {}
+        return unwrap_jsonrpc_result(msg)
 
     def notify(
         self,
@@ -463,12 +442,10 @@ class McpRecordingProxy:
         *,
         activity: ActivityLog | None = None,
         elapsed_ms_provider: Callable[[], float | int | None] | None = None,
-        checkpoint_capture: Callable[[int], object] | None = None,
     ) -> None:
         self._runtime = runtime
         self._activity = activity
         self._elapsed_ms_provider = elapsed_ms_provider
-        self._checkpoint_capture = checkpoint_capture
         self._lock = threading.Lock()
         self._call_counter = 0
         self._http_clients: dict[str, McpHttpClient | McpSseClient] = {}
@@ -499,7 +476,6 @@ class McpRecordingProxy:
         return InvokeActivityBridge(
             activity=self._activity,
             elapsed_ms_provider=self._elapsed_ms_provider,
-            checkpoint_capture=self._checkpoint_capture,
         )
 
     def _handle(self, server: str) -> McpServerHandle:

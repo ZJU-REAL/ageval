@@ -86,19 +86,6 @@ def is_box_local_mcp_url(url: str) -> bool:
     return is_loopback_host(host) or is_compose_internal_host(host)
 
 
-def is_box_local_mcp_server(entry: Mapping[str, object] | McpServerSpec) -> bool:
-    """True for stdio servers and loopback/compose-internal HTTP/SSE endpoints."""
-    if isinstance(entry, McpServerSpec):
-        if entry.transport == "stdio":
-            return True
-        return bool(entry.url and is_box_local_mcp_url(entry.url))
-    transport = str(entry.get("transport") or "").strip().lower()
-    if transport == "stdio":
-        return True
-    url = entry.get("url")
-    return isinstance(url, str) and bool(url.strip()) and is_box_local_mcp_url(url)
-
-
 def _is_secret_key_name(key: str) -> bool:
     lowered = key.strip().lower()
     return any(part in lowered for part in _SECRET_KEY_PARTS)
@@ -425,7 +412,6 @@ def normalize_mcp_servers(specs: Sequence[McpServerSpec]) -> list[McpServerDict]
 __all__ = [
     "ALLOWED_MCP_KEYS",
     "MCP_TRANSPORTS",
-    "is_box_local_mcp_server",
     "is_box_local_mcp_url",
     "is_compose_internal_host",
     "is_loopback_host",
