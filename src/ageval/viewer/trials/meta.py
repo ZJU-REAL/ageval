@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import Any
 
 from ageval.application.local_jobs.display import commands_for
-from ageval.config.dataset import load_dataset_manifest
 from ageval.config.errors import ConfigError
 from ageval.evidence.analysis import load_attempt_reports
+from ageval.evidence.index import EvidenceIndex
 from ageval.evidence.locators import safe_id_segment
 from ageval.viewer.jobs import get_job, get_job_task
 from ageval.viewer.trials.paths import (
@@ -56,26 +56,11 @@ def list_task_trials(
             "note": "from suite summary",
         }
 
-    # Scan dataset-level and task-local runs matching this task_id via lock.json
-    candidates: list[Path] = []
-    from ageval.evidence.locators import default_runs_root
-
-    db_runs = default_runs_root(root)
-    if db_runs.is_dir():
-        candidates.extend(p for p in db_runs.iterdir() if p.is_dir())
-    tasks_root_name = "tasks"
-    with contextlib.suppress(ConfigError):
-        man = load_dataset_manifest(root)
-        tasks_root_name = man.tasks_root or "tasks"
-    task_runs = default_runs_root(root / tasks_root_name / task_id)
-    if task_runs.is_dir():
-        candidates.extend(p for p in task_runs.iterdir() if p.is_dir())
-
-    for run_dir in candidates:
-        rid = run_dir.name
-        # Only enrich this job's attempts — extra local runs of the same task
-        # belong on the jobs list as single jobs, not this suite's trial list.
-        if rid not in by_run:
+    # Resolve only this job's attempts via the derived index (no full .ageval/runs walk).
+    indexed = EvidenceIndex(root).get_attempts_by_ids(list(by_run))
+    for rid, item in indexed.items():
+        run_dir = (root / item.rel_path).resolve(strict=False)
+        if not run_dir.is_dir():
             continue
         suite_row = by_run.get(rid, {})
         meta = _trial_meta_from_evidence(
