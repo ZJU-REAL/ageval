@@ -3,11 +3,30 @@
 import type {
   CheckCountsProjection,
   PhaseTimingDocument,
+  ReplayDivergence,
+  ReplayProvenance,
   TerminalUsage,
   TokenTimingDocument,
   TrajectoryCountsProjection,
   UsageProjection,
 } from "./evidence.gen";
+
+export type TrialReplayDivergence = Partial<
+  Omit<ReplayDivergence, "field">
+> & {
+  field?: ReplayDivergence["field"] | string | null;
+};
+
+export type TrialReplay = Partial<
+  Omit<ReplayProvenance, "status" | "first_divergence">
+> & {
+  parent_attempt_id: string;
+  status?: ReplayProvenance["status"] | string | null;
+  field?: string | null;
+  ordinal?: number | null;
+  artifact_id?: string | null;
+  first_divergence?: TrialReplayDivergence | null;
+};
 
 export type TrialActor = {
   role: string;
@@ -57,18 +76,7 @@ export type Trial = {
     continuation_model?: string;
   } | null;
   /** Child-only replay provenance. Absent when this Attempt is not a replay. */
-  replay?: {
-    parent_attempt_id: string;
-    status?: string | null;
-    field?: string | null;
-    ordinal?: number | null;
-    artifact_id?: string | null;
-    first_divergence?: {
-      field?: string | null;
-      ordinal?: number | null;
-      artifact_id?: string | null;
-    } | null;
-  } | null;
+  replay?: TrialReplay | null;
   upstream_url?: string | null;
   upstream_name?: string | null;
   upstream_ref?: string | null;

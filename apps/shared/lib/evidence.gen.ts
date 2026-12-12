@@ -93,10 +93,14 @@ export interface PhaseTimingPhase {
 export interface ReplayDivergence {
   ordinal: number | null;
   tool_call_id: string;
-  field: "exit_code" | "output" | "artifact";
+  field: "exit_code" | "output" | "artifact" | "is_error" | "semantic_output" | "semantic_artifact";
   recorded_exit_code: number | null;
   observed_exit_code: number | null;
   artifact_id?: string;
+  server?: string;
+  tool_name?: string;
+  path?: string;
+  diff_summary?: string;
 }
 
 export interface ReplayProvenance {
@@ -113,6 +117,11 @@ export interface ReplayProvenance {
   evaluated: boolean;
   reproduced_failure: boolean;
   first_divergence?: ReplayDivergence;
+  comparator_options?: Record<string, unknown>;
+  source_mcp_servers?: Record<string, unknown>;
+  target_mcp_servers?: Record<string, unknown>;
+  applied_overrides?: Record<string, unknown>;
+  state_diff_summary?: string;
 }
 
 export interface ResultError {
@@ -627,11 +636,17 @@ export const evidenceJsonSchema = {
         "artifact_id": {
           "type": "string"
         },
+        "diff_summary": {
+          "type": "string"
+        },
         "field": {
           "enum": [
             "exit_code",
             "output",
-            "artifact"
+            "artifact",
+            "is_error",
+            "semantic_output",
+            "semantic_artifact"
           ]
         },
         "observed_exit_code": {
@@ -654,6 +669,9 @@ export const evidenceJsonSchema = {
             }
           ]
         },
+        "path": {
+          "type": "string"
+        },
         "recorded_exit_code": {
           "anyOf": [
             {
@@ -664,7 +682,13 @@ export const evidenceJsonSchema = {
             }
           ]
         },
+        "server": {
+          "type": "string"
+        },
         "tool_call_id": {
+          "type": "string"
+        },
+        "tool_name": {
           "type": "string"
         }
       },
@@ -686,11 +710,19 @@ export const evidenceJsonSchema = {
         "actions_planned": {
           "type": "integer"
         },
+        "applied_overrides": {
+          "additionalProperties": true,
+          "type": "object"
+        },
         "child_locked_config_digest": {
           "type": "string"
         },
         "comparator": {
           "type": "string"
+        },
+        "comparator_options": {
+          "additionalProperties": true,
+          "type": "object"
         },
         "evaluated": {
           "type": "boolean"
@@ -710,12 +742,23 @@ export const evidenceJsonSchema = {
         "source_locked_config_digest": {
           "type": "string"
         },
+        "source_mcp_servers": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "state_diff_summary": {
+          "type": "string"
+        },
         "status": {
           "enum": [
             "matched",
             "diverged",
             "error"
           ]
+        },
+        "target_mcp_servers": {
+          "additionalProperties": true,
+          "type": "object"
         },
         "tool_semantics": {
           "type": "string"

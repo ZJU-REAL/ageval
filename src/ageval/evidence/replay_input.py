@@ -696,13 +696,60 @@ def replay_marker(result: object, summary: object) -> dict[str, object] | None:
     divergence = raw.get("first_divergence")
     point = divergence if isinstance(divergence, Mapping) else {}
     ordinal = point.get("ordinal")
-    return {
+    out: dict[str, object] = {
         "parent_attempt_id": parent,
         "status": _text(raw.get("status")),
         "field": _text(point.get("field")),
         "ordinal": ordinal if isinstance(ordinal, int) and not isinstance(ordinal, bool) else None,
         "artifact_id": _text(point.get("artifact_id")),
     }
+    for str_key in (
+        "format",
+        "source_locked_config_digest",
+        "child_locked_config_digest",
+        "tool_semantics",
+        "tool_semantics_version",
+        "comparator",
+        "state_diff_summary",
+    ):
+        val = _text(raw.get(str_key))
+        if val:
+            out[str_key] = val
+    for int_key in ("actions_executed", "actions_planned"):
+        val_i = raw.get(int_key)
+        if isinstance(val_i, int) and not isinstance(val_i, bool):
+            out[int_key] = val_i
+    for bool_key in ("evaluated", "reproduced_failure"):
+        val_b = raw.get(bool_key)
+        if isinstance(val_b, bool):
+            out[bool_key] = val_b
+    for map_key in (
+        "comparator_options",
+        "source_mcp_servers",
+        "target_mcp_servers",
+        "applied_overrides",
+    ):
+        val_m = raw.get(map_key)
+        if isinstance(val_m, Mapping) and val_m:
+            out[map_key] = dict(val_m)
+    if point:
+        div_out: dict[str, object] = {
+            "ordinal": ordinal
+            if isinstance(ordinal, int) and not isinstance(ordinal, bool)
+            else None,
+            "tool_call_id": _text(point.get("tool_call_id")),
+            "field": _text(point.get("field")),
+        }
+        for exit_key in ("recorded_exit_code", "observed_exit_code"):
+            ev = point.get(exit_key)
+            if isinstance(ev, int) and not isinstance(ev, bool):
+                div_out[exit_key] = ev
+        for opt_key in ("artifact_id", "server", "tool_name", "path", "diff_summary"):
+            ov = _text(point.get(opt_key))
+            if ov:
+                div_out[opt_key] = ov
+        out["first_divergence"] = div_out
+    return out
 
 
 def _replay_doc(value: object) -> Mapping[str, object] | None:

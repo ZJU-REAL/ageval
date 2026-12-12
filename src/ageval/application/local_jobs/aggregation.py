@@ -460,6 +460,8 @@ def indexed_single_job_row(
     status = row.status.upper() if row.status else None
     is_pass = status == "PASS"
     duration = format_duration_ms(row.duration_ms) if row.duration_ms is not None else None
+    replay_doc = dict(row.replay) if isinstance(row.replay, dict) else None
+    is_replay = bool(replay_doc and replay_doc.get("parent_attempt_id"))
     return {
         "job_id": row.run_id,
         "job_name": row.run_id,
@@ -471,15 +473,19 @@ def indexed_single_job_row(
         "agent_label": row.agent_label,
         "model_label": row.model_label,
         "fork": dict(row.fork) if isinstance(row.fork, dict) else None,
-        "replay": dict(row.replay) if isinstance(row.replay, dict) else None,
+        "replay": replay_doc,
         "reasoning_effort": row.reasoning_effort,
         "overlays": list(row.overlays),
         "provider_label": row.provider_label,
         "environment": row.environment,
         "result": row.score,
-        "pass_rate": 1.0 if is_pass else 0.0,
-        "mean_score": row.score,
-        "metrics": {"n_tasks": 1, "n_pass": 1 if is_pass else 0},
+        "pass_rate": None if is_replay else (1.0 if is_pass else 0.0),
+        "mean_score": None if is_replay else row.score,
+        "metrics": (
+            {"n_tasks": 0, "n_pass": 0}
+            if is_replay
+            else {"n_tasks": 1, "n_pass": 1 if is_pass else 0}
+        ),
         "started": row.started_at,
         "duration": duration,
         "n_attempts": 1,
@@ -494,7 +500,11 @@ def indexed_single_job_row(
         "run_id": row.run_id,
         "error": row.error,
         "limit": row.limit_name,
-        "note": "single-task attempt; per-task evaluator verdicts only",
+        "note": (
+            "diagnostic replay; excluded from fresh benchmark aggregates"
+            if is_replay
+            else "single-task attempt; per-task evaluator verdicts only"
+        ),
     }
 
 
@@ -517,6 +527,8 @@ def single_job_row(evidence: Path, *, run_id: str) -> dict[str, Any]:
     overlay = lock.get("job_overlay") if isinstance(lock.get("job_overlay"), dict) else None
     did, ver = dataset_identity(lock, location=str(evidence / "lock.json"))
     ref = dataset_ref(did, ver)
+    replay_doc = replay_marker(result, summary)
+    is_replay = bool(replay_doc and replay_doc.get("parent_attempt_id"))
     return {
         "job_id": run_id,
         "job_name": run_id,
@@ -528,15 +540,19 @@ def single_job_row(evidence: Path, *, run_id: str) -> dict[str, Any]:
         "agent_label": agent_label,
         "model_label": model_label,
         "fork": fork_marker(result, summary),
-        "replay": replay_marker(result, summary),
+        "replay": replay_doc,
         "reasoning_effort": reasoning_effort_from_overlay(overlay),
         "overlays": overlay_paths_from_job_overlay(overlay) if overlay else [],
         "provider_label": str(lock.get("provider_label") or result.get("provider_label") or ""),
         "environment": environment_kind(lock, result),
         "result": score,
-        "pass_rate": 1.0 if status.upper() == "PASS" else 0.0,
-        "mean_score": score,
-        "metrics": {"n_tasks": 1, "n_pass": 1 if status.upper() == "PASS" else 0},
+        "pass_rate": None if is_replay else (1.0 if status.upper() == "PASS" else 0.0),
+        "mean_score": None if is_replay else score,
+        "metrics": (
+            {"n_tasks": 0, "n_pass": 0}
+            if is_replay
+            else {"n_tasks": 1, "n_pass": 1 if status.upper() == "PASS" else 0}
+        ),
         "started": started,
         "duration": duration_label(timing),
         "n_attempts": 1,
@@ -551,7 +567,11 @@ def single_job_row(evidence: Path, *, run_id: str) -> dict[str, Any]:
         "run_id": run_id,
         "error": result.get("error"),
         "limit": result.get("limit"),
-        "note": "single-task attempt; per-task evaluator verdicts only",
+        "note": (
+            "diagnostic replay; excluded from fresh benchmark aggregates"
+            if is_replay
+            else "single-task attempt; per-task evaluator verdicts only"
+        ),
     }
 
 

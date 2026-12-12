@@ -76,8 +76,8 @@ def _attempt_row(
         "run_id": run_id,
         "error": error if isinstance(error, dict) else None,
         "phase": "terminal",
-        "fork": False,
-        "replay": False,
+        "fork": bool(result.get("fork") or summary.get("fork")),
+        "replay": bool(result.get("replay") or summary.get("replay")),
         "digest": lock.get("digest"),
     }
     for key in ("phase_timing", "duration"):

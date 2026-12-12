@@ -7,6 +7,7 @@ import { ActorsTable } from "@ageval/shared/components/trial/actors-table";
 import { EvidenceTabs } from "@ageval/shared/components/trial/evidence-tabs";
 import { OutcomeStrip } from "@ageval/shared/components/trial/outcome-strip";
 import { PhaseTimingBar } from "@ageval/shared/components/trial/phase-timing-bar";
+import { ReplayPanel } from "@ageval/shared/components/trial/replay-panel";
 import { TrialHeader } from "@ageval/shared/components/trial/trial-header";
 import { INTERNAL_LINK_CLASS } from "@ageval/shared/lib/links";
 
@@ -105,6 +106,12 @@ export function TrialDetailPage() {
         {!loading && !error && trial && (
           <>
             <OutcomeStrip trial={trial} />
+
+            <ReplayPanel
+              replay={trial.replay}
+              trialStatus={trial.status}
+              trialScore={trial.score}
+            />
 
             <PhaseTimingBar
               phaseTiming={trial.phase_timing}
