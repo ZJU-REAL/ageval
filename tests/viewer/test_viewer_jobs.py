@@ -578,3 +578,61 @@ def test_jobs_and_local_results_use_sqlite_index_without_rescan_and_rebuild(
     assert rebuilt_list == first_list
     assert rebuilt_detail == first_detail
     assert len(parsed) > 0
+
+
+def test_compose_suite_keeps_sqlite_index_warm(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ageval.evidence.index as index_mod
+    from ageval.application.local_jobs.scanning import suite_metrics_projector
+    from ageval.application.suite.compose import compose_suite_from_attempts
+    from ageval.evidence.attempt_record import write_attempt_result
+    from ageval.evidence.index import EvidenceIndex
+    from ageval.evidence.store import AttemptEvidenceStore
+
+    db = _clean_db(tmp_path)
+    for rid, tid, status, score in (
+        ("run_comp_a", "alpha", "PASS", 1.0),
+        ("run_comp_b", "beta", "FAIL", 0.0),
+    ):
+        run_dir = db / ".ageval" / "runs" / rid
+        store = AttemptEvidenceStore(root=run_dir, attempt_id=rid, run_id=rid, dataset_root=db)
+        store.write_lock_summary(
+            {
+                "task_id": tid,
+                "dataset_id": "test/suite-min",
+                "dataset_version": "0.1.0",
+                "environment": "docker",
+                "job_overlay": {
+                    "environment": "docker",
+                    "agent_profiles": {"solver": {"executor": "codex", "model": "gpt-test"}},
+                },
+            }
+        )
+        write_attempt_result(run_dir, {"task_id": tid, "status": status, "score": score})
+
+    composed = compose_suite_from_attempts(db, suite_run_id="suite_composed_001")
+    assert composed["suite_run_id"] == "suite_composed_001"
+
+    idx = EvidenceIndex(db)
+    indexed = idx.get_suite("suite_composed_001", reconcile=False)
+    assert indexed is not None
+    assert indexed.has_summary is True
+    assert indexed.has_progress is True
+    assert indexed.metrics_projected is True
+
+    reads: list[Path] = []
+    real_read = index_mod._read_json_dict
+
+    def _spy(path: Path) -> tuple[bool, dict[str, object] | None]:
+        reads.append(path)
+        return real_read(path)
+
+    monkeypatch.setattr(index_mod, "_read_json_dict", _spy)
+    idx.sync_suites(metrics_projector=suite_metrics_projector)
+    listed = jobs.list_jobs(db)
+    assert reads == []
+    assert listed["count"] == 1
+    assert listed["items"][0]["job_id"] == "suite_composed_001"
+    assert listed["items"][0]["metrics"]["n_pass"] == 1
+    assert listed["items"][0]["metrics"]["n_fail"] == 1

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from ageval.application.recovery import ResumePlan, locate_resume
 from ageval.application.suite.refresh import refresh_suite_slots
 from ageval.attempt.recover import write_attempt_header
@@ -145,7 +147,15 @@ def _suite_summary(run_id: str, status: str) -> dict[str, object]:
     }
 
 
-def test_refresh_suite_slot_reflects_new_settlement(tmp_path: Path) -> None:
+def test_refresh_suite_slot_reflects_new_settlement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import ageval.evidence.index as index_mod
+    from ageval.application.local_jobs.scanning import suite_metrics_projector
+    from ageval.evidence.attempt_record import write_attempt_result
+    from ageval.evidence.index import EvidenceIndex
+    from ageval.viewer import jobs
+
     attempt = _seal(tmp_path, attempt="att_slot", status="FAIL")
     (attempt / "lock.json").write_text(json.dumps({"digest": _DIGEST}), encoding="utf-8")
     suite_dir = tmp_path / ".ageval" / "suite-runs" / "suite1"
@@ -154,9 +164,7 @@ def test_refresh_suite_slot_reflects_new_settlement(tmp_path: Path) -> None:
     summary_path.write_text(json.dumps(_suite_summary("att_slot", "FAIL")), encoding="utf-8")
 
     # Re-seal the Attempt as PASS, then refresh the slot that names it.
-    (attempt / "result.json").write_text(
-        json.dumps({"status": "PASS", "score": 1.0, "error": None}), encoding="utf-8"
-    )
+    write_attempt_result(attempt, {"status": "PASS", "score": 1.0, "error": None})
     refreshed = refresh_suite_slots(tmp_path, "att_slot")
     assert refreshed == ["suite1"]
     out = json.loads(summary_path.read_text(encoding="utf-8"))
@@ -166,6 +174,30 @@ def test_refresh_suite_slot_reflects_new_settlement(tmp_path: Path) -> None:
     assert out["counts"]["fail"] == 0
     assert out["exit_code"] == 0
     assert out["created_at"] == "2026-01-01T00:00:00Z"
+
+    # Derived SQLite index must be immediately warm with refreshed metrics.
+    idx = EvidenceIndex(tmp_path)
+    indexed = idx.get_suite("suite1", reconcile=False)
+    assert indexed is not None
+    assert indexed.metrics_projected is True
+    assert indexed.n_pass == 1
+    assert indexed.n_fail == 0
+    assert indexed.exit_code == 0
+
+    reads: list[Path] = []
+    real_read = index_mod._read_json_dict
+
+    def _spy(path: Path) -> tuple[bool, dict[str, object] | None]:
+        reads.append(path)
+        return real_read(path)
+
+    monkeypatch.setattr(index_mod, "_read_json_dict", _spy)
+    idx.sync_suites(metrics_projector=suite_metrics_projector)
+    listed = jobs.list_jobs(tmp_path)
+    assert reads == []
+    assert listed["count"] == 1
+    assert listed["items"][0]["job_id"] == "suite1"
+    assert listed["items"][0]["metrics"]["n_pass"] == 1
 
 
 def test_refresh_skips_unrelated_and_live_suites(tmp_path: Path) -> None:

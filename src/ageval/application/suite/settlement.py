@@ -74,7 +74,7 @@ def write_suite_progress(
     tmp = out.with_suffix(".tmp")
     tmp.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     tmp.replace(out)
-    _sync_suite_index(plan.dataset_root, suite_dir)
+    sync_suite_index(plan.dataset_root, suite_dir)
 
 
 def _attempt_for_run_id(rollup: Mapping[str, object]) -> Mapping[str, object]:
@@ -323,12 +323,13 @@ def write_summary(plan: SuitePlan, summary: dict[str, Any]) -> dict[str, Any]:
     disk = {k: v for k, v in summary.items() if k != "summary_path"}
     tmp.write_text(json.dumps(disk, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     tmp.replace(out)
-    _sync_suite_index(plan.dataset_root, suite_dir)
+    sync_suite_index(plan.dataset_root, suite_dir)
     summary["summary_path"] = str(out)
     return summary
 
 
-def _sync_suite_index(dataset_root: Path, suite_dir: Path) -> None:
+def sync_suite_index(dataset_root: Path, suite_dir: Path) -> None:
+    """Best-effort upsert of *suite_dir* into the derived SQLite index."""
     from ageval.evidence.index import upsert_suite_for_dir
 
     def _project(

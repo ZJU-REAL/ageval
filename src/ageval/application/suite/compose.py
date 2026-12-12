@@ -26,7 +26,7 @@ from ageval.config.errors import ConfigError
 from ageval.evidence.locators import default_runs_root, resolve_attempt_run_dir
 
 from .planner import SuitePlan
-from .settlement import build_summary, write_summary
+from .settlement import build_summary, sync_suite_index, write_summary
 
 _EXIT_BY_STATUS = {"PASS": 0, "FAIL": 1}
 
@@ -327,6 +327,7 @@ def compose_suite_from_attempts(
             + "\n",
             encoding="utf-8",
         )
+        sync_suite_index(plan.dataset_root, suite_dir)
 
     return {
         "suite_run_id": plan.suite_run_id,
