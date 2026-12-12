@@ -21,7 +21,7 @@ ageval run     <dataset> --max-concurrent-tasks 2 --max-tasks 5 -k 5
 ageval run         <dataset> --task <id> --resume <attempt_id>
 ageval checkpoints <dataset> --run <attempt_id>
 ageval run         <dataset> --task <id> --fork <attempt_id> --checkpoint <seq> --model <model_id>
-ageval replay      <dataset> --run <attempt_id> [--evaluate]
+ageval replay      <dataset> --run <attempt_id> [--profiles <path>] [--mcp-overrides <spec>] [--comparator <id>] [--ignore-field <path>] [--evaluate]
 ageval run         <dataset> --resume-suite <suite_run_id> [--max-tasks 5] [--retry-errors]
 ageval results regrade <dataset> --run <attempt_id>
 
@@ -91,6 +91,19 @@ ageval results revoke-snapshot <token-or-url>
 | `--keep-vendor-raw` | 完成后保留原始调用响应与中间事件文件（默认清理；`task-artifacts/` 始终保留） |
 | `--dir <path>` | 仅配合 Hub 引用，指定本地检出目录 `<path>/<dataset_id>/` |
 | `--json` | 强制在 stdout 输出完整 JSON 文档 |
+
+## `ageval replay` 选项
+
+| 选项 | 说明 |
+| --- | --- |
+| `--run <attempt_id>` | 要重放的源 Attempt ID（需保留终端动作或 MCP 调用记录） |
+| `--profiles <path>` | 指定 `ageval.profiles/1` 文件以覆盖目标环境或 profile 配置 |
+| `--mcp-overrides <spec>` | 覆盖已声明的 MCP server 配置（支持 YAML/JSON 文件路径或内联 JSON 对象；拒绝未知目标与明文密钥） |
+| `--comparator <id>` | MCP 重放对比器：默认 `mcp_semantic_json`，或 `exact_json` |
+| `--ignore-field <path>` | 语义对比时忽略的易变 JSON 字段或路径（可重复；支持字段名、点号路径、`items[*].id` 通配及 `output:` / `artifact:<id>:` 作用域前缀） |
+| `--evaluate` | 使用 `evaluator.py` 对新产物评分；省略则保持未评估状态 |
+| `--keep-recovery-state` / `--no-keep-recovery-state` | 控制新 Attempt 完成后是否保留恢复文件 |
+| `--json` | 以 JSON 格式输出重放报告 |
 
 ## `status`、`cancel` 与 `preempt`
 

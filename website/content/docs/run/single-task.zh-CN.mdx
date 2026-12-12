@@ -85,19 +85,28 @@ ageval run <dataset> --task <task_id> --fork <attempt_id> --checkpoint <seq> --m
 2. `--fork` 在全新环境中恢复指定运行阶段检查点，沿用原 harness 并切换为 `--model` 指定的模型继续执行。
 3. 源 Attempt 保持不变；分叉产生的子 Attempt 默认不计入 `pass@k` 统计。
 
-## 重放终端动作（`ageval replay`）
+## 重放终端或 MCP 工具调用（`ageval replay`）
 
-在不调用求解模型的前提下，可在干净环境中按序重放一次运行记录下来的终端命令，用于复现问题或回归验证：
+在不调用求解模型的前提下，可在全新环境中按序重放一次运行记录下来的终端命令或 MCP `tools/call` 调用序列，用于精确复现或语义回归对比：
 
 ```bash
 ageval run <dataset> --task <task_id> --keep-recovery-state
 ageval replay <dataset> --run <attempt_id>
 ageval replay <dataset> --run <attempt_id> --evaluate
+
+# 覆盖 MCP server 实现并忽略易变字段，定位首个语义回归
+ageval replay <dataset> --run <attempt_id> \
+  --mcp-overrides '{"retail":{"args":["retail_v2.py"],"version":"2.0.0"}}' \
+  --ignore-field trace_id --ignore-field artifact:final-state:generated_at \
+  --evaluate
 ```
 
-- `ageval replay` 会按任务初始配置启动新环境并生成独立的 Attempt，报告中包含源 Attempt、重放状态、首处输出分歧以及新证据目录。
-- 默认仅比对执行过程，不产生 `PASS` / `FAIL` 结论；传入 `--evaluate` 后，才会调用 `evaluator.py` 对新产物评分。
-- 源 Attempt 保持不变；重放产生的子 Attempt 默认不计入 `pass@k` 统计。
+- `ageval replay` 从任务初始状态启动全新环境与全新 MCP server 实例，按原顺序执行记录的工具调用（零模型推理），并在报告中输出源 Attempt、对比器配置、首处分歧与新归档路径。
+- 传入 `--profiles <path>` 可切换环境或 profile 配置；传入 `--mcp-overrides <path-or-json>` 可覆盖已声明 MCP server 的 `command`、`args`、`version`、`digest`、`image`、`url`、`env` 或 `headers`，同时固定任务输入、动作序列与 `evaluator.py`。`--mcp-overrides` 同样禁止写入明文密钥。
+- MCP 重放默认使用 `mcp_semantic_json` 对比器（结构化 JSON 对比，支持多次传入 `--ignore-field` 忽略输出或产物中的易变路径；传入 `--comparator exact_json` 执行不忽略任何字段的严格比对）。
+- 预检在启动任何环境之前执行：遇到仅含 `record_observation` 的历史轨迹、缺失或已脱敏的参数、并发未串行调用、未知的 server 或覆盖目标，或声明为 `resettable: false` 的 server 时，直接以退出码 `2` 拒绝。
+- 默认仅比对执行与状态分歧，不产生 `PASS` / `FAIL` 结论；传入 `--evaluate` 后，才会调用 `evaluator.py` 对新产物评分。
+- 源 Attempt 保持不变；诊断性重放产生的子 Attempt 不会计入基准评测的 `pass@k` 聚合指标。
 
 ## 常见故障排查
 
