@@ -39,13 +39,21 @@ from ageval.evidence.replay_input import replay_marker
 from ageval.evidence.trajectory import TRAJECTORY_FILENAME
 
 INDEX_SCHEMA_VERSION = 1
+_SQLITE_IN_CHUNK = 500
 
 SuiteMetricsProjector = Callable[
     [Mapping[str, object]],
     tuple[Mapping[str, object], Sequence[Mapping[str, object]]],
 ]
 
-_DDL = """
+_DROP_STATEMENTS: tuple[str, ...] = (
+    "DROP TABLE IF EXISTS suite_run_claims",
+    "DROP TABLE IF EXISTS suites",
+    "DROP TABLE IF EXISTS attempts",
+)
+
+_DDL_STATEMENTS: tuple[str, ...] = (
+    """
 CREATE TABLE IF NOT EXISTS attempts (
     run_id TEXT PRIMARY KEY,
     rel_path TEXT NOT NULL,
@@ -79,12 +87,13 @@ CREATE TABLE IF NOT EXISTS attempts (
     replay_json TEXT,
     lock_has_identity INTEGER NOT NULL DEFAULT 0,
     indexed_at_ns INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_attempts_task_id ON attempts(task_id);
-CREATE INDEX IF NOT EXISTS idx_attempts_status ON attempts(status);
-CREATE INDEX IF NOT EXISTS idx_attempts_started_at ON attempts(started_at DESC);
-CREATE INDEX IF NOT EXISTS idx_attempts_has_result ON attempts(has_result);
-
+)
+""",
+    "CREATE INDEX IF NOT EXISTS idx_attempts_task_id ON attempts(task_id)",
+    "CREATE INDEX IF NOT EXISTS idx_attempts_status ON attempts(status)",
+    "CREATE INDEX IF NOT EXISTS idx_attempts_started_at ON attempts(started_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_attempts_has_result ON attempts(has_result)",
+    """
 CREATE TABLE IF NOT EXISTS suites (
     dir_name TEXT PRIMARY KEY,
     suite_run_id TEXT NOT NULL,
@@ -126,20 +135,22 @@ CREATE TABLE IF NOT EXISTS suites (
     first_run_id TEXT,
     config_json TEXT NOT NULL DEFAULT '{}',
     indexed_at_ns INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_suites_suite_run_id ON suites(suite_run_id);
-CREATE INDEX IF NOT EXISTS idx_suites_dataset_id ON suites(dataset_id);
-CREATE INDEX IF NOT EXISTS idx_suites_created_at ON suites(created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_suites_status ON suites(status);
-
+)
+""",
+    "CREATE INDEX IF NOT EXISTS idx_suites_suite_run_id ON suites(suite_run_id)",
+    "CREATE INDEX IF NOT EXISTS idx_suites_dataset_id ON suites(dataset_id)",
+    "CREATE INDEX IF NOT EXISTS idx_suites_created_at ON suites(created_at DESC)",
+    "CREATE INDEX IF NOT EXISTS idx_suites_status ON suites(status)",
+    """
 CREATE TABLE IF NOT EXISTS suite_run_claims (
     suite_dir_name TEXT NOT NULL,
     run_id TEXT NOT NULL,
     is_previous INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (suite_dir_name, run_id, is_previous)
-);
-CREATE INDEX IF NOT EXISTS idx_suite_run_claims_run_id ON suite_run_claims(run_id);
-"""
+)
+""",
+    "CREATE INDEX IF NOT EXISTS idx_suite_run_claims_run_id ON suite_run_claims(run_id)",
+)
 
 _ATTEMPT_COLUMNS = (
     "run_id, rel_path, dir_mtime_ns, files_sig, has_result, attempt_id, task_id, "
@@ -1182,24 +1193,34 @@ class EvidenceIndex:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), timeout=5.0)
         try:
+            conn.execute("PRAGMA busy_timeout=5000")
             conn.execute("PRAGMA journal_mode=WAL")
             conn.execute("PRAGMA synchronous=NORMAL")
-            conn.execute("PRAGMA busy_timeout=5000")
             conn.execute("PRAGMA temp_store=MEMORY")
             version_row = conn.execute("PRAGMA user_version").fetchone()
             version = int(version_row[0]) if version_row else 0
             if version != INDEX_SCHEMA_VERSION:
-                conn.executescript(
-                    "DROP TABLE IF EXISTS suite_run_claims;"
-                    "DROP TABLE IF EXISTS suites;"
-                    "DROP TABLE IF EXISTS attempts;"
-                )
-                conn.executescript(_DDL)
-                conn.execute(f"PRAGMA user_version = {INDEX_SCHEMA_VERSION}")
-                conn.commit()
-            else:
-                conn.executescript(_DDL)
-        except sqlite3.DatabaseError:
+                prev_iso = conn.isolation_level
+                conn.isolation_level = None
+                try:
+                    conn.execute("BEGIN IMMEDIATE")
+                    try:
+                        locked_row = conn.execute("PRAGMA user_version").fetchone()
+                        locked_ver = int(locked_row[0]) if locked_row else 0
+                        if locked_ver != INDEX_SCHEMA_VERSION:
+                            for stmt in _DROP_STATEMENTS:
+                                conn.execute(stmt)
+                            for stmt in _DDL_STATEMENTS:
+                                conn.execute(stmt)
+                            conn.execute(f"PRAGMA user_version = {INDEX_SCHEMA_VERSION}")
+                        conn.execute("COMMIT")
+                    except sqlite3.Error:
+                        with contextlib.suppress(sqlite3.Error):
+                            conn.execute("ROLLBACK")
+                        raise
+                finally:
+                    conn.isolation_level = prev_iso
+        except sqlite3.Error:
             conn.close()
             raise
         return conn
@@ -1212,6 +1233,8 @@ class EvidenceIndex:
                 conn = self._connect()
                 with contextlib.closing(conn):
                     return fn(conn)
+            except (sqlite3.IntegrityError, sqlite3.ProgrammingError):
+                raise
             except sqlite3.OperationalError as exc:
                 last_exc = exc
                 msg = str(exc).lower()
@@ -1573,14 +1596,21 @@ class EvidenceIndex:
         if not clean_ids or not self._has_any_storage(manifest=manifest):
             return {}
 
+        def _fetch_chunked(conn: sqlite3.Connection, ids: Sequence[str]) -> list[IndexedAttempt]:
+            out: list[IndexedAttempt] = []
+            for start in range(0, len(ids), _SQLITE_IN_CHUNK):
+                batch = ids[start : start + _SQLITE_IN_CHUNK]
+                placeholders = ", ".join("?" for _ in batch)
+                rows = conn.execute(
+                    f"SELECT {_ATTEMPT_COLUMNS} FROM attempts WHERE run_id IN ({placeholders})",
+                    batch,
+                ).fetchall()
+                out.extend(_row_to_attempt(r) for r in rows)
+            return out
+
         def _op(conn: sqlite3.Connection) -> dict[str, IndexedAttempt]:
-            placeholders = ", ".join("?" for _ in clean_ids)
-            rows = conn.execute(
-                f"SELECT {_ATTEMPT_COLUMNS} FROM attempts WHERE run_id IN ({placeholders})",
-                clean_ids,
-            ).fetchall()
             cached_map: dict[str, IndexedAttempt] = {
-                item.run_id: item for item in (_row_to_attempt(r) for r in rows)
+                item.run_id: item for item in _fetch_chunked(conn, clean_ids)
             }
             if not reconcile:
                 return cached_map
@@ -1625,12 +1655,7 @@ class EvidenceIndex:
                     )
             refreshed_ids = [str(p[0]) for p in to_upsert]
             if refreshed_ids:
-                rph = ", ".join("?" for _ in refreshed_ids)
-                for row in conn.execute(
-                    f"SELECT {_ATTEMPT_COLUMNS} FROM attempts WHERE run_id IN ({rph})",
-                    refreshed_ids,
-                ).fetchall():
-                    item = _row_to_attempt(row)
+                for item in _fetch_chunked(conn, refreshed_ids):
                     cached_map[item.run_id] = item
             return cached_map
 

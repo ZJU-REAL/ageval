@@ -242,6 +242,7 @@ def test_derived_sqlite_index_reconciles_edits_deletes_and_concurrency(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import shutil
+    import threading
     from concurrent.futures import ThreadPoolExecutor
 
     import ageval.evidence.index as index_mod
@@ -249,10 +250,13 @@ def test_derived_sqlite_index_reconciles_edits_deletes_and_concurrency(
     from ageval.evidence.index import EvidenceIndex
 
     db = tmp_path / "db"
+    workers = 8
+    barrier = threading.Barrier(workers)
 
     def _create_run(i: int) -> str:
         rid = f"run_conc_{i:02d}"
         run_dir = db / ".ageval" / "runs" / rid
+        barrier.wait()
         store = AttemptEvidenceStore(root=run_dir, attempt_id=rid, run_id=rid, dataset_root=db)
         store.write_lock_summary(
             {"task_id": f"task_{i}", "dataset_id": "test/ds", "dataset_version": "0.1.0"}
@@ -260,12 +264,17 @@ def test_derived_sqlite_index_reconciles_edits_deletes_and_concurrency(
         write_attempt_result(run_dir, {"task_id": f"task_{i}", "status": "PASS", "score": 1.0})
         return rid
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        rids = list(pool.map(_create_run, range(8)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        rids = list(pool.map(_create_run, range(workers)))
 
     idx = EvidenceIndex(db)
-    idx.sync_attempts()
+    # All concurrent write-through upserts on fresh-DB init must survive without sync.
     assert {r.run_id for r in idx.list_attempts(sync=False)} == set(rids)
+
+    # Batched IN (...) lookup must handle >999 IDs cleanly via chunking.
+    padded_ids = [*rids, *(f"run_missing_{j:04d}" for j in range(1200))]
+    fetched = idx.get_attempts_by_ids(padded_ids, reconcile=False)
+    assert set(fetched) == set(rids)
 
     # Warm sync must not re-read JSON files for unchanged directories.
     reads: list[Path] = []

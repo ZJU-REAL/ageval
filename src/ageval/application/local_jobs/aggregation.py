@@ -324,6 +324,7 @@ def indexed_suite_row(
     *,
     dataset_root: Path,
     index: EvidenceIndex,
+    reconcile_fallback: bool = True,
 ) -> dict[str, object]:
     """Assemble a jobs-table suite row directly from an indexed SQLite row."""
     from ageval.config.overlay_files import overlay_paths_from_job_overlay
@@ -385,7 +386,9 @@ def indexed_suite_row(
         and bool(overlay.get("agent_profiles"))
     )
     if not environment_from_overlay(overlay) and not has_profiles and row.first_run_id:
-        overlay = overlay_from_indexed_attempt(overlay, index.get_attempt(row.first_run_id))
+        overlay = overlay_from_indexed_attempt(
+            overlay, index.get_attempt(row.first_run_id, reconcile=reconcile_fallback)
+        )
 
     agent_label, model_label = display_labels_from_overlay(overlay)
     if not agent_label:

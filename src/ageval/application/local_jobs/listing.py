@@ -62,7 +62,7 @@ def list_jobs(dataset_root: Path | str) -> dict[str, Any]:
     index.sync(manifest=man, metrics_projector=suite_metrics_projector)
 
     items: list[dict[str, object]] = [
-        indexed_suite_row(suite, dataset_root=root, index=index)
+        indexed_suite_row(suite, dataset_root=root, index=index, reconcile_fallback=False)
         for suite in index.list_suites(sync=False)
     ]
     items.extend(
