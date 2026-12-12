@@ -1,0 +1,45 @@
+format: ageval.task/1
+task_id: tau2-mcp-min
+description: Stateful retail exchange dialog backed by an environment-scoped MCP server (HTTP + ACP).
+provenance:
+  kind: reimplementation
+  upstream:
+    name: tau2-bench
+    url: https://github.com/sierra-research/tau2-bench
+    ref: main
+  parity:
+    claims:
+    - protocol
+    known_gaps:
+    - minimal ageval MCP case class, not full tau2 suite
+    - synthetic retail fixture; not upstream scenario dump
+mcp_servers:
+- name: retail
+  transport: stdio
+  command: python3
+  args:
+  - retail_mcp_server.py
+  version: "1.0.0"
+  env:
+    RETAIL_STATE_PATH: artifacts/final-state.json
+parameters:
+  harness_timeout_seconds: 900
+  roles:
+    user: user
+    service: service
+  models:
+    default: service
+agent_profiles:
+- id: user
+- id: service
+limits:
+  wall_time_seconds: 900
+  agent_invocations: 12
+artifacts:
+  publishable:
+  - id: final-state
+    path: artifacts/final-state.json
+evaluation:
+  inputs:
+  - artifact: final-state
+    target: artifacts/final-state.json

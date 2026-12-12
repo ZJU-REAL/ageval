@@ -455,3 +455,87 @@ def test_oneshot_resolves_a_home_file_entry() -> None:
     )
     assert built.entry_id == "kimi"
     assert built.acp_command[:2] == ["kimi", "acp"]
+
+
+def test_acp_oneshot_worker_forwards_mcp_servers_and_checks_capabilities(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    worker = (
+        Path(__file__).resolve().parents[2] / "plugins/acp-oneshot/worker/ageval_acp_oneshot.py"
+    )
+    fake_acp = tmp_path / "fake_acp.py"
+    seen_path = tmp_path / "seen_mcp.json"
+    fake_acp.write_text(
+        "import json, pathlib, sys\n"
+        f"seen = pathlib.Path({str(seen_path)!r})\n"
+        "for raw in sys.stdin:\n"
+        "    s = raw.strip()\n"
+        "    if not s: continue\n"
+        "    m = json.loads(s)\n"
+        "    mid = m.get('id')\n"
+        "    meth = m.get('method')\n"
+        "    if mid is None: continue\n"
+        "    if meth == 'initialize':\n"
+        "        res = {'protocolVersion': 1,\n"
+        "               'agentCapabilities': {'mcpCapabilities': {'http': False, 'sse': False}}}\n"
+        "    elif meth == 'session/new':\n"
+        "        seen.write_text(json.dumps(m['params'].get('mcpServers', [])))\n"
+        "        res = {'sessionId': 's1'}\n"
+        "    elif meth == 'session/prompt':\n"
+        "        res = {'stopReason': 'end_turn'}\n"
+        "    else:\n"
+        "        res = {}\n"
+        "    sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': mid, 'result': res}) + '\\n')\n"
+        "    sys.stdout.flush()\n",
+        encoding="utf-8",
+    )
+
+    req_stdio = {
+        "acp_command": [sys.executable, str(fake_acp)],
+        "prompt": "hi",
+        "cwd": str(tmp_path),
+        "timeout_sec": 15,
+        "mcp_servers": [
+            {
+                "name": "retail",
+                "transport": "stdio",
+                "command": "python3",
+                "args": ["shim.py"],
+                "env": {},
+                "direct": False,
+            }
+        ],
+    }
+    proc = subprocess.run(
+        [sys.executable, str(worker), json.dumps(req_stdio)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(seen_path.read_text(encoding="utf-8")) == [
+        {"name": "retail", "command": "python3", "args": ["shim.py"], "env": []}
+    ]
+
+    # Direct HTTP rejected when mcpCapabilities.http is False.
+    req_direct = {
+        **req_stdio,
+        "mcp_servers": [
+            {
+                "name": "ext",
+                "transport": "http",
+                "url": "http://127.0.0.1:8000/mcp",
+                "headers": {},
+                "direct": True,
+            }
+        ],
+    }
+    proc_bad = subprocess.run(
+        [sys.executable, str(worker), json.dumps(req_direct)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc_bad.returncode == 1
+    assert "mcp_transport_unsupported" in proc_bad.stdout

@@ -11,6 +11,14 @@ from ageval_sdk.agent import Agent, AgentSession
 from ageval_sdk.context import RunContext, RunParameterView, RunScope
 from ageval_sdk.errors import ScriptError
 from ageval_sdk.evaluation import evaluation_check
+from ageval_sdk.mcp import (
+    McpClient,
+    McpToolResult,
+    format_anthropic_tool_result,
+    format_openai_tool_message,
+    mcp_tools_for_anthropic,
+    mcp_tools_for_openai,
+)
 from ageval_sdk.terminal import RunTerminal
 from ageval_sdk.tool import AllowList, CallLimit, Tool, ToolSet
 from ageval_sdk.workflow import bounded_gather, collect_results, first_success
@@ -34,6 +42,8 @@ __all__ = [
     "AgentSession",
     "AllowList",
     "CallLimit",
+    "McpClient",
+    "McpToolResult",
     "RunContext",
     "RunParameterView",
     "RunTerminal",
@@ -44,6 +54,10 @@ __all__ = [
     "bounded_gather",
     "collect_results",
     "first_success",
+    "format_anthropic_tool_result",
+    "format_openai_tool_message",
+    "mcp_tools_for_anthropic",
+    "mcp_tools_for_openai",
     "evaluation_check",
 ]
 

@@ -89,7 +89,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     rpc_dir = Path(rpc_dir_s) if rpc_dir_s else None
 
-    for raw_line in sys.stdin.buffer:
+    while True:
+        raw_line = sys.stdin.buffer.readline()
+        if not raw_line:
+            break
         stripped = raw_line.strip()
         if not stripped:
             continue

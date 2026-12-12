@@ -745,3 +745,292 @@ async def test_mcp_recording_proxy_pre_effect_redaction_and_transports(
         await host.stop(delete=True)
         httpd.shutdown()
         httpd.server_close()
+
+
+@pytest.mark.asyncio
+async def test_tau2_mcp_min_end_to_end_http_and_acp_parity(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real in-repo tau2-mcp-min run on both openai-http and ACP against retail_mcp_server.py."""
+    import json as _json
+    import sys
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from ageval.application.run import run_attempt
+    from ageval.evidence.activity_log import ActivityLog
+    from ageval.plugins.contrib.acp.registry import clear_registry_cache
+
+    dataset = Path(__file__).resolve().parents[2] / "examples/datasets/minimal-demo"
+    work_dataset = tmp_path / "minimal-demo"
+    import shutil
+
+    shutil.copytree(dataset, work_dataset, ignore=shutil.ignore_patterns(".ageval", ".env"))
+
+    # --- 1. Real local OpenAI-compatible HTTP server driving tau2-mcp-min ----
+    http_turn = {"n": 0}
+    scripted_calls = [
+        ("find_customer", {"email": "alex@example.com"}),
+        ("get_order", {"order_id": "#W1001"}),
+        ("get_product", {"item_id": "item_headphones"}),
+        (
+            "request_exchange",
+            {
+                "order_id": "#W1001",
+                "from_item_ids": ["item_headphones"],
+                "to_item_ids": ["item_headphones_black"],
+            },
+        ),
+        ("done", {"note": "completed"}),
+    ]
+
+    class _FakeOpenAi(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            req = _json.loads(self.rfile.read(length).decode("utf-8"))
+            tools = req.get("tools") or []
+            if not tools:
+                msg: dict[str, object] = {
+                    "role": "assistant",
+                    "content": _json.dumps(
+                        {
+                            "message": (
+                                "Hi, my email is alex@example.com and order #W1001 "
+                                "has the wrong color headphones; I want black."
+                            )
+                        }
+                    ),
+                }
+            else:
+                idx = http_turn["n"]
+                http_turn["n"] += 1
+                if idx < len(scripted_calls):
+                    tname, targs = scripted_calls[idx]
+                    msg = {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [
+                            {
+                                "id": f"call_http_{idx + 1}",
+                                "type": "function",
+                                "function": {
+                                    "name": tname,
+                                    "arguments": _json.dumps(targs),
+                                },
+                            }
+                        ],
+                    }
+                else:
+                    msg = {"role": "assistant", "content": "Done."}
+            body = _json.dumps(
+                {
+                    "id": "cmpl_1",
+                    "object": "chat.completion",
+                    "model": "local-test",
+                    "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15},
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            del format, args
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), _FakeOpenAi)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    # --- 2. Real local ACP stdio agent on PATH that spawns mcpServers[0] and calls all 5 tools ---
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    acp_agent = bin_dir / "local-mcp-test-acp"
+    acp_agent.write_text(
+        f"#!{sys.executable}\n"
+        "import json, subprocess, sys, time\n"
+        "mcp_servers = []\n"
+        "while True:\n"
+        "    raw = sys.stdin.readline()\n"
+        "    if not raw:\n"
+        "        break\n"
+        "    s = raw.strip()\n"
+        "    if not s:\n"
+        "        continue\n"
+        "    m = json.loads(s)\n"
+        "    mid = m.get('id')\n"
+        "    meth = m.get('method')\n"
+        "    if mid is None: continue\n"
+        "    if meth == 'initialize':\n"
+        "        res = {'protocolVersion': 1, 'agentInfo': {'name': 'local-acp', 'version': '1'},\n"
+        "               'agentCapabilities': {'mcpCapabilities': {'http': False, 'sse': False}}}\n"
+        "    elif meth == 'session/new':\n"
+        "        mcp_servers = (m.get('params') or {}).get('mcpServers') or []\n"
+        "        res = {'sessionId': 'acp_s1'}\n"
+        "    elif meth == 'session/prompt':\n"
+        "        prompt = ((m.get('params') or {}).get('prompt') or [{}])[0].get('text', '')\n"
+        "        if 'synthetic retail-customer' in prompt:\n"
+        "            txt = json.dumps({'message': 'Email alex@example.com #W1001 black'})\n"
+        "        else:\n"
+        "            srv = mcp_servers[0]\n"
+        "            p = subprocess.Popen([srv['command'], *srv['args']],\n"
+        "                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)\n"
+        "            calls = [\n"
+        "                ('initialize', {}),\n"
+        "                ('tools/list', {}),\n"
+        "                ('tools/call', {'name': 'find_customer',\n"
+        "                                'arguments': {'email': 'alex@example.com'}}),\n"
+        "                ('tools/call', {'name': 'get_order',\n"
+        "                                'arguments': {'order_id': '#W1001'}}),\n"
+        "                ('tools/call', {'name': 'get_product',\n"
+        "                                'arguments': {'item_id': 'item_headphones'}}),\n"
+        "                ('tools/call', {'name': 'request_exchange', 'arguments': {\n"
+        "                    'order_id': '#W1001', 'from_item_ids': ['item_headphones'],\n"
+        "                    'to_item_ids': ['item_headphones_black']}}),\n"
+        "                ('tools/call', {'name': 'done', 'arguments': {'note': 'completed'}}),\n"
+        "            ]\n"
+        "            for i, (cm, cp) in enumerate(calls, 1):\n"
+        "                msg = json.dumps({'jsonrpc':'2.0','id':i,'method':cm,'params':cp})\n"
+        "                p.stdin.write((msg + '\\n').encode())\n"
+        "                p.stdin.flush()\n"
+        "                p.stdout.readline()\n"
+        "            p.stdin.close()\n"
+        "            p.wait(timeout=10)\n"
+        "            txt = 'Exchange completed via MCP.'\n"
+        "        upd = {'jsonrpc':'2.0','method':'session/update','params':{\n"
+        "            'sessionId':'acp_s1','update':{'sessionUpdate':'agent_message_chunk',\n"
+        "            'content':{'type':'text','text':txt}}}}\n"
+        "        sys.stdout.write(json.dumps(upd) + '\\n')\n"
+        "        sys.stdout.flush()\n"
+        "        time.sleep(0.05)\n"
+        "        res = {'stopReason': 'end_turn'}\n"
+        "    else:\n"
+        "        res = {}\n"
+        "    sys.stdout.write(json.dumps({'jsonrpc':'2.0','id':mid,'result':res}) + '\\n')\n"
+        "    sys.stdout.flush()\n",
+        encoding="utf-8",
+    )
+    acp_agent.chmod(0o755)
+
+    monkeypatch.setenv("AGEVAL_OFFLINE_AGENT", "0")
+    try:
+        http_profiles = tmp_path / "profiles.http.yaml"
+        http_profiles.write_text(
+            "format: ageval.profiles/1\n"
+            "environment: local\n"
+            "agent_profiles:\n"
+            "  user:\n"
+            "    executor: openai-http\n"
+            "    model:\n"
+            "      id: local-test\n"
+            f"    base_url: http://127.0.0.1:{port}/v1\n"
+            "  service:\n"
+            "    executor: openai-http\n"
+            "    model:\n"
+            "      id: local-test\n"
+            f"    base_url: http://127.0.0.1:{port}/v1\n",
+            encoding="utf-8",
+        )
+        code_http, res_http = await run_attempt(
+            work_dataset,
+            "tau2-mcp-min",
+            profiles_path=http_profiles,
+            keep_recovery_state=True,
+        )
+        assert code_http == 0, res_http
+        assert res_http.status == "PASS"
+
+        # Register local ACP entry via AGEVAL_HOME/acp-entries.json and run tau2-mcp-min over ACP.
+        async def _resolve_local_acp(_host: object, _desc: object) -> str:
+            return str(acp_agent)
+
+        monkeypatch.setattr(
+            "ageval.plugins.contrib.acp.executor.resolve_entry_argv0", _resolve_local_acp
+        )
+        ageval_home = tmp_path / "ageval-home"
+        ageval_home.mkdir()
+        (ageval_home / "acp-entries.json").write_text(
+            _json.dumps(
+                {
+                    "schema_version": 1,
+                    "entries": [
+                        {
+                            "entry_id": "local-mcp-test-acp",
+                            "integration_mode": 1,
+                            "execution_mode": "acp-stdio",
+                            "engine_detect_commands": ["local-mcp-test-acp"],
+                            "acp_command": ["local-mcp-test-acp"],
+                            "acp_detect_commands": ["local-mcp-test-acp"],
+                            "acp_package": "local-mcp-test-acp",
+                            "acp_version": "1.0.0",
+                            "install_command": "npm install -g local-mcp-test-acp@1.0.0",
+                            "runtime": {"node": ">=18.0.0"},
+                            "credential_env_names": [],
+                            "model_binding": "entry-default-only",
+                            "platforms": ["darwin", "linux"],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        monkeypatch.setenv("AGEVAL_HOME", str(ageval_home))
+        clear_registry_cache()
+        acp_profiles = tmp_path / "profiles.acp.yaml"
+        acp_profiles.write_text(
+            "format: ageval.profiles/1\n"
+            "environment: local\n"
+            "agent_profiles:\n"
+            "  user:\n"
+            "    executor: acp\n"
+            "    options:\n"
+            "      entry: local-mcp-test-acp\n"
+            "      upstream_stall_seconds: 0\n"
+            "    model:\n"
+            "      id: entry-default\n"
+            "  service:\n"
+            "    executor: acp\n"
+            "    options:\n"
+            "      entry: local-mcp-test-acp\n"
+            "      upstream_stall_seconds: 0\n"
+            "    model:\n"
+            "      id: entry-default\n",
+            encoding="utf-8",
+        )
+        code_acp, res_acp = await run_attempt(
+            work_dataset,
+            "tau2-mcp-min",
+            profiles_path=acp_profiles,
+            keep_recovery_state=True,
+        )
+        assert code_acp == 0, res_acp
+        assert res_acp.status == "PASS"
+
+        # Compare activity.jsonl MCP tool_call records between HTTP and ACP runs!
+        def _mcp_signature(evidence_path: str) -> list[tuple[object, ...]]:
+            log = ActivityLog.open(work_dataset / evidence_path / "activity.jsonl")
+            return [
+                (
+                    r.status,
+                    r.payload.get("tool_kind"),
+                    r.payload.get("server"),
+                    r.payload.get("server_version"),
+                    r.payload.get("tool_name"),
+                    r.payload.get("arguments") if r.status == "in_flight" else None,
+                    r.payload.get("outcome") if r.status == "completed" else None,
+                    r.payload.get("is_error") if r.status == "completed" else None,
+                )
+                for r in log.records
+                if r.kind == "tool_call" and r.payload.get("tool_kind") == "mcp"
+            ]
+
+        sig_http = _mcp_signature(str(res_http.evidence_path))
+        sig_acp = _mcp_signature(str(res_acp.evidence_path))
+        assert len(sig_http) == 10  # 5 in_flight + 5 completed
+        assert sig_http == sig_acp
+    finally:
+        clear_registry_cache()
+        httpd.shutdown()
+        httpd.server_close()

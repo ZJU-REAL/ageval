@@ -86,6 +86,7 @@ _MODEL_CONFIG_ERRORS = frozenset(
         "acp_auth_required",
         "acp_model_unavailable",
         "acp_reasoning_effort_unavailable",
+        "mcp_transport_unsupported",
     }
 )
 
@@ -199,6 +200,7 @@ class AcpExecutor(BaseExecutor):
         idle_timeout_seconds: float | None = None,
         options: Mapping[str, Any] | None = None,
         profile_id: str | None = None,
+        mcp_servers: Sequence[Mapping[str, object]] | None = None,
         **_kwargs: Any,
     ) -> None:
         del profile_id
@@ -255,6 +257,9 @@ class AcpExecutor(BaseExecutor):
         self.descriptor: AcpEntryDescriptor = resolved
         self._host = host
         self._placement: Placement = placement
+        self._mcp_servers: tuple[dict[str, object], ...] = tuple(
+            dict(item) for item in (mcp_servers or ()) if isinstance(item, Mapping)
+        )
 
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
@@ -384,6 +389,21 @@ class AcpExecutor(BaseExecutor):
                     "version": getattr(agent_info, "version", None),
                 }
 
+        # Check agentCapabilities.mcpCapabilities if direct HTTP/SSE is requested.
+        if self._mcp_servers:
+            from ageval.runtime.mcp_proxy import validate_acp_mcp_capabilities
+
+            agent_caps = getattr(init, "agent_capabilities", None) or getattr(
+                init, "agentCapabilities", None
+            )
+            if isinstance(agent_caps, Mapping):
+                mcp_caps = agent_caps.get("mcpCapabilities") or agent_caps.get("mcp_capabilities")
+            else:
+                mcp_caps = getattr(agent_caps, "mcp_capabilities", None) or getattr(
+                    agent_caps, "mcpCapabilities", None
+                )
+            validate_acp_mcp_capabilities(self._mcp_servers, mcp_caps)
+
         # The entry reads this path itself, so it must be its own view of the box.
         cwd = self._host.visible_path(self._placement.workdir)
         opened, resumed = await self._open_acp_session(cwd)
@@ -416,6 +436,68 @@ class AcpExecutor(BaseExecutor):
             reasoning_effort=self.reasoning_effort,
         )
 
+    def _acp_mcp_servers(self) -> list[Any]:
+        """Convert resolved proxy/direct descriptors into ``acp.schema`` MCP server models."""
+        if not self._mcp_servers:
+            return []
+        from acp.schema import (
+            EnvVariable,
+            HttpHeader,
+            HttpMcpServer,
+            McpServerStdio,
+            SseMcpServer,
+        )
+
+        out: list[Any] = []
+        for desc in self._mcp_servers:
+            name = str(desc.get("name") or "")
+            transport = str(desc.get("transport") or "stdio").lower()
+            if transport == "http":
+                raw_headers = desc.get("headers")
+                headers = [
+                    HttpHeader(name=str(k), value=str(v))
+                    for k, v in (raw_headers.items() if isinstance(raw_headers, Mapping) else ())
+                ]
+                out.append(
+                    HttpMcpServer(
+                        type="http",
+                        name=name,
+                        url=str(desc.get("url") or ""),
+                        headers=headers,
+                    )
+                )
+            elif transport == "sse":
+                raw_headers = desc.get("headers")
+                headers = [
+                    HttpHeader(name=str(k), value=str(v))
+                    for k, v in (raw_headers.items() if isinstance(raw_headers, Mapping) else ())
+                ]
+                out.append(
+                    SseMcpServer(
+                        type="sse",
+                        name=name,
+                        url=str(desc.get("url") or ""),
+                        headers=headers,
+                    )
+                )
+            else:
+                raw_args = desc.get("args")
+                args = [str(a) for a in raw_args] if isinstance(raw_args, list | tuple) else []
+                raw_env = desc.get("env")
+                env = [
+                    EnvVariable(name=str(k), value=str(v))
+                    for k, v in (raw_env.items() if isinstance(raw_env, Mapping) else ())
+                ]
+                out.append(
+                    McpServerStdio(
+                        name=name,
+                        command=str(desc.get("command") or ""),
+                        args=args,
+                        env=env,
+                    )
+                )
+        return out
+
     async def _open_acp_session(self, cwd: str) -> tuple[Any, bool]:
         """Resume the native ACP session, or open a new one."""
         from ageval.plugins.contrib.acp.activity_stream import native_session_id, prime_stream_state
@@ -425,13 +507,14 @@ class AcpExecutor(BaseExecutor):
         if client is not None:
             prime_stream_state(client, scope)
         native = native_session_id(scope)
+        mcp_servers = self._acp_mcp_servers()
         load = getattr(self._conn, "load_session", None)
         if native and callable(load):
             if client is not None:
                 client.suppress_activity = True
             try:
                 loaded = await cast(Callable[..., Awaitable[object]], load)(
-                    cwd=cwd, session_id=native, mcp_servers=[]
+                    cwd=cwd, session_id=native, mcp_servers=mcp_servers
                 )
             except Exception:  # noqa: BLE001 — fall back to a new session and the transcript
                 loaded = None
@@ -445,7 +528,7 @@ class AcpExecutor(BaseExecutor):
                 sid = getattr(loaded, "session_id", None) or native
                 return SimpleNamespace(session_id=str(sid)), True
         assert self._conn is not None
-        opened = await self._conn.new_session(cwd=cwd, mcp_servers=[])
+        opened = await self._conn.new_session(cwd=cwd, mcp_servers=mcp_servers)
         return opened, False
 
     async def _bind_entry(self, initialize: Any, new_session_resp: Any) -> None:

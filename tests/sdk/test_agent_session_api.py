@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 import pytest
 
@@ -174,3 +175,143 @@ def test_agent_facade_builds_session() -> None:
     assert isinstance(session, AgentSession)
     assert session.profile_id == "solver"
     assert session.provider_session_handle is None
+
+
+def test_sdk_mcp_client_schema_conversion_and_rpc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ageval.runtime.rpc_transport import AgentServiceServer
+    from ageval_sdk import (
+        McpClient,
+        format_anthropic_tool_result,
+        format_openai_tool_message,
+        mcp_tools_for_anthropic,
+        mcp_tools_for_openai,
+    )
+
+    sample = [
+        {
+            "server": "retail",
+            "name": "find_customer",
+            "description": "Lookup customer",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"email": {"type": "string"}},
+                "required": ["email"],
+            },
+        }
+    ]
+    assert mcp_tools_for_openai(sample) == [
+        {
+            "type": "function",
+            "function": {
+                "name": "find_customer",
+                "description": "Lookup customer",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"email": {"type": "string"}},
+                    "required": ["email"],
+                },
+            },
+        }
+    ]
+    assert mcp_tools_for_anthropic(sample) == [
+        {
+            "name": "find_customer",
+            "description": "Lookup customer",
+            "input_schema": {
+                "type": "object",
+                "properties": {"email": {"type": "string"}},
+                "required": ["email"],
+            },
+        }
+    ]
+
+    class _StubService:
+        def open_session(self, **kw: object) -> dict[str, object]:
+            del kw
+            return {"ok": True, "session_id": "s1"}
+
+        def invoke(self, **kw: object) -> dict[str, object]:
+            del kw
+            return {"ok": True}
+
+        def cancel_request(self, **kw: object) -> dict[str, object]:
+            del kw
+            return {"ok": True}
+
+        def close_session(self, **kw: object) -> dict[str, object]:
+            del kw
+            return {"ok": True}
+
+        def record_observation(self, **kw: object) -> dict[str, object]:
+            del kw
+            return {"ok": True}
+
+        def mcp_list_tools(self, *, server: str | None = None) -> dict[str, object]:
+            del server
+            return {"ok": True, "tools": sample}
+
+        def mcp_call_tool(
+            self,
+            *,
+            server: str,
+            name: str,
+            arguments: object = None,
+            session_id: str | None = None,
+            tool_call_id: str | None = None,
+            invocation_id: str | None = None,
+        ) -> dict[str, object]:
+            del session_id, tool_call_id, invocation_id
+            return {
+                "ok": True,
+                "is_error": False,
+                "server": server,
+                "tool_name": name,
+                "content": f"found:{arguments}",
+                "structured_content": {"ok": True},
+                "raw_output": {"content": [{"type": "text", "text": f"found:{arguments}"}]},
+            }
+
+        def seal_run(self) -> None:
+            return None
+
+        def open_session_ids(self) -> list[str]:
+            return []
+
+    import shutil
+    import tempfile
+
+    sock_dir = Path(tempfile.mkdtemp(prefix="ageval-mcp-"))
+    sock = sock_dir / "a.sock"
+    srv = AgentServiceServer(_StubService(), sock)  # type: ignore[arg-type]
+    srv.start()
+    monkeypatch.setenv("AGEVAL_AGENT_SERVICE_SOCK", str(sock))
+    try:
+
+        async def _drive() -> None:
+            client = McpClient()
+            tools = await client.openai_tools()
+            assert tools[0]["function"]["name"] == "find_customer"  # type: ignore[index]
+            res = await client.call_tool(
+                "find_customer",
+                {"email": "alex@example.com"},
+                tool_call_id="call_9",
+            )
+            assert res.server == "retail"
+            assert res.is_error is False
+            assert format_openai_tool_message(res) == {
+                "role": "tool",
+                "tool_call_id": "call_9",
+                "content": "found:{'email': 'alex@example.com'}",
+            }
+            assert format_anthropic_tool_result(res) == {
+                "type": "tool_result",
+                "tool_use_id": "call_9",
+                "content": "found:{'email': 'alex@example.com'}",
+            }
+
+        asyncio.run(_drive())
+    finally:
+        srv.stop()
+        shutil.rmtree(sock_dir, ignore_errors=True)

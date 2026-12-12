@@ -121,3 +121,9 @@ class RunContext:
         path = Path(source)
         self._published[artifact_id] = path
         return path
+
+    def mcp(self) -> Any:
+        """Return a lightweight ``McpClient`` bound to this Attempt's MCP proxy."""
+        from ageval_sdk.mcp import McpClient
+
+        return McpClient()

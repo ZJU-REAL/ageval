@@ -81,6 +81,7 @@ class AcpOneshotBoxExecutor:
         credential_env_names: tuple[str, ...] | list[str],
         fixed_env: dict[str, str],
         descriptor: Any,
+        mcp_servers: list[dict[str, object]] | tuple[dict[str, object], ...] = (),
     ) -> None:
         self._host = host
         self._placement = placement
@@ -94,6 +95,7 @@ class AcpOneshotBoxExecutor:
         self.credential_env_names = tuple(credential_env_names)
         self.fixed_env = dict(fixed_env)
         self._descriptor = descriptor
+        self._mcp_servers = [dict(item) for item in mcp_servers]
         self._worker_b64 = _worker_blob()
 
     @staticmethod
@@ -177,6 +179,7 @@ class AcpOneshotBoxExecutor:
             "timeout_sec": float(timeout),
             "protocol_version": 1,
             "result_path": self._host.visible_path(box_result),
+            "mcp_servers": self._mcp_servers,
         }
         from ageval.plugins.step_stream import exec_with_steps
 

@@ -79,6 +79,12 @@ class AgentBinder:
         package_root = str(self.task_root) if self.task_root is not None else None
 
         raw_model = row.get("model")
+        mcp_proxy = self.services.get("mcp_proxy")
+        mcp_servers: list[dict[str, object]] = []
+        if mcp_proxy is not None and callable(getattr(mcp_proxy, "acp_server_descriptors", None)):
+            raw_descs = mcp_proxy.acp_server_descriptors()
+            if isinstance(raw_descs, list):
+                mcp_servers = raw_descs
         executor = bind_winner(
             self.registry,
             graph,
@@ -90,6 +96,7 @@ class AgentBinder:
             host=host,
             placement=placement,
             package_root=package_root,
+            mcp_servers=mcp_servers,
         )
         return BoundAgent(
             profile_id=profile_id,

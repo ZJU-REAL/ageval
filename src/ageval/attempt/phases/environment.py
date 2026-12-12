@@ -174,6 +174,7 @@ async def _start_mcp_servers(ctx: AttemptCtx) -> None:
     proxy.start_frontend(ctx.host)
     mgr.register_teardown(proxy.stop_frontend)
     mgr.proxy = proxy
+    ctx.services.register("mcp_proxy", proxy, plugin_id="ageval.mcp")
     if ctx.agent_service is not None:
         parent = getattr(ctx.agent_service, "service", None) or ctx.agent_service
         if hasattr(parent, "mcp_proxy"):
