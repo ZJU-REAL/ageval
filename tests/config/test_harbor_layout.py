@@ -264,3 +264,44 @@ def test_cli_tasks_and_lock(tmp_path: Path) -> None:
     rejected = runner.invoke(app, ["lock", str(task), "--layout", "harbor", "--task", "demo-task"])
     assert rejected.exit_code == 2
     assert "invalid_override" in rejected.output
+
+
+def test_harbor_environment_mcp_servers_maps_to_lock(tmp_path: Path) -> None:
+    task = _task(
+        tmp_path,
+        """
+[[environment.mcp_servers]]
+name = "tools-http"
+transport = "streamable-http"
+url = "http://127.0.0.1:9001/mcp"
+headers = { Authorization = "Bearer ${MCP_AUTH_TOKEN}" }
+
+[[environment.mcp_servers]]
+name = "tools-stdio"
+transport = "stdio"
+command = "python3"
+args = ["-m", "demo_mcp"]
+""",
+    )
+    locked = _lock(task)
+    servers = thaw(locked.mcp_servers)
+    assert [s["name"] for s in servers] == ["tools-http", "tools-stdio"]
+    assert servers[0]["transport"] == "http"
+    assert servers[0]["resettable"] is True
+    assert servers[0]["headers"] == {"Authorization": "Bearer ${MCP_AUTH_TOKEN}"}
+    assert servers[1]["transport"] == "stdio"
+    assert servers[1]["args"] == ["-m", "demo_mcp"]
+
+    bad = _task(
+        tmp_path / "bad",
+        """
+[[environment.mcp_servers]]
+name = "bad"
+transport = "streamable-http"
+url = "http://127.0.0.1:9001/mcp"
+unknown_knob = true
+""",
+    )
+    with pytest.raises(ConfigError) as exc:
+        _lock(bad)
+    assert exc.value.error_code == "harbor_unsupported"

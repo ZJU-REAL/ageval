@@ -86,6 +86,8 @@ class LockedTaskConfig:
     force_build: bool = False
     # Home-file ACP rows a profile referenced. Omitted when every entry is packaged.
     acp_user_entries: Mapping[str, Any] | None = None
+    # Environment-scoped MCP server declarations (secret-free; ${ENV_NAME} unexpanded).
+    mcp_servers: tuple[Mapping[str, object], ...] = ()
 
     def canonical_payload(self) -> CanonicalLockPayload:
         """Payload used for digest: everything except the digest field itself."""
@@ -105,6 +107,8 @@ class LockedTaskConfig:
             "resolution": self.resolution.as_plain(),
             "resolved_references": thaw(self.resolved_references),
         }
+        if self.mcp_servers:
+            payload["mcp_servers"] = thaw(self.mcp_servers)
         if self.provenance is not None:
             payload["provenance"] = thaw(self.provenance)
         if self.job_overlay is not None:
@@ -139,6 +143,7 @@ class LockSummary:
     job_overlay: Mapping[str, Any] | None = None
     extension_bindings: Mapping[str, Any] | None = None
     acp_user_entries: Mapping[str, Any] | None = None
+    mcp_servers: tuple[Mapping[str, object], ...] = ()
 
     def as_dict(self) -> dict[str, object]:
         out: dict[str, object] = {
@@ -151,6 +156,8 @@ class LockSummary:
             "resolved_references": thaw(self.resolved_references),
             "task_id": self.task_id,
         }
+        if self.mcp_servers:
+            out["mcp_servers"] = thaw(self.mcp_servers)
         if self.profile is not None:
             out["profile"] = self.profile
         if self.provenance is not None:
@@ -180,4 +187,5 @@ def locked_to_summary(lock: LockedTaskConfig) -> LockSummary:
         job_overlay=lock.job_overlay,
         extension_bindings=lock.extension_bindings,
         acp_user_entries=lock.acp_user_entries,
+        mcp_servers=lock.mcp_servers,
     )

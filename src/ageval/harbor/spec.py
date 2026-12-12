@@ -163,8 +163,9 @@ def _spec_from_toml(raw: dict[str, object], *, task_id: str, root: Path) -> Harb
         "harbor_oracle": False,
     }
     limits: dict[str, object] = {}
+    mcp_servers: list[dict[str, object]] = []
     env = _table(raw.get("environment"), "environment")
-    _map_environment(env, parameters=parameters, limits=limits, gaps=gaps)
+    _map_environment(env, parameters=parameters, limits=limits, gaps=gaps, mcp_servers=mcp_servers)
     agent = _table(raw.get("agent"), "agent")
     _map_agent(agent, limits=limits, parameters=parameters)
     verifier = _table(raw.get("verifier"), "verifier")
@@ -197,6 +198,8 @@ def _spec_from_toml(raw: dict[str, object], *, task_id: str, root: Path) -> Harb
         "evaluation": evaluation,
         "requires": {},
     }
+    if mcp_servers:
+        document["mcp_servers"] = mcp_servers
     refs = _ref_overlay(
         root,
         parameters=parameters,
@@ -243,6 +246,7 @@ def _map_environment(
     parameters: dict[str, object],
     limits: dict[str, object],
     gaps: list[str],
+    mcp_servers: list[dict[str, object]],
 ) -> None:
     unknown = sorted(set(env) - _ENV_KEYS)
     if unknown:
@@ -269,13 +273,9 @@ def _map_environment(
             "TPU environments are not supported",
             location="environment.tpu",
         )
-    servers = env.get("mcp_servers") or []
-    if servers:
-        raise ConfigError(
-            ERROR_HARBOR_UNSUPPORTED,
-            "MCP servers are not supported",
-            location="environment.mcp_servers",
-        )
+    servers = env.get("mcp_servers")
+    if servers is not None:
+        mcp_servers.extend(_map_mcp_servers(servers))
     if env.get("healthcheck") is not None:
         raise ConfigError(
             ERROR_HARBOR_UNSUPPORTED,
@@ -310,6 +310,54 @@ def _map_environment(
     mapped_env = _string_map(env.get("env"), location="environment.env")
     if mapped_env:
         parameters["main_environment"] = mapped_env
+
+
+_HARBOR_MCP_KEYS = frozenset(
+    {
+        "name",
+        "transport",
+        "url",
+        "command",
+        "args",
+        "env",
+        "headers",
+        "version",
+        "digest",
+        "resettable",
+        "direct",
+    }
+)
+
+
+def _map_mcp_servers(raw: object) -> list[dict[str, object]]:
+    if not isinstance(raw, list):
+        raise ConfigError(
+            ERROR_INVALID_SCHEMA,
+            "environment.mcp_servers must be an array of tables",
+            location="environment.mcp_servers",
+        )
+    mapped: list[dict[str, object]] = []
+    for idx, item in enumerate(raw):
+        loc = f"environment.mcp_servers[{idx}]"
+        if not isinstance(item, dict):
+            raise ConfigError(
+                ERROR_INVALID_SCHEMA,
+                "environment.mcp_servers entry must be a table",
+                location=loc,
+            )
+        unknown = sorted(set(item) - _HARBOR_MCP_KEYS)
+        if unknown:
+            raise ConfigError(
+                ERROR_HARBOR_UNSUPPORTED,
+                f"unsupported environment.mcp_servers keys: {unknown}",
+                location=loc,
+            )
+        row = dict(item)
+        transport = row.get("transport")
+        if isinstance(transport, str) and transport.strip().lower() == "streamable-http":
+            row["transport"] = "http"
+        mapped.append(row)
+    return mapped
 
 
 def _map_agent(

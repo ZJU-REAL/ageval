@@ -100,6 +100,71 @@ def parse_env_ref(raw: str) -> str | None:
     return match.group(1) if match else None
 
 
+def extract_env_refs(value: str, *, location: str) -> tuple[str, ...]:
+    """Validate and return all ``${ENV_NAME}`` locator names embedded in *value*.
+
+    Rejects malformed ``${...}`` markers and ``${VAR:-default}`` fallbacks so
+    default secret literals cannot be embedded in task configs.
+    """
+    if "${" not in value:
+        return ()
+    names: list[str] = []
+    cursor = 0
+    for match in _EMBEDDED_ENV.finditer(value):
+        if "${" in value[cursor : match.start()]:
+            raise ConfigError(
+                ERROR_INVALID_SCHEMA,
+                "invalid ${ENV_NAME} locator syntax",
+                location=location,
+            )
+        if match.group(2) is not None:
+            raise ConfigError(
+                ERROR_INVALID_SCHEMA,
+                "default values inside ${ENV_NAME} locators are not allowed",
+                location=location,
+            )
+        names.append(match.group(1))
+        cursor = match.end()
+    if "${" in value[cursor:]:
+        raise ConfigError(
+            ERROR_INVALID_SCHEMA,
+            "unclosed or invalid ${ENV_NAME} locator syntax",
+            location=location,
+        )
+    return tuple(names)
+
+
+def expand_env_template(
+    value: str,
+    *,
+    environ: Mapping[str, str] | None = None,
+    location: str,
+) -> tuple[str, tuple[str, ...]]:
+    """Expand ``${ENV_NAME}`` locators in memory; return ``(expanded, resolved_values)``."""
+    refs = extract_env_refs(value, location=location)
+    if not refs:
+        return value, ()
+    resolved_values: list[str] = []
+
+    def replace(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if environ is not None:
+            found = environ.get(name)
+            if found is None or found == "":
+                raise ConfigError(
+                    ERROR_MISSING_REFERENCE,
+                    f"environment variable {name} is unset",
+                    location=location,
+                )
+            resolved_values.append(found)
+            return found
+        found = expand_embedded_env(f"${{{name}}}", location=location)
+        resolved_values.append(found)
+        return found
+
+    return _EMBEDDED_ENV.sub(replace, value), tuple(resolved_values)
+
+
 def expand_api_key_locator(raw: str, *, location: str) -> str:
     name = parse_env_ref(raw)
     if name is None:
