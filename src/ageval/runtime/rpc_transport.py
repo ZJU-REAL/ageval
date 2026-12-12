@@ -86,6 +86,19 @@ class AgentServiceRpcHandler(Protocol):
         error: bool = False,
     ) -> RpcPayload: ...
 
+    def mcp_list_tools(self, *, server: str | None = None) -> RpcPayload: ...
+
+    def mcp_call_tool(
+        self,
+        *,
+        server: str,
+        name: str,
+        arguments: Mapping[str, object] | None = None,
+        session_id: str | None = None,
+        tool_call_id: str | None = None,
+        invocation_id: str | None = None,
+    ) -> RpcPayload: ...
+
     def seal_run(self) -> None: ...
 
     def open_session_ids(self) -> list[str]: ...
@@ -191,6 +204,19 @@ def dispatch_rpc(service: AgentServiceRpcHandler, req: Mapping[str, object]) -> 
             function_name=_exact_non_empty_str(req.get("function_name")),
             raw_output=req.get("raw_output"),
             error=bool(req.get("error")),
+        )
+    if op == "mcp_list_tools":
+        return service.mcp_list_tools(server=_non_empty_str(req.get("server")))
+    if op == "mcp_call_tool":
+        raw_args = req.get("arguments")
+        args_map = raw_args if isinstance(raw_args, Mapping) else {}
+        return service.mcp_call_tool(
+            server=str(req.get("server") or ""),
+            name=str(req.get("name") or ""),
+            arguments=args_map,
+            session_id=_non_empty_str(req.get("session_id")),
+            tool_call_id=_exact_non_empty_str(req.get("tool_call_id")),
+            invocation_id=_exact_non_empty_str(req.get("invocation_id")),
         )
     return {"ok": False, "error": "unknown_op"}
 

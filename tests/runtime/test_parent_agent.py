@@ -515,3 +515,233 @@ def test_task_declared_invoke_timeout_wins() -> None:
     )
     assert resolve_invoke_timeout_seconds({}) == clock_default("invoke_timeout")
     assert resolve_invoke_timeout_seconds(None) == clock_default("invoke_timeout")
+
+
+# --- MCP recording proxy (stdio, http, sse, shim, capabilities) --------------
+
+
+@pytest.mark.asyncio
+async def test_mcp_recording_proxy_pre_effect_redaction_and_transports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json as _json
+    import subprocess
+    import sys
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from ageval.environments.protocol import BoxSpec
+    from ageval.evidence.activity_log import ActivityLog
+    from ageval.plugins.contrib.local.host import LocalHost
+    from ageval.runtime.mcp_proxy import (
+        MCP_TRANSPORT_UNSUPPORTED,
+        McpRecordingProxy,
+        validate_acp_mcp_capabilities,
+    )
+    from ageval.runtime.mcp_runtime import McpRuntimeManager
+    from ageval.runtime.rpc_transport import dispatch_rpc
+
+    secret_val = "tok-mcp-secret-98765"
+    monkeypatch.setenv("TEST_MCP_SECRET", secret_val)
+
+    activity_path = tmp_path / "activity.jsonl"
+    activity = ActivityLog.open(activity_path)
+
+    # 1. Real stdio MCP server that checks in_flight was ALREADY written pre-effect.
+    box_root = tmp_path / "box"
+    host = LocalHost(spec=BoxSpec(attempt_root=box_root, task_root=tmp_path, repo_root=tmp_path))
+    await host.start()
+    ws = host.host_path("/attempt/workspace")
+    (ws / "echo_mcp.py").write_text(
+        "import json, os, pathlib, sys\n"
+        f"act = pathlib.Path({str(activity_path)!r})\n"
+        "for raw in sys.stdin:\n"
+        "    s = raw.strip()\n"
+        "    if not s: continue\n"
+        "    m = json.loads(s)\n"
+        "    mid = m.get('id')\n"
+        "    meth = m.get('method')\n"
+        "    if meth == 'initialize':\n"
+        "        res = {'protocolVersion': '2024-11-05', 'capabilities': {'tools': {}},\n"
+        "               'serverInfo': {'name': 'echo', 'version': '1.2.3'}}\n"
+        "    elif meth == 'tools/list':\n"
+        "        res = {'tools': [{'name': 'ping', 'description': 'Echo',\n"
+        "               'inputSchema': {'type': 'object',\n"
+        "               'properties': {'msg': {'type': 'string'}}}}]}\n"
+        "    elif meth == 'tools/call':\n"
+        "        args = (m.get('params') or {}).get('arguments') or {}\n"
+        "        raw_act = act.read_text(encoding='utf-8') if act.exists() else ''\n"
+        "        inflight_seen = 'in_flight' in raw_act\n"
+        "        res = {'isError': False, 'content': [{'type': 'text',\n"
+        "               'text': f\"echo:{args.get('msg')}:{os.environ.get('MCP_KEY','')}\"}],\n"
+        "               'structuredContent': {'inflight_seen': inflight_seen}}\n"
+        "    else:\n"
+        "        continue\n"
+        "    if mid is not None:\n"
+        "        out = json.dumps({'jsonrpc': '2.0', 'id': mid, 'result': res})\n"
+        "        sys.stdout.write(out + '\\n')\n"
+        "        sys.stdout.flush()\n",
+        encoding="utf-8",
+    )
+
+    # 2. Real local Streamable HTTP MCP server checking Authorization header.
+    seen_auth: list[str] = []
+
+    class _HttpMcp(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            seen_auth.append(self.headers.get("Authorization", ""))
+            length = int(self.headers.get("Content-Length") or 0)
+            req = _json.loads(self.rfile.read(length).decode("utf-8"))
+            meth = req.get("method")
+            mid = req.get("id")
+            if mid is None:
+                self.send_response(202)
+                self.end_headers()
+                return
+            if meth == "initialize":
+                res: dict[str, object] = {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "http-mcp", "version": "0.9.0"},
+                }
+            elif meth == "tools/list":
+                res = {"tools": [{"name": "lookup", "inputSchema": {"type": "object"}}]}
+            else:
+                args = (req.get("params") or {}).get("arguments") or {}
+                res = {
+                    "isError": False,
+                    "content": [{"type": "text", "text": f"http:{args.get('k', '')}"}],
+                }
+            body = _json.dumps({"jsonrpc": "2.0", "id": mid, "result": res}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            del format, args
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), _HttpMcp)
+    http_port = httpd.server_address[1]
+    http_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    http_thread.start()
+
+    mgr = McpRuntimeManager()
+    try:
+        await mgr.start(
+            host,  # type: ignore[arg-type]
+            server_specs=[
+                {
+                    "name": "echo",
+                    "transport": "stdio",
+                    "command": sys.executable,
+                    "args": ["echo_mcp.py"],
+                    "env": {"MCP_KEY": "${TEST_MCP_SECRET}"},
+                },
+                {
+                    "name": "http-srv",
+                    "transport": "http",
+                    "url": f"http://127.0.0.1:{http_port}/mcp",
+                    "headers": {"Authorization": "Bearer ${TEST_MCP_SECRET}"},
+                },
+            ],
+        )
+        activity.add_sentinels(mgr.sentinels)
+        proxy = McpRecordingProxy(mgr, activity=activity)
+        proxy.start_frontend(host)
+        mgr.register_teardown(proxy.stop_frontend)
+
+        # HTTP path via ParentAgentService RPC
+        service, _ = _service(tmp_path)
+        service.mcp_proxy = proxy
+        listed = dispatch_rpc(service, {"op": "mcp_list_tools"})
+        assert listed["ok"] is True
+        tool_names = {(t["server"], t["name"]) for t in listed["tools"]}  # type: ignore[index]
+        assert ("echo", "ping") in tool_names
+        assert ("http-srv", "lookup") in tool_names
+
+        called = dispatch_rpc(
+            service,
+            {
+                "op": "mcp_call_tool",
+                "server": "echo",
+                "name": "ping",
+                "arguments": {"msg": f"hello-{secret_val}"},
+                "session_id": "sess_http",
+                "tool_call_id": "call_1",
+            },
+        )
+        assert called["ok"] is True
+        assert called["structured_content"] == {"inflight_seen": True}
+
+        # ACP path via stdio proxy front-end shim (bridging to upstream HTTP server!)
+        descs = proxy.acp_server_descriptors()
+        http_desc = next(d for d in descs if d["name"] == "http-srv")
+        assert http_desc["transport"] == "stdio"
+        assert secret_val not in _json.dumps(http_desc)
+        proxy.set_active_invoke("sess_acp", "req_acp_1")
+        proc = subprocess.Popen(
+            [str(http_desc["command"]), *[str(a) for a in http_desc["args"]]],  # type: ignore[union-attr]
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        assert proc.stdin is not None and proc.stdout is not None
+        reqs = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "lookup", "arguments": {"k": "v1"}},
+            },
+        ]
+        for r in reqs:
+            proc.stdin.write((_json.dumps(r) + "\n").encode("utf-8"))
+        proc.stdin.close()
+        out_lines = [
+            _json.loads(line.decode("utf-8"))
+            for line in proc.stdout.read().splitlines()
+            if line.strip()
+        ]
+        proc.wait(timeout=5.0)
+        assert out_lines[2]["result"]["content"][0]["text"] == "http:v1"
+        assert any(f"Bearer {secret_val}" == h for h in seen_auth)
+
+        # Verify activity.jsonl has pre-effect in_flight + completed, tool_kind="mcp", redacted!
+        raw_text = activity_path.read_text(encoding="utf-8")
+        assert secret_val not in raw_text
+        mcp_recs = [r for r in activity.records if r.kind == "tool_call"]
+        assert len(mcp_recs) == 4
+        assert [r.status for r in mcp_recs] == ["in_flight", "completed", "in_flight", "completed"]
+        assert mcp_recs[0].payload["tool_kind"] == "mcp"
+        assert mcp_recs[0].payload["server"] == "echo"
+        assert mcp_recs[0].payload["server_version"] == "1.2.3"
+        assert "[REDACTED:secret]" in str(mcp_recs[0].payload["arguments"])
+        assert "[REDACTED:secret]" in str(mcp_recs[1].payload["content"])
+        assert mcp_recs[2].payload["server"] == "http-srv"
+        assert mcp_recs[2].payload["session_id"] == "sess_acp"
+        assert mcp_recs[2].payload["invoke_request_id"] == "req_acp_1"
+        assert mcp_recs[3].payload["outcome"] == "ok"
+        assert mcp_recs[3].payload["is_error"] is False
+
+        # Capabilities check: default stdio passes; explicit direct HTTP/SSE fails when unsupported.
+        validate_acp_mcp_capabilities(descs, {"http": False, "sse": False})
+        direct_http = [
+            {"name": "d", "transport": "http", "url": "http://127.0.0.1/m", "direct": True}
+        ]
+        with pytest.raises(RuntimeError, match=MCP_TRANSPORT_UNSUPPORTED):
+            validate_acp_mcp_capabilities(direct_http, {"http": False, "sse": False})
+        validate_acp_mcp_capabilities(direct_http, {"http": True, "sse": False})
+
+        # Sealed service refuses further MCP calls.
+        service.seal_run()
+        assert service.mcp_list_tools()["error"] == "run_sealed"
+        assert service.mcp_call_tool(server="echo", name="ping")["error"] == "run_sealed"
+    finally:
+        await mgr.stop()
+        await host.stop(delete=True)
+        httpd.shutdown()
+        httpd.server_close()

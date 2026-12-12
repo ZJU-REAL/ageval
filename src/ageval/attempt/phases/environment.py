@@ -153,6 +153,7 @@ async def _start_mcp_servers(ctx: AttemptCtx) -> None:
     if not raw_servers:
         return
     from ageval.config.model import thaw
+    from ageval.runtime.mcp_proxy import McpRecordingProxy
     from ageval.runtime.mcp_runtime import McpRuntimeManager
 
     mgr = McpRuntimeManager()
@@ -165,5 +166,17 @@ async def _start_mcp_servers(ctx: AttemptCtx) -> None:
                     evidence.sentinels.append(secret)
         if ctx.activity is not None and callable(getattr(ctx.activity, "add_sentinels", None)):
             ctx.activity.add_sentinels(mgr.sentinels)
+    proxy = McpRecordingProxy(
+        mgr,
+        activity=ctx.activity,
+        elapsed_ms_provider=ctx.active_elapsed_ms,
+    )
+    proxy.start_frontend(ctx.host)
+    mgr.register_teardown(proxy.stop_frontend)
+    mgr.proxy = proxy
+    if ctx.agent_service is not None:
+        parent = getattr(ctx.agent_service, "service", None) or ctx.agent_service
+        if hasattr(parent, "mcp_proxy"):
+            parent.mcp_proxy = proxy
     ctx.mcp_runtime = mgr
     ctx.record_fact("mcp_servers_started", {"names": list(mgr.servers)})

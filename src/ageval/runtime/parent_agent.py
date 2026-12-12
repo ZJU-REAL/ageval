@@ -143,6 +143,8 @@ class ParentAgentService:
     fatal_error: str | None = None
     # First fatal run-phase invoke in this Attempt. Sticky across sessions.
     fatal_invoke: tuple[str, str] | None = None
+    # Attempt-scoped MCP recording proxy (set during environment phase when mcp_servers exist).
+    mcp_proxy: Any = None
     _phase_clock_frozen: bool = field(default=False, repr=False)
     _stall_freezes: int = field(default=0, repr=False)
     _local: threading.local = field(default_factory=threading.local, repr=False)
@@ -371,6 +373,65 @@ class ParentAgentService:
             "tool_call_id": call_id,
         }
 
+    def mcp_list_tools(self, *, server: str | None = None) -> RpcPayload:
+        """List tools from the Attempt's configured MCP recording proxy."""
+        if self._sessions.run_sealed:
+            return {"ok": False, "error": "run_sealed", "tools": []}
+        proxy = self.mcp_proxy
+        if proxy is None:
+            return {"ok": False, "error": "mcp_not_configured", "tools": []}
+        try:
+            tools = proxy.list_tools(server=server)
+        except Exception as exc:  # noqa: BLE001 — wire boundary
+            return {"ok": False, "error": str(exc), "tools": []}
+        return {"ok": True, "tools": tools}
+
+    def mcp_call_tool(
+        self,
+        *,
+        server: str,
+        name: str,
+        arguments: Mapping[str, object] | None = None,
+        session_id: str | None = None,
+        tool_call_id: str | None = None,
+        invocation_id: str | None = None,
+    ) -> RpcPayload:
+        """Execute an MCP ``tools/call`` through the recording proxy."""
+        if self._sessions.run_sealed:
+            return {"ok": False, "error": "run_sealed"}
+        proxy = self.mcp_proxy
+        if proxy is None:
+            return {"ok": False, "error": "mcp_not_configured"}
+        from ageval.runtime.mcp_proxy import extract_mcp_text_content
+
+        bridge = self._activity_bridge()
+        eff_session = (session_id or "").strip()
+        inv_id = invocation_id
+        if not inv_id and eff_session:
+            inv_id = self._sessions.last_invocation_id(eff_session)
+        invoke_req = bridge._invoke_request_for_invocation(inv_id) if inv_id else ""
+        try:
+            raw = proxy.call_tool(
+                server,
+                name,
+                dict(arguments or {}),
+                session_id=eff_session,
+                invoke_request_id=invoke_req,
+                tool_call_id=tool_call_id,
+            )
+        except Exception as exc:  # noqa: BLE001 — wire boundary
+            return {"ok": False, "error": str(exc)}
+        is_error = bool(raw.get("isError"))
+        return {
+            "ok": not is_error,
+            "is_error": is_error,
+            "server": server,
+            "tool_name": name,
+            "content": extract_mcp_text_content(raw),
+            "structured_content": raw.get("structuredContent"),
+            "raw_output": raw,
+        }
+
     # --- execution & stall retry ---------------------------------------------
 
     def _execute(self, ticket: InvokeTicket, bridge: InvokeActivityBridge) -> RpcPayload:
@@ -400,6 +461,8 @@ class ParentAgentService:
         token: Any = None
         fatal_invoke: tuple[str, str] | None = None
         try:
+            if self.mcp_proxy is not None:
+                self.mcp_proxy.set_active_invoke(binding.session_id, ticket.request_id)
             sent = self._chain(binding, BEFORE_AGENT_INVOKE, ticket.prompt)
             stall = self._make_stall(binding)
             token = bind_stall(stall)
@@ -422,6 +485,8 @@ class ParentAgentService:
                 )
             return self._handle_crash(bridge, binding, ticket, handle, started, exc, fatal_invoke)
         finally:
+            if self.mcp_proxy is not None:
+                self.mcp_proxy.clear_active_invoke()
             if token is not None:
                 reset_stall(token)
             if stall is not None and (stall.episode_open or stall.is_frozen):

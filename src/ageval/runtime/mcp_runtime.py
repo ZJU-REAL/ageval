@@ -242,6 +242,7 @@ class McpRuntimeManager:
         self.sentinels: tuple[str, ...] = ()
         self.sealed: bool = False
         self.stopped: bool = False
+        self.proxy: object = None
         self._teardown_hooks: list[Callable[[], Awaitable[None] | None]] = []
 
     def register_teardown(self, hook: Callable[[], Awaitable[None] | None]) -> None:

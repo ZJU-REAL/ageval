@@ -365,6 +365,99 @@ class InvokeActivityBridge:
             prepare=self._checkpoint_prepare(),
         )
 
+    def log_mcp_tool_inflight(
+        self,
+        *,
+        request_id: str,
+        session_id: str,
+        invoke_request_id: str,
+        tool_call_id: str,
+        server: str,
+        server_version: str | None,
+        tool_name: str,
+        arguments: dict[str, object],
+        call_index: int,
+        timeout_sec: float | None = None,
+    ) -> None:
+        """Append redacted pre-effect ``in_flight`` MCP ``tool_call`` record."""
+        if self.activity is None:
+            return
+        self.activity.append(
+            request_id=request_id,
+            kind="tool_call",
+            status="in_flight",
+            payload={
+                "session_id": session_id,
+                "invoke_request_id": invoke_request_id,
+                "tool_call_id": tool_call_id,
+                "tool_name": tool_name,
+                "tool_kind": "mcp",
+                "server": server,
+                "server_version": server_version,
+                "arguments": dict(arguments),
+                "replay_safe": False,
+                "system_effect": False,
+                "timeout_sec": timeout_sec,
+                "deadline_utc": None,
+                "call_index": call_index,
+            },
+        )
+
+    def log_mcp_tool_completed(
+        self,
+        *,
+        request_id: str,
+        session_id: str,
+        invoke_request_id: str,
+        tool_call_id: str,
+        server: str,
+        server_version: str | None,
+        tool_name: str,
+        is_error: bool,
+        content: str,
+        raw_output: object,
+        call_index: int,
+        structured_content: object = None,
+        elapsed_ms: float | None = None,
+    ) -> None:
+        """Append redacted post-effect ``completed`` MCP ``tool_call`` record."""
+        if self.activity is None:
+            return
+        payload: dict[str, object] = {
+            "session_id": session_id,
+            "invoke_request_id": invoke_request_id,
+            "tool_call_id": tool_call_id,
+            "tool_kind": "mcp",
+            "server": server,
+            "server_version": server_version,
+            "tool_name": tool_name,
+            "outcome": "error" if is_error else "ok",
+            "is_error": bool(is_error),
+            "exit_code": None,
+            "content": content,
+            "stderr": None,
+            "raw_output": raw_output,
+            "checkpoint_seq": None,
+            "call_index": call_index,
+        }
+        if structured_content is not None:
+            payload["structured_content"] = structured_content
+        if elapsed_ms is not None:
+            payload["elapsed_ms"] = float(elapsed_ms)
+        else:
+            provider = self.elapsed_ms_provider
+            if callable(provider):
+                elapsed = provider()
+                if not isinstance(elapsed, bool) and isinstance(elapsed, int | float):
+                    payload["elapsed_ms"] = float(elapsed)
+        self.activity.append(
+            request_id=request_id,
+            kind="tool_call",
+            status="completed",
+            payload=payload,
+            prepare=self._checkpoint_prepare(),
+        )
+
     def _checkpoint_prepare(self) -> Callable[[int], dict[str, object]]:
         capture = self.checkpoint_capture
 
