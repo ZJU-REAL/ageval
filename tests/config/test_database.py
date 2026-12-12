@@ -73,8 +73,9 @@ def test_examples_journeys_manifest() -> None:
     ids = list_tasks(JOURNEYS_DB, manifest=man)
     assert "terminal-jsonl-agg" in ids
     assert "tau2-dialog-min" in ids
+    assert "tau2-mcp-min" in ids
     assert "multiagent-env-min" in ids
-    assert len(ids) == 3
+    assert len(ids) == 4
 
 
 def test_resolve_and_lock_public_example() -> None:

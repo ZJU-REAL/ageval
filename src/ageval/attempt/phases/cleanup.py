@@ -6,6 +6,8 @@ plugin can skip it.
 
 from __future__ import annotations
 
+import inspect
+
 from ageval.attempt.ctx import AttemptCtx
 from ageval.attempt.emit import emit
 from ageval.config.env_refs import keep_box_raw
@@ -35,6 +37,18 @@ async def run(ctx: AttemptCtx) -> None:
         return
     delete = not ctx.keep_workspace
     errors: list[str] = []
+    mcp_runtime = getattr(ctx, "mcp_runtime", None)
+    if mcp_runtime is not None:
+        stop_mcp = getattr(mcp_runtime, "stop", None)
+        if callable(stop_mcp):
+            try:
+                raw_result = stop_mcp()
+                mcp_errors = await raw_result if inspect.isawaitable(raw_result) else raw_result
+                if isinstance(mcp_errors, list):
+                    errors.extend(str(item) for item in mcp_errors if item)
+                ctx.record_fact("mcp_servers_stopped", {"ok": not mcp_errors})
+            except Exception as exc:  # noqa: BLE001 — cleanup failure is a warning, not a verdict
+                errors.append(f"mcp: {type(exc).__name__}: {exc}")
     scoring = ctx.evaluate_host
     if scoring is not None and scoring is not ctx.host:
         try:

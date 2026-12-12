@@ -12,7 +12,7 @@ from tests.helpers.lock import CONFIG_MIN, job_document, lock_standalone, lock_t
 
 from ageval.config.digest import digest_payload
 from ageval.config.errors import ConfigError
-from ageval.config.model import thaw
+from ageval.config.model import locked_to_summary, thaw
 from ageval.config.overrides import parse_set_override
 
 SOLVER = {
@@ -231,3 +231,90 @@ def test_set_override_pointer_allowlist() -> None:
     whole, body = parse_set_override('/agent_profiles/solver/model={"id":"gpt-test"}')
     assert whole == "/agent_profiles/solver/model"
     assert body == {"id": "gpt-test"}
+
+
+# --- mcp_servers -----------------------------------------------------------
+
+
+def test_mcp_servers_lock_defaults_locators_and_digest(tmp_path: Path) -> None:
+    mcp_yaml = (
+        TASK_YAML
+        + """mcp_servers:
+  - name: retail
+    transport: stdio
+    command: python3
+    args: ["-m", "retail_mcp"]
+    version: "1.0.0"
+    env:
+      RETAIL_API_KEY: "${RETAIL_KEY}"
+      MODE: demo
+  - name: sidecar
+    transport: http
+    url: http://mcp-sidecar:8080/mcp
+    headers:
+      Authorization: "Bearer ${MCP_TOKEN}"
+  - name: external-api
+    transport: sse
+    url: https://mcp.example.com/sse
+    digest: "sha256:abc123"
+    headers:
+      X-Api-Key: "${EXT_MCP_KEY}"
+"""
+    )
+    root = _standalone(tmp_path / "pkg", task_yaml=mcp_yaml, files=("run.py", "evaluator.py"))
+    locked = lock_standalone(root, "minimal", job=job_document({"solver": dict(SOLVER)}))
+    servers = thaw(locked.mcp_servers)
+    assert [s["name"] for s in servers] == ["retail", "sidecar", "external-api"]
+    assert servers[0]["resettable"] is True
+    assert servers[0]["env"] == {"RETAIL_API_KEY": "${RETAIL_KEY}", "MODE": "demo"}
+    assert servers[1]["resettable"] is True
+    assert servers[1]["headers"] == {"Authorization": "Bearer ${MCP_TOKEN}"}
+    assert servers[2]["resettable"] is False
+    assert servers[2]["digest"] == "sha256:abc123"
+    summary = locked_to_summary(locked).as_dict()
+    assert summary["mcp_servers"] == servers
+    baseline = lock_standalone(
+        _standalone(tmp_path / "base", files=("run.py", "evaluator.py")),
+        "minimal",
+        job=job_document({"solver": dict(SOLVER)}),
+    )
+    assert locked.digest != baseline.digest
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        # Unknown key
+        "mcp_servers:\n  - name: a\n    transport: stdio\n    command: echo\n    bogus: 1\n",
+        # Plaintext secret in auth header
+        "mcp_servers:\n  - name: a\n    transport: http\n    url: http://127.0.0.1:8000/mcp\n"
+        "    headers:\n      Authorization: 'Bearer sk-1234567890abcdef'\n",
+        # Plaintext secret in secret-named env var
+        "mcp_servers:\n  - name: a\n    transport: stdio\n    command: python3\n"
+        "    env:\n      API_KEY: 'super-secret-value'\n",
+        # Embedded credentials in URL
+        "mcp_servers:\n  - name: a\n    transport: http\n    url: https://user:pass@mcp.example.com/mcp\n",
+        # Default fallback in ${VAR:-default}
+        "mcp_servers:\n  - name: a\n    transport: stdio\n    command: python3\n"
+        "    env:\n      TOKEN: '${TOK:-fallback}'\n",
+        # Env interpolation outside env/headers (in parameters or command)
+        "parameters:\n  x: '${SECRET_VAR}'\n",
+        "mcp_servers:\n  - name: a\n    transport: stdio\n    command: '${CMD}'\n",
+        "mcp_servers:\n  - name: a\n    transport: http\n    url: 'http://${HOST}:8080/mcp'\n",
+        "mcp_servers:\n  - name: a\n    transport: stdio\n    command: echo\n    direct: 'yes'\n",
+        # Transport / field mismatches & duplicates
+        "mcp_servers:\n  - name: a\n    transport: stdio\n    command: echo\n"
+        "    url: http://127.0.0.1:8000\n",
+        "mcp_servers:\n  - name: a\n    transport: http\n    url: http://127.0.0.1:8000\n"
+        "    command: echo\n",
+        "mcp_servers:\n  - name: dup\n    transport: stdio\n    command: echo\n"
+        "  - name: dup\n    transport: stdio\n    command: echo\n",
+    ],
+)
+def test_mcp_servers_rejects_invalid_and_plaintext_secrets(tmp_path: Path, snippet: str) -> None:
+    root = _standalone(
+        tmp_path / "pkg",
+        task_yaml=TASK_YAML + snippet,
+        files=("run.py", "evaluator.py"),
+    )
+    _expect(root, "invalid_schema")

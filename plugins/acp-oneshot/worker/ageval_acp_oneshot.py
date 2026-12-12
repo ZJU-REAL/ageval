@@ -21,6 +21,7 @@ _MODEL_CONFIG_MESSAGES = frozenset(
     {
         "acp_model_unavailable",
         "acp_reasoning_effort_unavailable",
+        "mcp_transport_unsupported",
     }
 )
 _TRANSPORT_EXCEPTION_NAMES = frozenset(
@@ -110,6 +111,16 @@ def main(argv: list[str] | None = None) -> int:
     effort_s = str(effort).strip() if isinstance(effort, str) and effort.strip() else None
     protocol_version = int(request.get("protocol_version") or 1)
     env = os.environ.copy()
+    raw_mcp_env = env.pop("AGEVAL_ACP_MCP_SERVERS", None)
+    raw_mcp: object = None
+    if isinstance(raw_mcp_env, str) and raw_mcp_env.strip():
+        try:
+            raw_mcp = json.loads(raw_mcp_env)
+        except json.JSONDecodeError:
+            raw_mcp = None
+    mcp_servers = (
+        [item for item in raw_mcp if isinstance(item, dict)] if isinstance(raw_mcp, list) else []
+    )
     env.setdefault("HOME", cwd)
     try:
         payload = _run_oneshot(
@@ -121,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
             reasoning_effort=effort_s,
             protocol_version=protocol_version,
             env=env,
+            mcp_servers=mcp_servers,
         )
     except TimeoutError:
         return _emit(
@@ -156,6 +168,62 @@ def main(argv: list[str] | None = None) -> int:
     )
 
 
+def _wire_mcp_servers(
+    descriptors: list[dict[str, object]],
+    init: dict[str, object],
+) -> list[dict[str, object]]:
+    agent_caps = init.get("agentCapabilities") or init.get("agent_capabilities") or {}
+    mcp_caps = (
+        agent_caps.get("mcpCapabilities") or agent_caps.get("mcp_capabilities") or {}
+        if isinstance(agent_caps, dict)
+        else {}
+    )
+    supports_http = bool(mcp_caps.get("http")) if isinstance(mcp_caps, dict) else False
+    supports_sse = bool(mcp_caps.get("sse")) if isinstance(mcp_caps, dict) else False
+    out: list[dict[str, object]] = []
+    for desc in descriptors:
+        name = str(desc.get("name") or "")
+        transport = str(desc.get("transport") or "stdio").lower()
+        direct = desc.get("direct") is True
+        if direct and transport == "http" and not supports_http:
+            raise RuntimeError("mcp_transport_unsupported")
+        if direct and transport == "sse" and not supports_sse:
+            raise RuntimeError("mcp_transport_unsupported")
+        if transport in {"http", "sse"}:
+            raw_headers = desc.get("headers")
+            headers = (
+                [{"name": str(k), "value": str(v)} for k, v in raw_headers.items()]
+                if isinstance(raw_headers, dict)
+                else []
+            )
+            out.append(
+                {
+                    "type": transport,
+                    "name": name,
+                    "url": str(desc.get("url") or ""),
+                    "headers": headers,
+                }
+            )
+        else:
+            raw_args = desc.get("args")
+            args = [str(a) for a in raw_args] if isinstance(raw_args, list) else []
+            raw_env = desc.get("env")
+            env_list = (
+                [{"name": str(k), "value": str(v)} for k, v in raw_env.items()]
+                if isinstance(raw_env, dict)
+                else []
+            )
+            out.append(
+                {
+                    "name": name,
+                    "command": str(desc.get("command") or ""),
+                    "args": args,
+                    "env": env_list,
+                }
+            )
+    return out
+
+
 def _run_oneshot(
     command: list[str],
     *,
@@ -166,6 +234,7 @@ def _run_oneshot(
     reasoning_effort: str | None,
     protocol_version: int,
     env: dict[str, str],
+    mcp_servers: list[dict[str, object]] | None = None,
 ) -> dict[str, Any]:
     proc = subprocess.Popen(
         command,
@@ -185,6 +254,7 @@ def _run_oneshot(
             },
         )
         agent_info = init.get("agentInfo") or init.get("agent_info") or {}
+        wire_mcp = _wire_mcp_servers(mcp_servers or [], init)
         native = os.environ.get("AGEVAL_NATIVE_SESSION", "").strip()
         new: dict[str, Any] = {}
         session_id = ""
@@ -192,7 +262,7 @@ def _run_oneshot(
             try:
                 loaded = client.request(
                     "session/load",
-                    {"sessionId": native, "cwd": cwd, "mcpServers": []},
+                    {"sessionId": native, "cwd": cwd, "mcpServers": wire_mcp},
                 )
             except Exception:  # noqa: BLE001 — entry has no native resume
                 loaded = None
@@ -200,7 +270,7 @@ def _run_oneshot(
                 session_id = str(loaded.get("sessionId") or loaded.get("session_id") or native)
                 new = loaded
         if not session_id:
-            new = client.request("session/new", {"cwd": cwd, "mcpServers": []})
+            new = client.request("session/new", {"cwd": cwd, "mcpServers": wire_mcp})
             session_id = str(new.get("sessionId") or new.get("session_id") or "")
             if session_id:
                 _emit_step({"type": "native_session", "id": session_id})

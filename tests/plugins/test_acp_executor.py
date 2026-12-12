@@ -580,3 +580,49 @@ def test_grok_build_effort_on_model_without_selector_fails() -> None:
                 _grok_session(model="glm-coding", effort="low"),
             )
         )
+
+
+def test_acp_executor_passes_mcp_servers_and_enforces_direct_capabilities() -> None:
+    from acp.schema import McpCapabilities, McpServerStdio
+
+    from ageval.runtime.mcp_proxy import validate_acp_mcp_capabilities
+
+    seen_new: list[object] = []
+    seen_load: list[object] = []
+
+    class _McpConn:
+        async def new_session(self, *, cwd: str, mcp_servers: list[object]) -> object:
+            del cwd
+            seen_new.extend(mcp_servers)
+            return SimpleNamespace(session_id="s_new")
+
+        async def load_session(
+            self, *, cwd: str, session_id: str, mcp_servers: list[object]
+        ) -> object:
+            del cwd, session_id
+            seen_load.extend(mcp_servers)
+            return SimpleNamespace(session_id="s_loaded")
+
+    stdio_desc = {
+        "name": "retail",
+        "transport": "stdio",
+        "command": "python3",
+        "args": ["shim.py", "--server", "retail"],
+        "env": {},
+        "direct": False,
+    }
+    ex = _executor(entry_id="pi", model="entry-default", mcp_servers=[stdio_desc])
+    ex._conn = _McpConn()
+    asyncio.run(ex._open_acp_session("/attempt/workspace"))
+    assert len(seen_new) == 1
+    assert isinstance(seen_new[0], McpServerStdio)
+    assert seen_new[0].name == "retail"
+    assert seen_new[0].command == "python3"
+
+    # Direct HTTP rejected when agentCapabilities.mcpCapabilities.http is False.
+    direct_http = [
+        {"name": "ext", "transport": "http", "url": "http://127.0.0.1:8000/mcp", "direct": True}
+    ]
+    with pytest.raises(RuntimeError, match="mcp_transport_unsupported"):
+        validate_acp_mcp_capabilities(direct_http, McpCapabilities(http=False, sse=False))
+    validate_acp_mcp_capabilities(direct_http, McpCapabilities(http=True, sse=False))

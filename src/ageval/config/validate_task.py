@@ -46,6 +46,7 @@ from ageval.config.validate_evaluation import (
     normalize_collect,
     validate_evaluation,
 )
+from ageval.config.validate_mcp import validate_mcp_servers
 from ageval.config.validate_profiles import validate_task_profiles
 from ageval.environments.protocol import CAPABILITY_NAMES
 
@@ -61,6 +62,7 @@ ALLOWED_TASK_KEYS = frozenset(
         "artifacts",
         "evaluation",
         "provenance",
+        "mcp_servers",
     }
 )
 
@@ -150,6 +152,7 @@ def validate_task_document(
         reader=reader,
         root=root,
     )
+    mcp_servers = validate_mcp_servers(doc.get("mcp_servers"))
 
     desc = doc.get("description")
     return TaskSpec(
@@ -162,6 +165,7 @@ def validate_task_document(
         limits=limits_spec,
         artifacts=artifacts,
         evaluation=evaluation_spec,
+        mcp_servers=mcp_servers,
     )
 
 

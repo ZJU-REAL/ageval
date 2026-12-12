@@ -66,6 +66,7 @@ class AcpOneshotExecutorSPI(BaseExecutor):
         base_url: str | None = None,
         api_key: str | None = None,
         package_root: str | None = None,
+        mcp_servers: Sequence[Mapping[str, object]] | None = None,
     ) -> None:
         del package_root
         raw = mapping_for_model(options)
@@ -110,6 +111,7 @@ class AcpOneshotExecutorSPI(BaseExecutor):
             credential_env_names=descriptor.credential_env_names,
             fixed_env=dict(descriptor.fixed_env),
             descriptor=descriptor,
+            mcp_servers=[dict(item) for item in (mcp_servers or ()) if isinstance(item, Mapping)],
         )
         self.model = self._box.model
         self.acp_command = self._box.acp_command
@@ -171,6 +173,7 @@ def build_executor(
     base_url: str | None = None,
     api_key: str | None = None,
     package_root: str | None = None,
+    mcp_servers: Sequence[Mapping[str, object]] | None = None,
 ) -> AcpOneshotExecutorSPI:
     """Thin wrapper. plugin.yaml registers ``AcpOneshotExecutorSPI``."""
     return AcpOneshotExecutorSPI(
@@ -182,6 +185,7 @@ def build_executor(
         base_url=base_url,
         api_key=api_key,
         package_root=package_root,
+        mcp_servers=mcp_servers,
     )
 
 

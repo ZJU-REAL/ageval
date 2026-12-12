@@ -192,6 +192,22 @@ class AgentIdentityDict(TypedDict):
     agent: str
 
 
+class McpServerDict(TypedDict):
+    """Canonical locked ``mcp_servers[*]`` row (secret-free)."""
+
+    name: str
+    transport: str
+    resettable: bool
+    command: NotRequired[str]
+    args: NotRequired[list[str]]
+    url: NotRequired[str]
+    env: NotRequired[dict[str, str]]
+    headers: NotRequired[dict[str, str]]
+    version: NotRequired[str]
+    digest: NotRequired[str]
+    direct: NotRequired[bool]
+
+
 class CanonicalLockPayload(TypedDict):
     """Canonical digest payload for ``LockedTaskConfig`` (everything except ``digest``)."""
 
@@ -209,6 +225,7 @@ class CanonicalLockPayload(TypedDict):
     evaluation: object
     resolution: list[dict[str, str]]
     resolved_references: object
+    mcp_servers: NotRequired[object]
     provenance: NotRequired[object]
     job_overlay: NotRequired[object]
     extension_bindings: NotRequired[object]
@@ -409,6 +426,23 @@ class EvaluationSpec:
 
 
 @dataclass(frozen=True, slots=True)
+class McpServerSpec:
+    """Immutable validated ``mcp_servers[*]`` declaration from ``ageval.task/1``."""
+
+    name: str
+    transport: str
+    resettable: bool = True
+    command: str | None = None
+    args: tuple[str, ...] = ()
+    url: str | None = None
+    env: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    headers: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    version: str | None = None
+    digest: str | None = None
+    direct: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class TaskSpec:
     """Immutable validated representation of a merged ``ageval.task/1`` document."""
 
@@ -421,3 +455,4 @@ class TaskSpec:
     limits: TaskLimitsSpec
     artifacts: tuple[PublishableArtifactSpec, ...]
     evaluation: EvaluationSpec
+    mcp_servers: tuple[McpServerSpec, ...] = ()

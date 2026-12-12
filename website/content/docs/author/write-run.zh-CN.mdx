@@ -42,8 +42,32 @@ async def run(ctx: RunContext) -> RunTerminal:
 
 `session.invoke` 支持传入可选参数 `tools` 与 `messages`：
 - `openai-http` 与 `anthropic-http` 执行器会传递工具定义并返回结构化的 `tool_calls`。
-- ACP 执行器会忽略 `tools` 目录，仍按纯文本方式执行调用。
+- ACP 执行器会忽略 `tools` 参数，直接通过会话内挂载的 MCP 服务器调用工具。
 - 省略 `tools` 与 `messages` 即为常规的纯文本 prompt 调用。
+
+## 使用环境级 MCP 服务器
+
+当 `task.yaml` 声明了 `mcp_servers` 时，在 `run.py` 中通过 `ctx.mcp()`（或 `ageval_sdk.McpClient`）发现工具 schema 并执行调用，使 HTTP 执行器与 ACP Agent 共用同一套录制代理：
+
+```python
+mcp = ctx.mcp()
+openai_tools = await mcp.openai_tools()  # 或 await mcp.anthropic_tools()
+
+reply = await session.invoke(prompt, tools=openai_tools, messages=messages)
+for call in reply.get("tool_calls") or []:
+    res = await mcp.call_tool(
+        call["name"],
+        call["arguments"],
+        session=session,
+        tool_call_id=call["id"],
+        invocation_id=reply.get("invocation_id"),
+    )
+    messages.append(res.to_openai_message())  # 或 res.to_anthropic_block()
+```
+
+- 每次 MCP `tools/call` 都会在 `activity.jsonl` 中按一致结构写入脱敏后的执行前（`in_flight`）与执行后（`completed`）`tool_call` 记录（`tool_kind: "mcp"`）。
+- 有状态 MCP 服务器会在 `seal_run` 阶段于产物采集前完成刷盘；最终 `PASS` 与 `FAIL` 判定仍完全归属 `evaluator.py`。
+- 完整双路径示例见 `examples/datasets/minimal-demo/tasks/tau2-mcp-min`（同时支持 `openai-http` 与 ACP）。
 
 ## HTTP 执行器的原生流式输出（SSE）
 

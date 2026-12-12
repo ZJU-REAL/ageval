@@ -65,6 +65,12 @@ async def run(ctx: AttemptCtx) -> None:
     finally:
         if ctx.agent_service is not None:
             await _seal_run_agent_service(ctx)
+        if getattr(ctx, "mcp_runtime", None) is not None:
+            mcp_errors = await _seal_run_mcp(ctx)
+            ctx.record_fact(
+                "mcp_servers_sealed",
+                {"ok": not mcp_errors, **({"errors": mcp_errors} if mcp_errors else {})},
+            )
         # Solver writers cannot write after this point. Harvest still runs, and
         # seal_run is recorded only after that copy succeeds.
         ctx.mark_writers_stopped()
@@ -197,6 +203,16 @@ async def _seal_run_agent_service(ctx: AttemptCtx) -> None:
     if stop is None:
         return
     await _maybe_await(stop())
+
+
+async def _seal_run_mcp(ctx: AttemptCtx) -> list[str]:
+    seal = getattr(ctx.mcp_runtime, "seal_run", None)
+    if not callable(seal):
+        return []
+    result = seal()
+    if inspect.isawaitable(result):
+        result = await result
+    return list(result) if isinstance(result, list) else []
 
 
 async def _maybe_await(result: Any) -> None:

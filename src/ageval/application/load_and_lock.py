@@ -15,7 +15,7 @@ from typing import Any
 
 from ageval.agents.refs import package_root_from_agent_ref
 from ageval.config.capabilities import CapabilityCatalog
-from ageval.config.checks import reject_env_interpolation
+from ageval.config.checks import reject_task_env_interpolation
 from ageval.config.constants import DEFAULTS
 from ageval.config.dataset import load_dataset_manifest
 from ageval.config.digest import digest_payload
@@ -47,6 +47,7 @@ from ageval.config.profiles import (
 from ageval.config.provenance import merge_provenance, validate_provenance
 from ageval.config.shared import infer_dataset_root_from_task, validate_shared_layout
 from ageval.config.validate_common import validate_top_level_layout
+from ageval.config.validate_mcp import normalize_mcp_servers
 from ageval.config.validate_task import (
     collect_resolved_references,
 )
@@ -143,7 +144,7 @@ class ConfigCore:
                 ResolutionEntry(source="cli-override", pointer=pointer, note="explicit override")
             )
 
-        validate_document(
+        task_spec = validate_document(
             self._reader,
             merged,
             task_id=task_id,
@@ -151,6 +152,7 @@ class ConfigCore:
             capabilities=capabilities,
             require_task_scripts=layout != LAYOUT_HARBOR,
         )
+        mcp_rows = tuple(freeze(row) for row in normalize_mcp_servers(task_spec.mcp_servers))
         resolved_refs: dict[str, object] = dict(
             collect_resolved_references(self._reader, merged, root)
         )
@@ -240,6 +242,7 @@ class ConfigCore:
             extension_bindings=freeze(extension_bindings) if extension_bindings else None,
             force_build=force_build,
             acp_user_entries=freeze(user_entries) if user_entries is not None else None,
+            mcp_servers=mcp_rows,
         )
         return LockedTaskConfig(
             digest=digest_payload(provisional.canonical_payload()),
@@ -262,6 +265,7 @@ class ConfigCore:
             extension_bindings=provisional.extension_bindings,
             force_build=provisional.force_build,
             acp_user_entries=provisional.acp_user_entries,
+            mcp_servers=provisional.mcp_servers,
         )
 
     # --- steps ---------------------------------------------------------------
@@ -298,8 +302,9 @@ class ConfigCore:
                 f"cannot read task.yaml: {exc}",
                 location="task.yaml",
             ) from exc
-        reject_env_interpolation(text, what="task.yaml", location="task.yaml")
-        return dict(parse_yaml(text))
+        doc = dict(parse_yaml(text))
+        reject_task_env_interpolation(doc, what="task.yaml")
+        return doc
 
     @staticmethod
     def _apply_defaults(

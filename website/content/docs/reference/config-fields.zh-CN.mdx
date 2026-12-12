@@ -29,9 +29,40 @@ description: ageval.yaml、task.yaml 与 profiles.yaml 的字段定义、校验�
 | `agent_profiles` | 仅声明逻辑角色 `{id}`，不写具体 `executor` 或 `api_key` |
 | `limits` | `wall_time_seconds`（run 阶段，默认 300）、`environment_seconds`（默认 600）、`evaluate_seconds`（默认 600）、`agent_invocations`（仅计 run 阶段）、`agent_concurrency`（run 阶段最大并发调用数，默认 1） |
 | `artifacts.publishable` | 声明 `id`、`path`、`producer` |
+| `mcp_servers` | 可选，声明环境级 MCP 服务器列表，在 ACP、HTTP 与 Harbor 任务间共享 |
 | `evaluation` | 可选 `inputs`、`output` 及下表扩展字段 |
 | `provenance` | 可选上游来源与对齐声明 |
 | 禁止字段 | `harness`、`provider.kind`、`assurance`、`n_attempts`，以及角色上的 `executor` / `api_key` |
+
+### 环境级 `mcp_servers`
+
+在 `task.yaml`（或 Harbor 的 `[[environment.mcp_servers]]`，其中 `streamable-http` 自动映射为 `http`）中声明一次领域工具后，ACP 与 HTTP 执行器都会经由 ageval 录制代理访问同一台 MCP 服务器。
+
+```yaml
+mcp_servers:
+  - name: retail
+    transport: stdio
+    command: python3
+    args: ["retail_mcp_server.py"]
+    version: "1.0.0"
+    env:
+      RETAIL_STATE_PATH: artifacts/final-state.json
+      RETAIL_API_KEY: ${RETAIL_API_KEY}
+```
+
+| 字段 | 规则 |
+| --- | --- |
+| `name` | 唯一名称（匹配 `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`） |
+| `transport` | `stdio`、`http` 或 `sse` |
+| `command`、`args` | `stdio` 必填；`http` / `sse` 禁止填写 |
+| `url`、`headers` | `http` / `sse` 必填 `http(s)` 地址（禁止内嵌账号密码）；`stdio` 禁止填写 |
+| `env`、`headers` | 支持 `${ENV_NAME}` 引用，仅在启动时于内存中展开；明文密钥与 `${VAR:-default}` 默认值会在 `ageval lock` 阶段被拒绝 |
+| `version`、`digest` | 可选版本或摘要标识，写入 `activity.jsonl` |
+| `resettable` | 可选布尔值；`stdio`、本机回环及 Compose 内部服务默认为 `true`，外部 URL 默认为 `false` |
+| `direct` | `http` / `sse` 可选布尔值（默认 `false`）；`false` 时向 ACP 入口暴露 `stdio` 代理前端，`true` 时直连并校验 `agentCapabilities.mcpCapabilities` |
+
+- **生命周期与隔离**：MCP 服务器在 `environment` 阶段启动（此时评估目录尚未进入工作区），在 `seal_run` 阶段于产物采集和评分前刷盘停止，并在 `cleanup` 阶段确保清理。
+- **Docker `egress: llm`**：本地 `stdio`、回环地址（`127.0.0.1` / `localhost`）以及声明的 Compose 内部 MCP 端点在受控出口下保持可达；外部 MCP 域名不会被自动放行，必须显式写入 `egress_allow`。
 
 ### `evaluation.*` 可选字段
 

@@ -42,8 +42,32 @@ async def run(ctx: RunContext) -> RunTerminal:
 
 `session.invoke` accepts optional `tools` and `messages` arguments:
 - `openai-http` and `anthropic-http` executors return structured `tool_calls`.
-- ACP executors ignore the tool catalog and continue with text prompts.
+- ACP executors ignore the `tools` parameter and call any attached MCP servers natively.
 - Omitting both arguments performs standard prompt-only invocation.
+
+## Using environment-scoped MCP servers
+
+When `task.yaml` declares `mcp_servers`, use `ctx.mcp()` (or `ageval_sdk.McpClient`) in `run.py` so HTTP executors discover schemas and execute calls through the same recording proxy that serves ACP agents:
+
+```python
+mcp = ctx.mcp()
+openai_tools = await mcp.openai_tools()  # or await mcp.anthropic_tools()
+
+reply = await session.invoke(prompt, tools=openai_tools, messages=messages)
+for call in reply.get("tool_calls") or []:
+    res = await mcp.call_tool(
+        call["name"],
+        call["arguments"],
+        session=session,
+        tool_call_id=call["id"],
+        invocation_id=reply.get("invocation_id"),
+    )
+    messages.append(res.to_openai_message())  # or res.to_anthropic_block()
+```
+
+- Every MCP `tools/call` records redacted pre-effect (`in_flight`) and post-effect (`completed`) `tool_call` entries (`tool_kind: "mcp"`) in `activity.jsonl` identically for HTTP and ACP runs.
+- Stateful MCP servers flush declared artifacts during `seal_run` before harvest; `evaluator.py` remains the sole owner of `PASS` and `FAIL`.
+- See `examples/datasets/minimal-demo/tasks/tau2-mcp-min` for a complete task running on both `openai-http` and ACP.
 
 ## Native SSE streaming for HTTP executors
 

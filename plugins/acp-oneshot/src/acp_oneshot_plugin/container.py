@@ -34,6 +34,7 @@ from ageval.plugins.contrib.acp.hooks import (
 )
 
 WORKER_ENV = "AGEVAL_ACP_ONESHOT_WORKER"
+MCP_SERVERS_ENV = "AGEVAL_ACP_MCP_SERVERS"
 _BOOTSTRAP = (
     "import base64,gzip,os,sys;"
     "code=gzip.decompress(base64.b64decode(os.environ['AGEVAL_ACP_ONESHOT_WORKER']));"
@@ -81,6 +82,7 @@ class AcpOneshotBoxExecutor:
         credential_env_names: tuple[str, ...] | list[str],
         fixed_env: dict[str, str],
         descriptor: Any,
+        mcp_servers: list[dict[str, object]] | tuple[dict[str, object], ...] = (),
     ) -> None:
         self._host = host
         self._placement = placement
@@ -94,6 +96,7 @@ class AcpOneshotBoxExecutor:
         self.credential_env_names = tuple(credential_env_names)
         self.fixed_env = dict(fixed_env)
         self._descriptor = descriptor
+        self._mcp_servers = [dict(item) for item in mcp_servers]
         self._worker_b64 = _worker_blob()
 
     @staticmethod
@@ -211,6 +214,8 @@ class AcpOneshotBoxExecutor:
             if value:
                 env[str(key)] = str(value)
         env[WORKER_ENV] = self._worker_b64
+        if self._mcp_servers:
+            env[MCP_SERVERS_ENV] = json.dumps(self._mcp_servers, sort_keys=True)
         env.setdefault("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
         env.setdefault("LANG", "C.UTF-8")
         return env
