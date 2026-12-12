@@ -289,6 +289,7 @@ class InvocationHandle:
                         "finished_at": finished,
                     }
                 )
+                self.store._sync_index()
             except RedactionError as exc:
                 fail_meta = {
                     "schema": METADATA_SCHEMA_VERSION,
@@ -360,6 +361,16 @@ class AttemptEvidenceStore:
         index = self.root / "agent" / "events.jsonl"
         if not index.exists():
             index.write_text("", encoding="utf-8")
+        self._sync_index()
+
+    def _sync_index(self) -> None:
+        from ageval.evidence.index import upsert_attempt_for_dir
+
+        upsert_attempt_for_dir(
+            self.root,
+            dataset_root=self.dataset_root,
+            attempt_id=self.attempt_id,
+        )
 
     @property
     def locator(self) -> str:
@@ -372,6 +383,7 @@ class AttemptEvidenceStore:
     def write_lock_summary(self, lock_doc: dict[str, Any]) -> None:
         cleaned = redact_and_assert(lock_doc, extra_sentinels=self.sentinels)
         _atomic_write_json(self.root / "lock.json", cleaned)
+        self._sync_index()
 
     def append_agent_index(self, event: dict[str, Any]) -> None:
         cleaned = redact_and_assert(event, extra_sentinels=self.sentinels)
@@ -398,6 +410,7 @@ class AttemptEvidenceStore:
         cleaned = redact_and_assert(doc, extra_sentinels=self.sentinels)
         _atomic_write_json(self.root / "summary.json", cleaned)
         self._sealed_summary = True
+        self._sync_index()
 
     def sync_invocation_counters(self) -> None:
         """Continue seq numbers after a recovered process reopens the store."""

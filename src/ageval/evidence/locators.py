@@ -15,6 +15,7 @@ AGEVAL_DIR = ".ageval"
 RUNS_DIR = "runs"
 SUITE_RUNS_DIR = "suite-runs"
 CAMPAIGNS_DIR = "campaigns"
+INDEX_FILENAME = ".index.sqlite3"
 
 
 def run_locator(run_id: str) -> str:
@@ -40,6 +41,34 @@ def default_runs_root(dataset_root: Path | str) -> Path:
 def default_suite_runs_root(dataset_root: Path | str) -> Path:
     """Dataset-root suite job directory: ``<db>/.ageval/suite-runs``."""
     return Path(dataset_root) / ".ageval" / "suite-runs"
+
+
+def default_index_path(dataset_root: Path | str) -> Path:
+    """Derived SQLite index alongside ``.ageval/runs/``: ``<db>/.ageval/runs/.index.sqlite3``."""
+    return default_runs_root(dataset_root) / INDEX_FILENAME
+
+
+def infer_dataset_root(
+    run_dir: Path | str,
+    *,
+    dataset_root: Path | str | None = None,
+) -> Path | None:
+    """Infer dataset root from an Attempt run directory under ``.ageval/runs/<id>``.
+
+    Returns ``None`` when *dataset_root* is omitted and *run_dir* does not live
+    under a canonical ``.ageval/runs/<id>`` layout (e.g. standalone scratch dir).
+    """
+    if dataset_root is not None:
+        return Path(dataset_root).expanduser().resolve(strict=False)
+    path = Path(run_dir).expanduser().resolve(strict=False)
+    if path.parent.name != RUNS_DIR or path.parent.parent.name != AGEVAL_DIR:
+        return None
+    candidate = path.parent.parent.parent
+    if candidate.parent.name == "tasks":
+        outer = candidate.parent.parent
+        if (outer / AGEVAL_DIR).is_dir() or (outer / "ageval.yaml").is_file():
+            return outer
+    return candidate
 
 
 def safe_id_segment(value: str, *, field: str) -> str:

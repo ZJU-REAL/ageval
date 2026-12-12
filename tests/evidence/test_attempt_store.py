@@ -124,3 +124,175 @@ def test_summary_seals_a_portable_locator(tmp_path: Path) -> None:
     assert summary["evidence_root"] == store.locator
     assert summary["evidence_root"] == ".ageval/runs/sha256_test_run_r"
     assert not Path(summary["evidence_root"]).is_absolute()
+
+
+def test_derived_sqlite_index_wal_lifecycle_and_rebuild(tmp_path: Path) -> None:
+    import sqlite3
+
+    from ageval.evidence.attempt_record import archive_sealed_verdict, write_attempt_result
+    from ageval.evidence.index import EvidenceIndex
+    from ageval.evidence.locators import default_index_path
+
+    db = tmp_path / "db"
+    run_id = "run_indexed_001"
+    run_dir = db / ".ageval" / "runs" / run_id
+    store = AttemptEvidenceStore(root=run_dir, attempt_id="att_001", run_id=run_id, dataset_root=db)
+
+    db_path = default_index_path(db)
+    assert db_path.is_file()
+    with sqlite3.connect(str(db_path)) as conn:
+        mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
+    assert str(mode).lower() == "wal"
+
+    idx = EvidenceIndex(db)
+    row0 = idx.get_attempt(run_id, reconcile=False)
+    assert row0 is not None
+    assert row0.has_result is False
+    assert row0.attempt_id == "att_001"
+
+    store.write_lock_summary(
+        {
+            "task_id": "alpha",
+            "dataset_id": "test/suite-min",
+            "dataset_version": "0.1.0",
+            "environment": "docker",
+            "job_overlay": {
+                "environment": "docker",
+                "agent_profiles": {"solver": {"executor": "codex", "model": "gpt-test"}},
+            },
+        }
+    )
+    h = store.begin_invocation(profile_id="solver", executor_kind="codex", model="gpt-test")
+    h.seal(status="completed", final_response={"content": "ok", "usage": None}, latency_ms=2.0)
+    (run_dir / "trajectory.jsonl").write_text(
+        json.dumps(
+            {
+                "type": "terminal",
+                "usage": {
+                    "prompt_tokens": 120,
+                    "completion_tokens": 30,
+                    "cached_tokens": 40,
+                    "cost_usd": 0.005,
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    store.write_summary(
+        {
+            "result": {"status": "PASS", "score": 1.0, "kind": "docker"},
+            "phase_timing": {
+                "total_ms": 4200.0,
+                "started_at": "2026-08-20T10:00:00Z",
+                "finished_at": "2026-08-20T10:00:04Z",
+            },
+            "facts": [],
+        }
+    )
+    write_attempt_result(
+        run_dir,
+        {"task_id": "alpha", "status": "PASS", "score": 1.0, "kind": "docker", "exit_code": 0},
+    )
+
+    row1 = idx.get_attempt(run_id, reconcile=False)
+    assert row1 is not None
+    assert row1.has_result is True
+    assert row1.task_id == "alpha"
+    assert row1.dataset_id == "test/suite-min"
+    assert row1.dataset_version == "0.1.0"
+    assert row1.status == "PASS"
+    assert row1.score == 1.0
+    assert row1.agent_label == "codex"
+    assert row1.model_label == "gpt-test"
+    assert row1.environment == "docker"
+    assert row1.started_at == "2026-08-20T10:00:00Z"
+    assert row1.finished_at == "2026-08-20T10:00:04Z"
+    assert row1.duration_ms == 4200.0
+    assert row1.prompt_tokens == 120
+    assert row1.completion_tokens == 30
+    assert row1.cached_tokens == 40
+    assert row1.cost_usd == pytest.approx(0.005)
+    assert row1.dir_mtime_ns > 0
+
+    # Deleting SQLite file rebuilds cleanly from canonical disk files.
+    db_path.unlink()
+    rebuilt = idx.get_attempt(run_id)
+    assert rebuilt is not None
+    assert rebuilt.status == "PASS"
+    assert rebuilt.prompt_tokens == 120
+    assert rebuilt.duration_ms == 4200.0
+    assert db_path.is_file()
+
+    # Corrupt SQLite file auto-recovers and rebuilds from disk.
+    db_path.write_bytes(b"not a valid sqlite database")
+    recovered = idx.list_attempts()
+    assert len(recovered) == 1
+    assert recovered[0].run_id == run_id
+    assert recovered[0].status == "PASS"
+
+    # Archiving sealed verdict flips has_result back to False in the index.
+    archive_sealed_verdict(run_dir)
+    archived = idx.get_attempt(run_id, reconcile=False)
+    assert archived is not None
+    assert archived.has_result is False
+
+
+def test_derived_sqlite_index_reconciles_edits_deletes_and_concurrency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+    from concurrent.futures import ThreadPoolExecutor
+
+    import ageval.evidence.index as index_mod
+    from ageval.evidence.attempt_record import write_attempt_result
+    from ageval.evidence.index import EvidenceIndex
+
+    db = tmp_path / "db"
+
+    def _create_run(i: int) -> str:
+        rid = f"run_conc_{i:02d}"
+        run_dir = db / ".ageval" / "runs" / rid
+        store = AttemptEvidenceStore(root=run_dir, attempt_id=rid, run_id=rid, dataset_root=db)
+        store.write_lock_summary(
+            {"task_id": f"task_{i}", "dataset_id": "test/ds", "dataset_version": "0.1.0"}
+        )
+        write_attempt_result(run_dir, {"task_id": f"task_{i}", "status": "PASS", "score": 1.0})
+        return rid
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        rids = list(pool.map(_create_run, range(8)))
+
+    idx = EvidenceIndex(db)
+    idx.sync_attempts()
+    assert {r.run_id for r in idx.list_attempts(sync=False)} == set(rids)
+
+    # Warm sync must not re-read JSON files for unchanged directories.
+    reads: list[Path] = []
+    real_read = index_mod._read_json_dict
+
+    def _spy(path: Path) -> tuple[bool, dict[str, object] | None]:
+        reads.append(path)
+        return real_read(path)
+
+    monkeypatch.setattr(index_mod, "_read_json_dict", _spy)
+    idx.sync_attempts()
+    assert reads == []
+
+    # In-place file modification is detected via stat signature and re-indexed.
+    target = db / ".ageval" / "runs" / rids[0] / "result.json"
+    target.write_text(
+        json.dumps({"task_id": "task_0", "status": "FAIL", "score": 0.0}) + "\n",
+        encoding="utf-8",
+    )
+    updated = idx.get_attempt(rids[0])
+    assert updated is not None
+    assert updated.status == "FAIL"
+    assert updated.score == 0.0
+    assert any(p == target for p in reads)
+
+    # Deleting a directory on disk prunes the row on next sync.
+    shutil.rmtree(db / ".ageval" / "runs" / rids[1])
+    rows = idx.list_attempts()
+    assert rids[1] not in {r.run_id for r in rows}
+    assert len(rows) == 7
