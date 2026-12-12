@@ -6,12 +6,14 @@ import json
 import os
 import threading
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from ageval.evidence.locators import portable_run_locator
+from ageval.evidence.projection import build_trial_projection
 from ageval.evidence.redaction import (
     RedactionError,
     assert_clean,
@@ -395,6 +397,14 @@ class AttemptEvidenceStore:
             "evidence_root": self.locator,
             **summary,
         }
+        if "projection" not in doc:
+            raw_result = doc.get("result")
+            raw_timing = doc.get("phase_timing")
+            doc["projection"] = build_trial_projection(
+                self.root,
+                result=raw_result if isinstance(raw_result, Mapping) else None,
+                phase_timing=raw_timing if isinstance(raw_timing, Mapping) else None,
+            )
         cleaned = redact_and_assert(doc, extra_sentinels=self.sentinels)
         _atomic_write_json(self.root / "summary.json", cleaned)
         self._sealed_summary = True

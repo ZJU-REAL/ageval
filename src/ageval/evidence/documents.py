@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import types
 from dataclasses import dataclass, field, fields
-from typing import Any, Literal, get_args, get_origin, get_type_hints
+from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
 
 from ageval.evidence.schema import SUMMARY_SCHEMA_VERSION
 
 UsageReason = Literal["not_reported", "lost_on_timeout", "parse_failed", "partial"]
 ResultStatus = Literal["PASS", "FAIL", "ERROR"]
+CacheRelation = Literal["inclusion", "disjoint"]
 
 _SCHEMA_ID = "ageval.evidence.documents"
 _JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
@@ -147,6 +148,108 @@ class FactDocument:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class UsageProjection:
+    """Normalized observational usage with cache heuristic and display label."""
+
+    input_tokens: int | None = _null()
+    output_tokens: int | None = _null()
+    total_tokens: int | None = _null()
+    cached_read_tokens: int | None = _null()
+    cached_write_tokens: int | None = _null()
+    cache_hit_rate: float | None = _null()
+    cache_relation: CacheRelation | None = _null()
+    display_input_tokens: int | None = _null()
+    cost_amount: float | None = _null()
+    cost_currency: str | None = _null()
+    context_used: int | None = _null()
+    context_size: int | None = _null()
+    label: str | None = _null()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ActorSummaryProjection:
+    """Per-profile display row sealed at summary time."""
+
+    role: str
+    agent: str
+    model: str | None = _null()
+    reasoning_effort: str | None = _null()
+    profile_id: str
+    executor_kind: str | None = _null()
+    invokes: int
+    latency_ms_sum: float | None = _null()
+    time_label: str | None = _null()
+    usage: UsageProjection | None = _null()
+    usage_label: str | None = _null()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TokenTimingSegment:
+    """One bar segment in ``ageval.token_timing/1``."""
+
+    id: Literal["cached_input", "uncached_input", "output"]
+    label: str
+    tokens: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TokenTimingDocument:
+    """Aggregated token bar across actors."""
+
+    schema: Literal["ageval.token_timing/1"]
+    segments: list[TokenTimingSegment]
+    total_tokens: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CheckCountsProjection:
+    """Observational counts from ``evaluation/checks.json`` — never PASS."""
+
+    total: int
+    passed: int
+    failed: int
+    error: int
+    other: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TrajectoryCountsProjection:
+    """Observational row counts from ``trajectory.jsonl``."""
+
+    total: int
+    turns: int
+    tool_calls: int
+    observations: int
+    terminals: int
+    permission_decisions: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TrialProjection:
+    """Canonical trial display projection sealed onto ``summary.json``."""
+
+    schema: Literal["ageval.trial.projection/1"]
+    actors: list[ActorSummaryProjection]
+    framework: str | None = _null()
+    executor_kind: str | None = _null()
+    environment: str | None = _null()
+    agent_label: str | None = _null()
+    model_label: str | None = _null()
+    duration: str | None = _null()
+    started: str | None = _null()
+    usage: UsageProjection | None = _null()
+    token_timing: TokenTimingDocument | None = _null()
+    check_counts: CheckCountsProjection | None = _null()
+    trajectory_counts: TrajectoryCountsProjection | None = _null()
+    dataset_id: str | None = _null()
+    dataset_version: str | None = _null()
+    dataset_ref: str | None = _null()
+    upstream_url: str | None = _null()
+    upstream_name: str | None = _null()
+    upstream_ref: str | None = _null()
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class SummaryDocument:
     """``summary.json``."""
 
@@ -161,6 +264,7 @@ class SummaryDocument:
     extra: dict[str, Any] | None = _omit()
     fork: ForkProvenance | None = _omit()
     replay: ReplayProvenance | None = _omit()
+    projection: TrialProjection | None = _omit()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -212,7 +316,7 @@ ROOT_DOCUMENTS: tuple[type, ...] = (
 
 def _union_args(tp: Any) -> tuple[Any, ...] | None:
     origin = get_origin(tp)
-    if origin is types.UnionType:
+    if origin is types.UnionType or origin is Union:
         return get_args(tp)
     return None
 

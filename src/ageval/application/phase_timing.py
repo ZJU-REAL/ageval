@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from ageval.evidence.usage import format_duration_ms as format_duration_ms
+
 TIMING_SCHEMA = "ageval.phase_timing/1"
 
 # Canonical order for bars / summary.
@@ -69,24 +71,3 @@ def timing_from_facts(facts: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     if finished_at is not None:
         out["finished_at"] = finished_at
     return out
-
-
-def format_duration_ms(ms: float | None) -> str | None:
-    """Human label like Harbor (``1m 12s``, ``4m 27s``, ``830ms``)."""
-    if ms is None or not isinstance(ms, int | float) or isinstance(ms, bool):
-        return None
-    if ms < 0:
-        ms = 0.0
-    if ms < 1000:
-        return f"{int(round(ms))}ms"
-    total_s = ms / 1000.0
-    if total_s < 60:
-        if total_s < 10:
-            return f"{total_s:.1f}s"
-        return f"{int(round(total_s))}s"
-    minutes = int(total_s // 60)
-    seconds = int(round(total_s - minutes * 60))
-    if seconds == 60:
-        minutes += 1
-        seconds = 0
-    return f"{minutes}m {seconds:02d}s" if seconds else f"{minutes}m"
