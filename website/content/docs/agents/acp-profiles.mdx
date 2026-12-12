@@ -57,6 +57,13 @@ Each entry reports three readiness signals:
 - Entries requiring API keys (such as `pi`) fail `--probe` and session startup when credentials are missing; OAuth or locally logged-in entries emit a warning only.
 - **Allowlist environment projection:** Child processes receive only allowlisted variables (`PATH`, `HOME`, `LANG`, declared entry credential names, and bound `api_key` / `base_url`). Undeclared host tokens are never exposed to the entry.
 
+## Task MCP servers on ACP
+
+Tasks declaring `mcp_servers` in `task.yaml` (or Harbor `task.toml`) attach automatically to both `executor: acp` and `executor: acp-oneshot` via `session/new` and `session/load`:
+
+- **Default `stdio` proxy front-end:** ageval wraps `stdio`, `http`, and `sse` upstream servers behind a `stdio` recording proxy so ACP entries that only implement `stdio` work without transport gaps, while keeping `${ENV_NAME}` secrets out of the ACP session environment.
+- **Explicit direct HTTP/SSE (`direct: true`):** When a server sets `direct: true`, ageval checks `agentCapabilities.mcpCapabilities` during `initialize` and fails immediately with `mcp_transport_unsupported` if the entry does not advertise that transport.
+
 ## Switching at runtime
 
 ```bash

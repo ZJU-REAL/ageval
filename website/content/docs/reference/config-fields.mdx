@@ -29,9 +29,40 @@ Every manifest declares its version via `format`; unknown formats fail fast at `
 | `agent_profiles` | Logical role IDs (`{id}`) only; no `executor` or `api_key` |
 | `limits` | `wall_time_seconds` (run, default 300), `environment_seconds` (default 600), `evaluate_seconds` (default 600), `agent_invocations` (run phase only), `agent_concurrency` (simultaneous run-phase invokes, default 1) |
 | `artifacts.publishable` | `id`, `path`, `producer` |
+| `mcp_servers` | Optional list of environment-scoped MCP servers shared across ACP, HTTP, and Harbor |
 | `evaluation` | Optional `inputs`, `output`, and extended fields below |
 | `provenance` | Optional upstream attribution |
 | Forbidden | `harness`, `provider.kind`, `assurance`, `n_attempts`, and role-level `executor` / `api_key` |
+
+### Environment-scoped `mcp_servers`
+
+Declare domain tools once in `task.yaml` (or Harbor `[[environment.mcp_servers]]`, where `streamable-http` maps to `http`) so both ACP and HTTP executors talk to the same server through ageval's recording proxy.
+
+```yaml
+mcp_servers:
+  - name: retail
+    transport: stdio
+    command: python3
+    args: ["retail_mcp_server.py"]
+    version: "1.0.0"
+    env:
+      RETAIL_STATE_PATH: artifacts/final-state.json
+      RETAIL_API_KEY: ${RETAIL_API_KEY}
+```
+
+| Field | Rules |
+| --- | --- |
+| `name` | Unique identifier (`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`) |
+| `transport` | `stdio`, `http`, or `sse` |
+| `command`, `args` | Required for `stdio`; forbidden on `http` / `sse` |
+| `url`, `headers` | Required `http(s)` URL for `http` / `sse` (no embedded credentials); forbidden on `stdio` |
+| `env`, `headers` | Accept `${ENV_NAME}` locators resolved only in memory at start time; plaintext secrets and `${VAR:-default}` fallbacks fail `ageval lock` |
+| `version`, `digest` | Optional server identity metadata recorded in `activity.jsonl` |
+| `resettable` | Optional boolean; defaults to `true` for `stdio`, loopback, and compose-internal URLs, and `false` for external URLs |
+| `direct` | Optional boolean on `http` / `sse` (default `false`); `false` exposes a `stdio` proxy front-end to ACP entries, while `true` passes the endpoint directly and requires `agentCapabilities.mcpCapabilities` |
+
+- **Lifecycle and isolation:** Declared servers start during `environment` before `evaluation/` exists in the workspace, flush and stop at `seal_run` before artifact harvest and grading, and always tear down in `cleanup`.
+- **Docker `egress: llm`:** Local `stdio`, loopback (`127.0.0.1` / `localhost`), and declared compose-internal MCP endpoints stay reachable without opening general internet egress. External MCP URLs are never auto-allowed and must be explicitly listed in `egress_allow`.
 
 ### Optional `evaluation.*` fields
 

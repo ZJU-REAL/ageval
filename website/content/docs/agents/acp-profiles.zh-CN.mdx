@@ -57,6 +57,13 @@ ageval executors -v
 - 需要 API Key 的入口（如 `pi`）在缺少凭据时，`--probe` 或会话初始化会直接失败；支持 OAuth 或本地登录的入口仅给出警告。
 - **最小环境变量投影**：子进程仅接收白名单内的环境变量（`PATH`、`HOME`、`LANG`、入口声明的凭据变量名以及配置中的 `api_key` / `base_url`），宿主环境中其他未声明的 token 不会泄漏进 Agent 进程。
 
+## 在 ACP 上使用任务 MCP 服务器
+
+任务在 `task.yaml`（或 Harbor `task.toml`）中声明的 `mcp_servers` 会通过 `session/new` 与 `session/load` 自动挂载到 `executor: acp` 和 `executor: acp-oneshot`：
+
+- **默认 `stdio` 代理前端**：ageval 默认通过 `stdio` 录制代理桥接上游 `stdio`、`http` 与 `sse` 服务器，确保仅支持 `stdio` 的 ACP 入口也能开箱即用，同时不把 `${ENV_NAME}` 凭据暴露给 ACP 会话环境。
+- **显式直连 HTTP/SSE（`direct: true`）**：当服务器配置 `direct: true` 时，ageval 会在 `initialize` 阶段检查 `agentCapabilities.mcpCapabilities`，若入口未声明支持该传输方式，则直接以 `mcp_transport_unsupported` 报错中止。
+
 ## 运行期切换
 
 ```bash
