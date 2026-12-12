@@ -789,7 +789,18 @@ def _persist_replay_input(
     winner = graph.winners.get(EXECUTOR) if graph is not None else None
     impl = getattr(winner, "impl", None) or BaseExecutor
     classify = getattr(impl, "classify_replay_actions", BaseExecutor.classify_replay_actions)
+    raw_mcp = lock_doc.get("mcp_servers")
+    mcp_servers = (
+        [item for item in raw_mcp if isinstance(item, Mapping)]
+        if isinstance(raw_mcp, list | tuple)
+        else None
+    )
     write_replay_input(
         attempt_dir,
-        build_replay_input(records, identities_from_lock(lock_doc), classify),
+        build_replay_input(
+            records,
+            identities_from_lock(lock_doc),
+            classify,
+            mcp_servers=mcp_servers,
+        ),
     )
