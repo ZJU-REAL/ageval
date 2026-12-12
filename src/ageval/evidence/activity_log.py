@@ -40,6 +40,18 @@ class ActivityLog:
         self._next_seq = 1
         self._lock = threading.Lock()
 
+    def add_sentinels(self, values: Iterable[str]) -> None:
+        """Register additional runtime secret sentinels for redaction."""
+        extras = [s for s in values if s]
+        if not extras:
+            return
+        with self._lock:
+            existing = list(self.sentinels)
+            for item in extras:
+                if item not in existing:
+                    existing.append(item)
+            self.sentinels = tuple(existing)
+
     @classmethod
     def open(cls, path: Path, *, sentinels: Iterable[str] = ()) -> ActivityLog:
         log = cls(path, sentinels=sentinels)

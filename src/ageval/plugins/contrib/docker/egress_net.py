@@ -55,20 +55,29 @@ def parse_allowlist(raw: object) -> tuple[str, ...]:
     return ()
 
 
-def proxy_env_vars(proxy_url: str | None) -> dict[str, str]:
+def proxy_env_vars(
+    proxy_url: str | None,
+    *,
+    extra_no_proxy: Sequence[str] = (),
+) -> dict[str, str]:
     """Container environment variables routing HTTP(S) traffic through the proxy."""
     if not proxy_url:
         return {}
+    no_proxy_items = [LOOPBACK_NO_PROXY]
+    for item in extra_no_proxy:
+        cleaned = str(item).strip()
+        if cleaned and cleaned not in no_proxy_items:
+            no_proxy_items.append(cleaned)
+    no_proxy = ",".join(no_proxy_items)
     return {
         "HTTP_PROXY": proxy_url,
         "HTTPS_PROXY": proxy_url,
         "http_proxy": proxy_url,
         "https_proxy": proxy_url,
-        # Only loopback is exempt. It never leaves the box, so it is not a
-        # way around the proxy, and an entry that serves its own API on
-        # 127.0.0.1 (OpenCode's ACP adapter) cannot reach it otherwise.
-        "NO_PROXY": LOOPBACK_NO_PROXY,
-        "no_proxy": LOOPBACK_NO_PROXY,
+        # Loopback and declared compose-internal MCP endpoints stay exempt;
+        # external destinations still have to pass through the allowlist proxy.
+        "NO_PROXY": no_proxy,
+        "no_proxy": no_proxy,
         # Node's fetch (undici) ignores HTTP_PROXY unless this is set; pi and
         # opencode are Node entries, so without it they dial the gateway
         # directly and hang on the isolated network.
@@ -103,8 +112,12 @@ def existing_ipv4_subnets(docker_cli: DockerCli = docker) -> list[ipaddress.IPv4
     return out
 
 
-def pick_egress_subnet(docker_cli: DockerCli = docker) -> ipaddress.IPv4Network:
-    """Allocate a free ``/29`` subnet for the proxy's static ``--ip``.
+def pick_egress_subnet(
+    docker_cli: DockerCli = docker,
+    *,
+    prefixlen: int = 29,
+) -> ipaddress.IPv4Network:
+    """Allocate a free private subnet for the proxy's static ``--ip``.
 
     Docker rejects a static address on an auto-IPAM network, so the private
     egress bridge must be created with an explicit subnet that does not overlap
@@ -113,7 +126,7 @@ def pick_egress_subnet(docker_cli: DockerCli = docker) -> ipaddress.IPv4Network:
     existing = existing_ipv4_subnets(docker_cli)
     for _ in range(64):
         octets = uuid.uuid4().bytes[:2]
-        candidate = ipaddress.IPv4Network(f"10.{octets[0]}.{octets[1]}.0/29")
+        candidate = ipaddress.IPv4Network(f"10.{octets[0]}.{octets[1]}.0/{prefixlen}")
         if not any(candidate.overlaps(net) for net in existing):
             return candidate
     raise EnvironmentFailure(
@@ -210,9 +223,11 @@ class EgressNetwork:
         platform: str,
         docker_cli: DockerCli = docker,
         ensure_image_fn: Callable[..., str] | None = None,
+        extra_no_proxy: tuple[str, ...] = (),
     ) -> None:
         self.mode = mode
         self.allowlist = allowlist
+        self.extra_no_proxy = tuple(str(h).strip() for h in extra_no_proxy if str(h).strip())
         self._platform = platform
         self._docker = docker_cli
         self._ensure_image = ensure_image_fn
@@ -221,6 +236,7 @@ class EgressNetwork:
         self.network_id: str | None = None
         self.proxy: str | None = None
         self.proxy_url: str | None = None
+        self._sidecar_containers: list[str] = []
 
     @property
     def enabled(self) -> bool:
@@ -232,7 +248,7 @@ class EgressNetwork:
         return ["--label", f"{EGRESS_OWNER_LABEL}={self.owner}"]
 
     def env_vars(self) -> dict[str, str]:
-        return proxy_env_vars(self.proxy_url)
+        return proxy_env_vars(self.proxy_url, extra_no_proxy=self.extra_no_proxy)
 
     def handle_fields(self) -> dict[str, object]:
         return {
@@ -263,7 +279,7 @@ class EgressNetwork:
                 "environment_options_invalid",
                 "egress: llm cannot be combined with network_mode",
             )
-        if service is not None or on_compose_network:
+        if service is not None or (on_compose_network and not self.extra_no_proxy):
             raise EnvironmentFailure(
                 "environment_options_invalid",
                 "egress: llm cannot be combined with a compose sidecar network",
@@ -274,7 +290,14 @@ class EgressNetwork:
                 "egress: llm requires at least one bound base_url host",
             )
 
-    async def cut_over(self, container: str, *, probe_exec: ProbeExecFn) -> None:
+    async def cut_over(
+        self,
+        container: str,
+        *,
+        probe_exec: ProbeExecFn,
+        compose_network: str | None = None,
+        compose_sidecars: Sequence[tuple[str, str]] = (),
+    ) -> None:
         """Move *container* onto a private internal network backed by the allowlist proxy."""
         if not self.enabled:
             return
@@ -283,10 +306,12 @@ class EgressNetwork:
         # leaves something teardown can find and remove.
         self.network = f"ageval-egress-{uuid.uuid4().hex[:12]}"
         self.proxy = f"ageval-egress-proxy-{uuid.uuid4().hex[:12]}"
+        disconnect_net = compose_network if compose_network else "bridge"
         try:
-            proxy_ip = self._create_network()
+            proxy_ip = self._create_network(prefixlen=28 if compose_sidecars else 29)
             self._start_sidecar(proxy_ip)
-            self._join_network(container)
+            self._attach_compose_sidecars(compose_sidecars)
+            self._join_network(container, disconnect_network=disconnect_net)
             self._verify_membership(container)
             await self._await_ready(proxy_ip, container, probe_exec=probe_exec)
             self.network_id = network_id_of(self.network, self._docker)
@@ -346,21 +371,26 @@ class EgressNetwork:
         """Remove the sidecar and the private network, including partial startup."""
         network = self.network
         proxy = self.proxy
+        sidecars = list(self._sidecar_containers)
         self.network = None
         self.network_id = None
         self.proxy = None
         self.proxy_url = None
+        self._sidecar_containers.clear()
         if network and container:
             self._docker("network", "disconnect", "-f", network, container, timeout=60.0)
+        if network:
+            for sidecar_cid in sidecars:
+                self._docker("network", "disconnect", "-f", network, sidecar_cid, timeout=60.0)
         if proxy:
             self._docker("rm", "-f", proxy, timeout=120.0)
         if network:
             self._docker("network", "rm", network, timeout=120.0)
 
-    def _create_network(self) -> str:
+    def _create_network(self, *, prefixlen: int = 29) -> str:
         """Create one private IPv4 bridge with no gateway; return the proxy's address."""
         assert self.network is not None
-        subnet = pick_egress_subnet(self._docker)
+        subnet = pick_egress_subnet(self._docker, prefixlen=prefixlen)
         created = self._docker(
             "network",
             "create",
@@ -441,7 +471,27 @@ class EgressNetwork:
                 f"{(attached.stderr or attached.stdout).strip()[-300:]}",
             )
 
-    def _join_network(self, container: str) -> None:
+    def _attach_compose_sidecars(self, sidecars: Sequence[tuple[str, str]]) -> None:
+        assert self.network is not None
+        for alias, cid in sidecars:
+            attached = self._docker(
+                "network",
+                "connect",
+                "--alias",
+                alias,
+                self.network,
+                cid,
+                timeout=60.0,
+            )
+            if attached.returncode != 0:
+                raise EnvironmentFailure(
+                    "environment_egress_failed",
+                    f"compose MCP sidecar {alias!r} could not join the private egress network: "
+                    f"{(attached.stderr or attached.stdout).strip()[-300:]}",
+                )
+            self._sidecar_containers.append(cid)
+
+    def _join_network(self, container: str, *, disconnect_network: str = "bridge") -> None:
         assert self.network is not None
         joined = self._docker("network", "connect", self.network, container, timeout=60.0)
         if joined.returncode != 0:
@@ -450,11 +500,11 @@ class EgressNetwork:
                 "solver could not join the private egress network: "
                 f"{(joined.stderr or joined.stdout).strip()[-300:]}",
             )
-        left = self._docker("network", "disconnect", "bridge", container, timeout=60.0)
+        left = self._docker("network", "disconnect", disconnect_network, container, timeout=60.0)
         if left.returncode != 0:
             raise EnvironmentFailure(
                 "environment_egress_failed",
-                "solver could not leave the ordinary bridge: "
+                f"solver could not leave {disconnect_network!r}: "
                 f"{(left.stderr or left.stdout).strip()[-300:]}",
             )
 

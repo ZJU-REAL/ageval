@@ -116,6 +116,9 @@ def agent_environment_options(lock: LockedTaskConfig, graph: ExtensionGraph) -> 
     options = dict(winner.options or {}) if winner is not None else environment_options(lock)
     if str(options.get("egress") or "") == "llm":
         options["egress_allowlist"] = egress_allowlist(lock)
+        compose_mcp = mcp_compose_hosts(lock)
+        if compose_mcp:
+            options["egress_mcp_compose_hosts"] = compose_mcp
     if lock.environment == "docker":
         options.update(resource_options(thaw(lock.parameters), scoring=False))
     merge_attempt_declarations(options, thaw(lock.parameters))
@@ -176,6 +179,25 @@ def apply_harbor_box_options(
         from ageval.harbor.layout import expand_harbor_env
 
         options["main_environment"] = expand_harbor_env({str(k): str(v) for k, v in env.items()})
+
+
+def mcp_compose_hosts(lock: LockedTaskConfig) -> list[str]:
+    """Compose-internal MCP service hostnames exempt from ``egress: llm`` proxy."""
+    from urllib.parse import urlsplit
+
+    from ageval.config.validate_mcp import is_compose_internal_host
+
+    hosts: list[str] = []
+    for row in getattr(lock, "mcp_servers", ()) or ():
+        if str(row.get("transport") or "").lower() not in {"http", "sse"}:
+            continue
+        url = row.get("url")
+        if not isinstance(url, str) or not url.strip():
+            continue
+        host = (urlsplit(url.strip()).hostname or "").strip().lower().rstrip(".")
+        if host and is_compose_internal_host(host):
+            hosts.append(host)
+    return sorted(set(hosts))
 
 
 def egress_allowlist(lock: LockedTaskConfig) -> list[str]:

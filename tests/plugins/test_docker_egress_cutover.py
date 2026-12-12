@@ -154,16 +154,17 @@ class _FakeDaemon:
                 return subprocess.CompletedProcess(args, 1, stdout="", stderr="absent")
             return self._ok(args, json.dumps([row]))
         if args[:2] == ("network", "connect"):
-            net, target = args[2], args[3]
+            net, target = args[-2], args[-1]
             if target.startswith("ageval-egress-proxy") or target == "proxy":
                 nets = self.proxy.setdefault("NetworkSettings", {}).setdefault("Networks", {})  # type: ignore[union-attr]
                 nets[net] = {"NetworkID": f"id-{net}", "IPAddress": self.proxy_ip}
-            elif net != "bridge":
+            elif target == self.solver_name and net != "bridge":
                 self.solver_networks.append(net)
             return self._ok(args)
         if args[:2] == ("network", "disconnect"):
-            if args[2] in self.solver_networks:
-                self.solver_networks.remove(args[2])
+            net, target = args[-2], args[-1]
+            if target == self.solver_name and net in self.solver_networks:
+                self.solver_networks.remove(net)
             return self._ok(args)
         return self._ok(args)
 
@@ -775,3 +776,53 @@ async def test_readiness_failure_refused_and_stop_leaves_b_alone(
     assert "proxy-B" not in fake.removed
     assert "net-B" not in fake.removed
     assert fake.network and fake.proxy
+
+
+@pytest.mark.asyncio
+async def test_egress_compose_internal_mcp_reachable_and_external_not_auto_allowed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from ageval.application.attempt_runtime import egress_allowlist, mcp_compose_hosts
+    from ageval.config.model import freeze
+
+    fake = _patch(monkeypatch)
+    host = _host(tmp_path, egress_mcp_compose_hosts=["mcp-sidecar"])
+    await host.start()
+    fake.solver_networks = ["proj_default"]
+    await host._egress_net.cut_over(
+        str(host._container),
+        probe_exec=host._probe_exec,
+        compose_network="proj_default",
+        compose_sidecars=[("mcp-sidecar", "cid-mcp-sidecar")],
+    )
+    # Sidecar joined internal network with its compose alias; solver left proj_default.
+    assert any(call[:4] == ("network", "connect", "--alias", "mcp-sidecar") for call in fake.calls)
+    assert fake.has("network", "disconnect", "proj_default")
+    flags = host._env_flags({})
+    assert "NO_PROXY=127.0.0.1,localhost,::1,mcp-sidecar" in flags
+    assert "no_proxy=127.0.0.1,localhost,::1,mcp-sidecar" in flags
+
+    # Teardown disconnects sidecar before removing the private network.
+    await host.stop(delete=True)
+    assert any(
+        call[:3] == ("network", "disconnect", "-f") and "cid-mcp-sidecar" in call
+        for call in fake.calls
+    )
+
+    # External MCP URLs are NOT auto-added to egress_allowlist; compose hosts are extracted.
+    lock = SimpleNamespace(
+        agent_profiles=(freeze({"id": "s", "base_url": "https://api.openai.com/v1"}),),
+        job_overlay=freeze({"environment": "docker", "agent_profiles": {}}),
+        mcp_servers=(
+            freeze({"name": "local", "transport": "http", "url": "http://mcp-sidecar:8080/mcp"}),
+            freeze(
+                {"name": "ext", "transport": "http", "url": "https://external-mcp.example.com/mcp"}
+            ),
+        ),
+    )
+    assert mcp_compose_hosts(lock) == ["mcp-sidecar"]  # type: ignore[arg-type]
+    allow = egress_allowlist(lock)  # type: ignore[arg-type]
+    assert "api.openai.com" in allow
+    assert "external-mcp.example.com" not in allow

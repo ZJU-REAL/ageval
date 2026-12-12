@@ -168,3 +168,135 @@ async def test_on_phase_observer_on_phase_failure(
     assert all(phase != "evaluate" for _, phase in events)
     assert ("started", "record") in events
     assert ("started", "cleanup") in events
+
+
+@pytest.mark.asyncio
+async def test_mcp_lifecycle_environment_seal_run_flush_and_cleanup(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from ageval.config.model import freeze
+    from ageval.environments.protocol import BoxSpec
+    from ageval.evidence.activity_log import ActivityLog
+    from ageval.plugins.contrib.local.host import LocalHost
+    from ageval.plugins.protocol import ExtensionGraph
+    from ageval.plugins.registry import ExtensionRegistry
+    from ageval.plugins.services import ServiceTable
+    from ageval.runtime.cancellation import CancellationSignal
+
+    root = Path(tmp_path)
+    gold = root / "evaluation"
+    gold.mkdir()
+    (gold / "secret_gold.txt").write_text("GOLD_NEVER_SEEN", encoding="utf-8")
+
+    seed = root / "data"
+    seed.mkdir()
+    # Real stdio MCP server that checks gold is absent at startup and flushes state on EOF.
+    server_script = seed / "stateful_mcp.py"
+    server_script.write_text(
+        "import json, os, pathlib, sys\n"
+        "ws = pathlib.Path(os.getcwd())\n"
+        "gold_seen = (ws.parent / 'evaluation' / 'secret_gold.txt').exists()\n"
+        "secret_ok = os.environ.get('MCP_TOKEN') == 's3cr3t-mcp-token-xyz'\n"
+        "for raw in sys.stdin:\n"
+        "    line = raw.strip()\n"
+        "    if not line:\n"
+        "        continue\n"
+        "    msg = json.loads(line)\n"
+        "    if msg.get('method') == 'initialize':\n"
+        "        resp = {'jsonrpc': '2.0', 'id': msg['id'], 'result': {\n"
+        "            'protocolVersion': '2024-11-05',\n"
+        "            'capabilities': {'tools': {}},\n"
+        "            'serverInfo': {'name': 'demo', 'version': '2.3.4'},\n"
+        "        }}\n"
+        "        sys.stdout.write(json.dumps(resp) + '\\n')\n"
+        "        sys.stdout.flush()\n"
+        "out = ws / 'artifacts' / 'flushed.json'\n"
+        "out.parent.mkdir(parents=True, exist_ok=True)\n"
+        "out.write_text(json.dumps({'gold_seen': gold_seen, 'secret_ok': secret_ok}))\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("MCP_TEST_SECRET", "s3cr3t-mcp-token-xyz")
+    host = LocalHost(
+        spec=BoxSpec(attempt_root=root / "box", task_root=root, repo_root=root),
+    )
+    lock = SimpleNamespace(
+        force_build=False,
+        limits=freeze({"environment_seconds": 60, "wall_time_seconds": 60}),
+        resolved_references=freeze(
+            {"artifacts": [{"id": "flushed", "path": "artifacts/flushed.json"}]}
+        ),
+        mcp_servers=(
+            freeze(
+                {
+                    "name": "stateful",
+                    "transport": "stdio",
+                    "command": sys.executable,
+                    "args": ["stateful_mcp.py"],
+                    "resettable": True,
+                    "env": {"MCP_TOKEN": "${MCP_TEST_SECRET}"},
+                }
+            ),
+        ),
+    )
+    evidence_dir = root / "evidence"
+    evidence_dir.mkdir()
+    activity = ActivityLog.open(evidence_dir / "activity.jsonl")
+    evidence = SimpleNamespace(
+        root=evidence_dir,
+        sentinels=[],
+        path=lambda rel: evidence_dir / rel,
+    )
+    ctx = AttemptCtx(
+        run_id="r",
+        trial_id="t",
+        attempt_id="a",
+        lock=lock,  # type: ignore[arg-type]
+        profile_id="p",
+        bindings=ExtensionGraph(profile_id="p", winners={}, chains={}, services={}, injects={}),
+        registry=ExtensionRegistry(),
+        services=ServiceTable(),
+        host=host,  # type: ignore[arg-type]
+        evidence=evidence,
+        cancellation=CancellationSignal(),
+        task_root=root,
+        dataset_root=root,
+        seed_dir=seed,
+        evaluation_src=gold,
+        activity=activity,
+    )
+
+    await environment.run(ctx)
+    assert ctx.mcp_runtime is not None
+    assert ctx.mcp_runtime.servers["stateful"].server_version == "2.3.4"
+    assert "s3cr3t-mcp-token-xyz" in evidence.sentinels
+    assert "s3cr3t-mcp-token-xyz" in activity.sentinels
+
+    async def fake_task(_ctx: AttemptCtx) -> dict[str, object]:
+        return {"ok": True}
+
+    monkeypatch.setattr(run, "_run_task_entry", fake_task)
+    await run.run(ctx)
+
+    # Flushed BEFORE harvest_workspace_artifacts copied it to task-artifacts!
+    harvested = evidence_dir / "task-artifacts" / "flushed.json"
+    assert harvested.is_file()
+    import json as _json
+
+    data = _json.loads(harvested.read_text(encoding="utf-8"))
+    assert data == {"gold_seen": False, "secret_ok": True}
+    assert ctx.mcp_runtime.sealed is True
+
+    # Cleanup guarantees teardown and surfaces errors as cleanup_warning.
+    class _BrokenMcp:
+        async def stop(self) -> list[str]:
+            raise RuntimeError("mcp_teardown_boom")
+
+    ctx.mcp_runtime = _BrokenMcp()
+    await cleanup.run(ctx)
+    warnings = [f for f in ctx.phase_facts if f.name == "cleanup_warning"]
+    assert warnings and "mcp_teardown_boom" in warnings[-1].detail["error"]

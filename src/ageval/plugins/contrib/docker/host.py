@@ -165,7 +165,9 @@ class DockerHost(BaseEnvironment):
             allowlist=egress_net.parse_allowlist(opts.get("egress_allowlist")),
             platform=self._platform,
             docker_cli=self._docker_sync,
+            extra_no_proxy=egress_net.parse_allowlist(opts.get("egress_mcp_compose_hosts")),
         )
+        self._compose_network: str | None = None
         self._transfer = transfer.DockerTransfer(
             root=self._root,
             compose=self._compose,
@@ -217,6 +219,7 @@ class DockerHost(BaseEnvironment):
             on_compose_network=plan.on_compose_network,
             service=plan.service,
         )
+        self._compose_network = plan.network if plan.on_compose_network else None
         name = f"ageval-{uuid.uuid4().hex[:12]}"
         run_argv = [
             "run",
@@ -325,7 +328,19 @@ class DockerHost(BaseEnvironment):
         self._assert_started()
         assert self._container is not None
         await transfer.restore_workspace_host_writable(self._exec_for_transfer)
-        await self._egress_net.cut_over(self._container, probe_exec=self._probe_exec)
+        compose_sidecars: list[tuple[str, str]] = []
+        if self._compose_network and self._egress_net.extra_no_proxy:
+            for alias in self._egress_net.extra_no_proxy:
+                if "." in alias:
+                    continue
+                cid = self._compose.sidecar_container_id(alias)
+                compose_sidecars.append((alias, cid))
+        await self._egress_net.cut_over(
+            self._container,
+            probe_exec=self._probe_exec,
+            compose_network=self._compose_network,
+            compose_sidecars=compose_sidecars,
+        )
 
     # --- transport -----------------------------------------------------------
 

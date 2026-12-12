@@ -73,6 +73,8 @@ class AttemptCtx:
     environment_src: Path | None = None
     evaluation_src: Path | None = None
     agent_service: Any = None
+    # Environment-scoped MCP runtime & proxy (started in environment, sealed before harvest).
+    mcp_runtime: Any = None
     deadline_monotonic: float | None = None
     keep_workspace: bool = False
     keep_vendor_raw: bool = False

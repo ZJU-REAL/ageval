@@ -133,6 +133,8 @@ async def run(ctx: AttemptCtx) -> None:
     ctx.assert_deadline()
     await emit(ctx, ENVIRONMENT_SETUP)
     ctx.assert_deadline()
+    await _start_mcp_servers(ctx)
+    ctx.assert_deadline()
     if ctx.fork_checkpoint_seq is not None:
         await _restore_fork_cut(ctx)
     elif ctx.recovery_rebuild:
@@ -142,3 +144,26 @@ async def run(ctx: AttemptCtx) -> None:
         from ageval.attempt.recover import publish_environment_handle
 
         publish_environment_handle(ctx)
+
+
+async def _start_mcp_servers(ctx: AttemptCtx) -> None:
+    """Start declared box-local MCP servers before egress cutover, with zero gold access."""
+    lock = getattr(ctx, "lock", None)
+    raw_servers = getattr(lock, "mcp_servers", None) if lock is not None else None
+    if not raw_servers:
+        return
+    from ageval.config.model import thaw
+    from ageval.runtime.mcp_runtime import McpRuntimeManager
+
+    mgr = McpRuntimeManager()
+    await mgr.start(ctx.host, server_specs=thaw(raw_servers))
+    if mgr.sentinels:
+        evidence = getattr(ctx, "evidence", None)
+        if evidence is not None and isinstance(getattr(evidence, "sentinels", None), list):
+            for secret in mgr.sentinels:
+                if secret not in evidence.sentinels:
+                    evidence.sentinels.append(secret)
+        if ctx.activity is not None and callable(getattr(ctx.activity, "add_sentinels", None)):
+            ctx.activity.add_sentinels(mgr.sentinels)
+    ctx.mcp_runtime = mgr
+    ctx.record_fact("mcp_servers_started", {"names": list(mgr.servers)})
