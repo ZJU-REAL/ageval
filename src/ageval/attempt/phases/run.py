@@ -65,7 +65,7 @@ async def run(ctx: AttemptCtx) -> None:
     finally:
         if ctx.agent_service is not None:
             await _seal_run_agent_service(ctx)
-        if ctx.mcp_runtime is not None:
+        if getattr(ctx, "mcp_runtime", None) is not None:
             mcp_errors = await _seal_run_mcp(ctx)
             ctx.record_fact(
                 "mcp_servers_sealed",

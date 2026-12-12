@@ -438,7 +438,8 @@ class AcpExecutor(BaseExecutor):
 
     def _acp_mcp_servers(self) -> list[Any]:
         """Convert resolved proxy/direct descriptors into ``acp.schema`` MCP server models."""
-        if not self._mcp_servers:
+        configured = getattr(self, "_mcp_servers", ())
+        if not configured:
             return []
         from acp.schema import (
             EnvVariable,
@@ -449,7 +450,7 @@ class AcpExecutor(BaseExecutor):
         )
 
         out: list[Any] = []
-        for desc in self._mcp_servers:
+        for desc in configured:
             name = str(desc.get("name") or "")
             transport = str(desc.get("transport") or "stdio").lower()
             if transport in {"http", "sse"}:

@@ -37,8 +37,9 @@ async def run(ctx: AttemptCtx) -> None:
         return
     delete = not ctx.keep_workspace
     errors: list[str] = []
-    if ctx.mcp_runtime is not None:
-        stop_mcp = getattr(ctx.mcp_runtime, "stop", None)
+    mcp_runtime = getattr(ctx, "mcp_runtime", None)
+    if mcp_runtime is not None:
+        stop_mcp = getattr(mcp_runtime, "stop", None)
         if callable(stop_mcp):
             try:
                 raw_result = stop_mcp()
