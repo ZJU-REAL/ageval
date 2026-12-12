@@ -225,6 +225,9 @@ def mcp_server_fingerprints(
         digest = _text(raw.get("digest"))
         if digest:
             entry["digest"] = digest
+        image = _text(raw.get("image"))
+        if image:
+            entry["image"] = image
         raw_env = raw.get("env")
         if isinstance(raw_env, Mapping) and raw_env:
             entry["env"] = {str(k): str(v) for k, v in sorted(raw_env.items())}
