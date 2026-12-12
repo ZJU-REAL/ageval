@@ -153,6 +153,12 @@ def test_delete_suite_cascades_attempts(tmp_path: Path) -> None:
     assert leftover.is_dir()
     assert not (db / ".ageval" / "suite-runs" / job_id).exists()
     assert not (db / ".ageval" / "runs" / "run_a").exists()
+    from ageval.evidence.index import EvidenceIndex
+
+    idx = EvidenceIndex(db)
+    assert idx.get_suite(job_id, reconcile=False) is None
+    assert idx.get_attempt("run_a", reconcile=False) is None
+    assert idx.get_attempt("run_other", reconcile=False) is not None
 
 
 def test_delete_suite_cascades_previous_attempts(tmp_path: Path) -> None:

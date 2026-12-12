@@ -39,6 +39,9 @@ def write_attempt_result(run_dir: Path | str, doc: dict[str, Any]) -> Path:
     raw = json.dumps(doc, sort_keys=True, indent=2, ensure_ascii=False, default=str) + "\n"
     tmp.write_text(raw, encoding="utf-8")
     os.replace(tmp, path)
+    from ageval.evidence.index import upsert_attempt_for_dir
+
+    upsert_attempt_for_dir(run_dir)
     return path
 
 
@@ -83,6 +86,9 @@ def archive_sealed_verdict(run_dir: Path | str) -> SealedArchive:
     if trajectory.is_file():
         archived_trajectory = f"trajectory.sealed-{index}.jsonl"
         os.replace(trajectory, root / archived_trajectory)
+    from ageval.evidence.index import upsert_attempt_for_dir
+
+    upsert_attempt_for_dir(root)
     return {
         "index": index,
         "archived_result": archived_result,

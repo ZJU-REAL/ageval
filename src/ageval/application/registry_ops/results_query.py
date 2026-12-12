@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +15,9 @@ from ageval.application.registry_ops.results_inspect import (
     local_suite_item,
     resolve_suite_dir,
 )
+from ageval.application.suite import document as suite_document
 from ageval.config.errors import ConfigError
+from ageval.evidence.index import EvidenceIndex, IndexedSuite
 from ageval.evidence.locators import default_suite_runs_root
 from ageval.registry.client import RegistryError
 from ageval.registry.resolve import resolve_dataset_root
@@ -147,6 +149,55 @@ def export_suite_profiles(
     }
 
 
+def _project_suite_metrics(
+    summary: Mapping[str, object],
+) -> tuple[Mapping[str, object], list[dict[str, object]]]:
+    metrics, refs = suite_document.metrics_and_refs(dict(summary))
+    return metrics, [dict(ref) for ref in refs]
+
+
+def _local_suite_item_from_index(row: IndexedSuite, *, suite_dir: Path) -> dict[str, object]:
+    metrics: dict[str, object] = (
+        dict(row.metrics)
+        if isinstance(row.metrics, dict) and row.metrics
+        else {
+            "pass_rate": 0.0,
+            "mean_score": 0.0,
+            "n_tasks": 0,
+            "n_pass": 0,
+            "n_fail": 0,
+            "n_error": 0,
+            "missing_score_as": 0.0,
+        }
+    )
+    item: dict[str, object] = {
+        "suite_run_id": row.suite_run_id or row.dir_name,
+        "dataset_id": row.dataset_id,
+        "dataset_version": row.dataset_version,
+        "visibility": "local",
+        "pass_rate": metrics.get("pass_rate"),
+        "mean_score": metrics.get("mean_score"),
+        "metrics": metrics,
+        "task_refs": [dict(ref) for ref in row.task_refs],
+        "agent_label": row.agent_label,
+        "model_label": row.model_label,
+        "exit_code": row.exit_code,
+        "summary_path": str(suite_dir / "summary.json"),
+        "source": "local",
+        "note": "per-task evaluator verdicts only; no suite-level PASS",
+        "actors_summary": [dict(a) for a in row.actors_summary],
+    }
+    if row.config_fingerprint:
+        item["config_fingerprint"] = row.config_fingerprint
+    if row.config_homogeneous is not None:
+        item["config_homogeneous"] = row.config_homogeneous
+    if row.job_overlay:
+        item["job_overlay"] = dict(row.job_overlay)
+    if row.plugins:
+        item["plugins"] = [dict(p) for p in row.plugins]
+    return item
+
+
 def list_suite_results(
     client_factory: ClientFactory,
     *,
@@ -158,21 +209,14 @@ def list_suite_results(
     if local is not None:
         root = resolve_dataset_root(local)
         suite_root = default_suite_runs_root(root)
-        items: list[Any] = []
-        if suite_root.is_dir():
-            for child in sorted(suite_root.iterdir(), key=lambda p: p.name, reverse=True):
-                if not child.is_dir():
-                    continue
-                if not (child / "summary.json").is_file():
-                    continue
-                try:
-                    summary = load_suite_summary(child)
-                except ConfigError:
-                    continue
-                item = local_suite_item(summary, suite_dir=child)
-                if dataset_id and item.get("dataset_id") != dataset_id:
-                    continue
-                items.append(item)
+        rows = EvidenceIndex(root).list_suites(
+            metrics_projector=_project_suite_metrics,
+            dataset_id=dataset_id,
+            summary_only=True,
+        )
+        items: list[Any] = [
+            _local_suite_item_from_index(row, suite_dir=suite_root / row.dir_name) for row in rows
+        ]
         return {"ok": True, "items": items, "count": len(items), "source": "local"}
 
     client = client_factory(registry_url=registry_url, require_token=True, accept_results_url=True)

@@ -148,3 +148,92 @@ def test_http_removed_package_browse_404(viewer_server: str) -> None:
         with pytest.raises(HTTPError) as ei:
             urlopen(f"{viewer_server}{path}", timeout=5)  # noqa: S310
         assert ei.value.code == 404
+
+
+def test_http_jobs_and_task_endpoints_backed_by_sqlite_index(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import shutil
+
+    import ageval.evidence.index as index_mod
+    from ageval.evidence.locators import default_index_path
+    from ageval.viewer import trials
+
+    db = tmp_path / "db"
+    shutil.copytree(SUITE, db, ignore=shutil.ignore_patterns(".ageval"))
+    suite_dir = db / ".ageval" / "suite-runs" / "suite_http_001"
+    suite_dir.mkdir(parents=True)
+    (suite_dir / "summary.json").write_text(
+        json.dumps(
+            {
+                "schema": "ageval.suite.summary/1",
+                "suite_run_id": "suite_http_001",
+                "dataset_id": "test/suite-min",
+                "dataset_version": "0.1.0",
+                "created_at": "2026-08-20T10:00:00Z",
+                "tasks": [{"task_id": "alpha", "status": "PASS", "score": 1.0, "run_id": "run_h1"}],
+                "task_refs": [
+                    {"task_id": "alpha", "status": "PASS", "score": 1.0, "run_id": "run_h1"}
+                ],
+                "metrics": {"pass_rate": 1.0, "mean_score": 1.0, "n_tasks": 1, "n_pass": 1},
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    for rid, task_id in (("run_h1", "alpha"), ("run_standalone", "beta")):
+        run_dir = db / ".ageval" / "runs" / rid
+        run_dir.mkdir(parents=True)
+        (run_dir / "lock.json").write_text(
+            json.dumps(
+                {"task_id": task_id, "dataset_id": "test/suite-min", "dataset_version": "0.1.0"}
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        (run_dir / "result.json").write_text(
+            json.dumps({"task_id": task_id, "status": "PASS", "score": 1.0}) + "\n",
+            encoding="utf-8",
+        )
+
+    assets = _minimal_spa(tmp_path)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(db, assets))
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        first_jobs = _get_json(f"{base}/api/jobs")
+        first_detail = _get_json(f"{base}/api/jobs/suite_http_001")
+        first_single = _get_json(f"{base}/api/jobs/run_standalone")
+        first_task = trials.list_task_trials(db, "suite_http_001", "alpha")
+        assert default_index_path(db).is_file()
+        assert first_jobs["count"] == 2
+        assert first_detail["task_count"] == 1
+        assert first_single["task_count"] == 1
+        assert first_task["trials"][0]["has_evidence"] is True
+
+        reads: list[Path] = []
+        real_read = index_mod._read_json_dict
+
+        def _spy(path: Path) -> tuple[bool, dict[str, object] | None]:
+            reads.append(path)
+            return real_read(path)
+
+        monkeypatch.setattr(index_mod, "_read_json_dict", _spy)
+        assert _get_json(f"{base}/api/jobs") == first_jobs
+        assert _get_json(f"{base}/api/jobs/suite_http_001") == first_detail
+        assert _get_json(f"{base}/api/jobs/run_standalone") == first_single
+        assert (
+            trials.list_task_trials(db, "suite_http_001", "alpha")["trials"][0]["has_evidence"]
+            is True
+        )
+        assert reads == []
+
+        default_index_path(db).unlink()
+        assert _get_json(f"{base}/api/jobs") == first_jobs
+        assert default_index_path(db).is_file()
+        assert len(reads) > 0
+    finally:
+        server.shutdown()
+        server.server_close()

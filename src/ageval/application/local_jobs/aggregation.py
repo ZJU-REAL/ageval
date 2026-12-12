@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -13,21 +13,25 @@ from ageval.application.local_jobs.scanning import (
     ensure_task_refs,
     environment_from_overlay,
     environment_kind,
-    iter_attempt_dirs,
+    evidence_index,
     labels_from_lock,
     load_progress,
+    overlay_from_indexed_attempt,
     overlay_from_job_summary,
     phase_timing,
     read_json_object,
     reasoning_effort_from_summary,
     started_at,
     started_from_run_dir,
+    suite_root,
     task_dicts,
     task_timing,
 )
+from ageval.application.phase_timing import format_duration_ms
 from ageval.application.suite import document as suite_document
 from ageval.config.errors import ConfigError
 from ageval.evidence.identity import dataset_identity, dataset_ref
+from ageval.evidence.index import EvidenceIndex, IndexedAttempt, IndexedSuite
 
 
 def attempts_for_task(summary: Mapping[str, Any], task_id: str) -> list[dict[str, object]]:
@@ -77,6 +81,7 @@ def previous_entries(
     attempt_rows: list[dict[str, object]],
     *,
     dataset_root: Path | None = None,
+    attempt_cache: Mapping[str, IndexedAttempt] | None = None,
 ) -> list[dict[str, object]]:
     raw = ref.get("previous")
     items: list[dict[str, object]]
@@ -99,7 +104,7 @@ def previous_entries(
         rid = str(item.get("run_id") or "").strip()
         if not rid:
             continue
-        started = started_from_run_dir(dataset_root, rid)
+        started = started_from_run_dir(dataset_root, rid, attempt_cache=attempt_cache)
         if started:
             item["started_at"] = started
     return items
@@ -186,7 +191,7 @@ def in_progress_suite_row(
     }
 
 
-def chart_task_refs(refs: list[dict[str, Any]]) -> list[dict[str, object]]:
+def chart_task_refs(refs: Sequence[Mapping[str, object]]) -> list[dict[str, object]]:
     """Trial squares for the suite waffle. No overlay, no error text."""
     out: list[dict[str, object]] = []
     for ref in refs:
@@ -254,6 +259,7 @@ def job_row(
     *,
     suite_dir: Path,
     dataset_root: Path,
+    index: EvidenceIndex | None = None,
 ) -> dict[str, Any]:
     from ageval.config.overlay_files import overlay_paths_from_job_overlay
     from ageval.config.profiles import display_labels_from_overlay
@@ -271,7 +277,7 @@ def job_row(
     if trials_done == 0 and n_tasks:
         trials_done = len(refs) if refs else n_tasks
 
-    overlay = overlay_from_job_summary(summary, dataset_root=dataset_root)
+    overlay = overlay_from_job_summary(summary, dataset_root=dataset_root, index=index)
     agent_label, model_label = display_labels_from_overlay(overlay)
     if not agent_label:
         agent_label = str(summary.get("agent_label") or "")
@@ -311,6 +317,185 @@ def job_row(
     }
     merge_live_progress(row, summary, suite_dir=suite_dir)
     return row
+
+
+def indexed_suite_row(
+    row: IndexedSuite,
+    *,
+    dataset_root: Path,
+    index: EvidenceIndex,
+    reconcile_fallback: bool = True,
+) -> dict[str, object]:
+    """Assemble a jobs-table suite row directly from an indexed SQLite row."""
+    from ageval.config.overlay_files import overlay_paths_from_job_overlay
+    from ageval.config.profiles import display_labels_from_overlay
+
+    suite_dir = suite_root(dataset_root) / row.dir_name
+    if not row.has_summary:
+        progress = row.progress if isinstance(row.progress, dict) else {}
+        return in_progress_suite_row(progress, suite_dir=suite_dir)
+
+    did, ver = dataset_identity(
+        {"dataset_id": row.dataset_id, "dataset_version": row.dataset_version},
+        location=str(suite_dir / "summary.json"),
+    )
+    ref = dataset_ref(did, ver)
+    metrics: dict[str, object] = (
+        dict(row.metrics)
+        if isinstance(row.metrics, dict) and row.metrics
+        else {
+            "pass_rate": 0.0,
+            "mean_score": 0.0,
+            "n_tasks": 0,
+            "n_pass": 0,
+            "n_fail": 0,
+            "n_error": 0,
+            "missing_score_as": 0.0,
+        }
+    )
+    refs = row.task_refs
+    raw_n_tasks = metrics.get("n_tasks")
+    n_tasks = (
+        int(raw_n_tasks)
+        if isinstance(raw_n_tasks, int | float) and not isinstance(raw_n_tasks, bool)
+        else 0
+    ) or len(refs)
+    raw_pass = metrics.get("n_pass")
+    raw_fail = metrics.get("n_fail")
+    raw_err = metrics.get("n_error")
+    n_pass = (
+        int(raw_pass) if isinstance(raw_pass, int | float) and not isinstance(raw_pass, bool) else 0
+    )
+    n_fail = (
+        int(raw_fail) if isinstance(raw_fail, int | float) and not isinstance(raw_fail, bool) else 0
+    )
+    n_err = (
+        int(raw_err) if isinstance(raw_err, int | float) and not isinstance(raw_err, bool) else 0
+    )
+    n_done = n_pass + n_fail
+    trials_done = n_done if n_done else n_pass + n_fail + n_err
+    if trials_done == 0 and n_tasks:
+        trials_done = len(refs) if refs else n_tasks
+
+    overlay: dict[str, object] | None = (
+        dict(row.job_overlay) if isinstance(row.job_overlay, dict) else None
+    )
+    has_profiles = (
+        isinstance(overlay, dict)
+        and isinstance(overlay.get("agent_profiles"), dict)
+        and bool(overlay.get("agent_profiles"))
+    )
+    if not environment_from_overlay(overlay) and not has_profiles and row.first_run_id:
+        overlay = overlay_from_indexed_attempt(
+            overlay, index.get_attempt(row.first_run_id, reconcile=reconcile_fallback)
+        )
+
+    agent_label, model_label = display_labels_from_overlay(overlay)
+    if not agent_label:
+        agent_label = row.agent_label
+    if not model_label:
+        model_label = row.model_label
+
+    status = (
+        row.status.strip().lower() if isinstance(row.status, str) and row.status.strip() else None
+    )
+    out: dict[str, object] = {
+        "job_id": row.suite_run_id or row.dir_name,
+        "job_name": row.suite_run_id or row.dir_name,
+        "source_kind": "suite",
+        "source": did,
+        "dataset_id": did,
+        "dataset_version": ver,
+        "dataset_ref": ref,
+        "agent_label": agent_label,
+        "model_label": model_label,
+        "reasoning_effort": row.reasoning_effort,
+        "overlays": overlay_paths_from_job_overlay(overlay) if overlay else list(row.overlays),
+        "provider_label": row.provider_label,
+        "environment": environment_from_overlay(overlay),
+        "result": metrics.get("mean_score"),
+        "pass_rate": metrics.get("pass_rate"),
+        "mean_score": metrics.get("mean_score"),
+        "metrics": metrics,
+        "task_refs": chart_task_refs(refs),
+        "started": row.created_at,
+        "duration": row.duration,
+        "n_attempts": row.n_attempts,
+        "trials_done": trials_done,
+        "trials_total": n_tasks or len(refs),
+        "exit_code": row.exit_code,
+        "task_count": n_tasks or len(refs),
+        "summary_path": str(suite_dir / "summary.json"),
+        "note": row.note or "per-task evaluator verdicts only; no suite-level PASS",
+        "status": status,
+    }
+    if status in {"running", "cancelling"} and isinstance(row.progress, dict):
+        out["progress"] = dict(row.progress)
+        raw_total = row.progress.get("total")
+        planned = (
+            int(raw_total)
+            if isinstance(raw_total, int | float) and not isinstance(raw_total, bool)
+            else 0
+        )
+        if planned:
+            out["trials_total"] = planned
+            out["task_count"] = planned
+        out["trials_done"] = n_pass + n_fail + n_err
+    return out
+
+
+def indexed_single_job_row(
+    row: IndexedAttempt,
+    *,
+    dataset_root: Path,
+) -> dict[str, object]:
+    """Assemble a single-attempt jobs row directly from an indexed SQLite row."""
+    evidence = (dataset_root / row.rel_path).resolve(strict=False)
+    did, ver = dataset_identity(
+        {"dataset_id": row.dataset_id, "dataset_version": row.dataset_version},
+        location=str(evidence / "lock.json"),
+    )
+    ref = dataset_ref(did, ver)
+    task_id = row.task_id or ""
+    status = row.status.upper() if row.status else None
+    is_pass = status == "PASS"
+    duration = format_duration_ms(row.duration_ms) if row.duration_ms is not None else None
+    return {
+        "job_id": row.run_id,
+        "job_name": row.run_id,
+        "source_kind": "single",
+        "source": task_id or "single",
+        "dataset_id": did,
+        "dataset_version": ver,
+        "dataset_ref": ref,
+        "agent_label": row.agent_label,
+        "model_label": row.model_label,
+        "fork": dict(row.fork) if isinstance(row.fork, dict) else None,
+        "replay": dict(row.replay) if isinstance(row.replay, dict) else None,
+        "reasoning_effort": row.reasoning_effort,
+        "overlays": list(row.overlays),
+        "provider_label": row.provider_label,
+        "environment": row.environment,
+        "result": row.score,
+        "pass_rate": 1.0 if is_pass else 0.0,
+        "mean_score": row.score,
+        "metrics": {"n_tasks": 1, "n_pass": 1 if is_pass else 0},
+        "started": row.started_at,
+        "duration": duration,
+        "n_attempts": 1,
+        "trials_done": 1,
+        "trials_total": 1,
+        "exit_code": row.exit_code,
+        "task_count": 1,
+        "summary_path": str(evidence / "result.json"),
+        "task_id": task_id,
+        "status": status,
+        "score": row.score,
+        "run_id": row.run_id,
+        "error": row.error,
+        "limit": row.limit_name,
+        "note": "single-task attempt; per-task evaluator verdicts only",
+    }
 
 
 def single_job_row(evidence: Path, *, run_id: str) -> dict[str, Any]:
@@ -378,7 +563,8 @@ def build_suite_job_detail(
     progress: dict[str, Any] | None,
     include_previous_stamps: bool,
 ) -> dict[str, Any]:
-    job = job_row(summary, suite_dir=suite_dir, dataset_root=root)
+    idx = evidence_index(root)
+    job = job_row(summary, suite_dir=suite_dir, dataset_root=root, index=idx)
     if progress is not None:
         job["progress"] = progress
     refs = ensure_task_refs(summary)
@@ -387,7 +573,21 @@ def build_suite_job_detail(
         if t.get("task_id"):
             by_id[str(t["task_id"])] = t
 
-    task_rows: list[dict[str, object]] = []
+    prepared: list[
+        tuple[
+            Mapping[str, object],
+            dict[str, Any],
+            str,
+            str,
+            object,
+            object,
+            object,
+            list[dict[str, object]],
+            list[str],
+            list[dict[str, object]],
+        ]
+    ] = []
+    needed_run_ids: list[str] = []
     for ref in refs:
         tid = str(ref.get("task_id") or "")
         full = by_id.get(tid, {})
@@ -416,15 +616,61 @@ def build_suite_job_detail(
             for a in attempt_rows
             if a.get("run_id") and str(a.get("run_id")).strip()
         ]
+        needed_run_ids.extend(attempt_run_ids)
+        raw_previous = previous_entries(ref, attempt_rows, dataset_root=None)
+        if include_previous_stamps:
+            for item in raw_previous:
+                if not item.get("started_at"):
+                    prev_rid = str(item.get("run_id") or "").strip()
+                    if prev_rid:
+                        needed_run_ids.append(prev_rid)
+        prepared.append(
+            (
+                ref,
+                full,
+                tid,
+                status,
+                score,
+                error,
+                limit,
+                attempt_rows,
+                attempt_run_ids,
+                raw_previous,
+            )
+        )
+
+    attempt_cache = idx.get_attempts_by_ids(needed_run_ids) if needed_run_ids else {}
+
+    task_rows: list[dict[str, object]] = []
+    for (
+        ref,
+        full,
+        tid,
+        status,
+        score,
+        error,
+        limit,
+        attempt_rows,
+        attempt_run_ids,
+        raw_previous,
+    ) in prepared:
         n_val = full.get("n") if full.get("n") is not None else ref.get("n")
         if n_val is None:
             n_val = len(attempt_run_ids) or None
-        previous = previous_entries(
-            ref,
-            attempt_rows,
-            dataset_root=root if include_previous_stamps else None,
+        previous = raw_previous
+        if include_previous_stamps:
+            for item in previous:
+                if item.get("started_at"):
+                    continue
+                prev_rid = str(item.get("run_id") or "").strip()
+                if not prev_rid:
+                    continue
+                started = started_from_run_dir(root, prev_rid, attempt_cache=attempt_cache)
+                if started:
+                    item["started_at"] = started
+        timing = task_timing(
+            root, attempt_run_ids, full.get("duration"), attempt_cache=attempt_cache
         )
-        timing = task_timing(root, attempt_run_ids, full.get("duration"))
         task_rows.append(
             {
                 "task_id": tid,
@@ -507,18 +753,14 @@ def build_in_progress_suite_job(
 
 
 def build_single_job(root: Path, job_id: str) -> dict[str, Any]:
-    evidence = None
-    for rid, path in iter_attempt_dirs(root):
-        if rid == job_id:
-            evidence = path
-            break
-    if evidence is None:
+    attempt = evidence_index(root).get_attempt(job_id)
+    if attempt is None:
         raise ConfigError(
             "unknown_task",
             f"suite run not found: {job_id}",
             location=job_id,
         )
-    job = single_job_row(evidence, run_id=job_id)
+    job = indexed_single_job_row(attempt, dataset_root=root)
     task_id = str(job.get("task_id") or "")
     task_rows = [
         {

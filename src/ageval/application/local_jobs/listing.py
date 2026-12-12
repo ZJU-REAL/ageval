@@ -16,9 +16,8 @@ from ageval.application.local_jobs.aggregation import (
     build_job_task_detail,
     build_single_job,
     build_suite_job_detail,
-    in_progress_suite_row,
-    job_row,
-    single_job_row,
+    indexed_single_job_row,
+    indexed_suite_row,
 )
 from ageval.application.local_jobs.display import (
     DEFAULT_TASK_PAGE_SIZE,
@@ -29,13 +28,12 @@ from ageval.application.local_jobs.display import (
 from ageval.application.local_jobs.scanning import (
     AttemptClock,
     TaskTiming,
-    iter_attempt_dirs,
+    evidence_index,
     job_overlay_mapping,
     load_progress,
     load_summary,
-    run_ids_from_summary,
+    suite_metrics_projector,
     suite_root,
-    suite_run_ids,
 )
 from ageval.config.dataset import load_dataset_manifest
 from ageval.config.errors import ConfigError
@@ -57,46 +55,20 @@ __all__ = [
 
 def list_jobs(dataset_root: Path | str) -> dict[str, Any]:
     root = Path(dataset_root).expanduser().resolve(strict=False)
-    suites = suite_root(root)
     man = None
     with contextlib.suppress(ConfigError):
         man = load_dataset_manifest(root)
-    items: list[dict[str, Any]] = []
-    claimed: set[str] = set()
-    if suites.is_dir():
-        for child in sorted(suites.iterdir(), key=lambda p: p.name, reverse=True):
-            if not child.is_dir():
-                continue
-            summary_path = child / "summary.json"
-            if summary_path.is_file():
-                try:
-                    summary = load_summary(summary_path)
-                except ConfigError:
-                    continue
-                row = job_row(summary, suite_dir=child, dataset_root=root)
-                items.append(row)
-                jid = str(row.get("job_id") or "")
-                if jid:
-                    claimed.add(jid)
-                claimed.update(run_ids_from_summary(summary))
-                continue
-            progress = load_progress(child)
-            if progress is not None:
-                row = in_progress_suite_row(progress, suite_dir=child)
-                items.append(row)
-                jid = str(row.get("job_id") or "")
-                if jid:
-                    claimed.add(jid)
+    index = evidence_index(root)
+    index.sync(manifest=man, metrics_projector=suite_metrics_projector)
 
-    claimed.update(suite_run_ids(items))
-    for run_id, evidence in iter_attempt_dirs(root, manifest=man):
-        if run_id in claimed:
-            continue
-        if not (evidence / "result.json").is_file():
-            # Live/incomplete Attempt — not a finished Job; delete would
-            # rmtree a suite that is still writing.
-            continue
-        items.append(single_job_row(evidence, run_id=run_id))
+    items: list[dict[str, object]] = [
+        indexed_suite_row(suite, dataset_root=root, index=index, reconcile_fallback=False)
+        for suite in index.list_suites(sync=False)
+    ]
+    items.extend(
+        indexed_single_job_row(attempt, dataset_root=root)
+        for attempt in index.list_unclaimed_attempts(sync=False)
+    )
     items.sort(key=lambda r: str(r.get("started") or r.get("job_id") or ""), reverse=True)
 
     dataset_id = man.dataset_id if man is not None else None

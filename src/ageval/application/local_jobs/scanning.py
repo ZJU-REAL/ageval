@@ -11,14 +11,11 @@ from typing import Any, NotRequired, TypedDict
 
 from ageval.application.phase_timing import format_duration_ms
 from ageval.application.suite import document as suite_document
-from ageval.application.suite.suite_metrics import attempt_started_at
 from ageval.config.dataset import load_dataset_manifest
 from ageval.config.errors import ConfigError
+from ageval.evidence.index import EvidenceIndex, IndexedAttempt
 from ageval.evidence.locators import (
-    default_runs_root,
     default_suite_runs_root,
-    resolve_attempt_run_dir,
-    resolve_evidence_root,
     safe_id_segment,
 )
 
@@ -41,6 +38,17 @@ class TaskTiming(TypedDict):
 
 def suite_root(dataset_root: Path) -> Path:
     return default_suite_runs_root(dataset_root.expanduser().resolve(strict=False))
+
+
+def evidence_index(dataset_root: Path | str) -> EvidenceIndex:
+    return EvidenceIndex(Path(dataset_root).expanduser().resolve(strict=False))
+
+
+def suite_metrics_projector(
+    summary: Mapping[str, object],
+) -> tuple[Mapping[str, object], list[dict[str, object]]]:
+    metrics, refs = suite_document.metrics_and_refs(dict(summary))
+    return metrics, [dict(ref) for ref in refs]
 
 
 def read_json_object(path: Path) -> dict[str, Any] | None:
@@ -119,44 +127,12 @@ def run_ids_from_summary(summary: Mapping[str, Any]) -> set[str]:
 
 def iter_attempt_dirs(dataset_root: Path, *, manifest: Any = None) -> list[tuple[str, Path]]:
     root = dataset_root.expanduser().resolve(strict=False)
-    found: list[tuple[str, Path]] = []
-    seen: set[str] = set()
-
-    def _add(run_id: str, path: Path) -> None:
-        if run_id in seen:
-            return
-        try:
-            safe_id_segment(run_id, field="run_id")
-        except ConfigError:
-            return
-        found.append((run_id, path))
-        seen.add(run_id)
-
-    db_runs = default_runs_root(root)
-    if db_runs.is_dir():
-        for child in db_runs.iterdir():
-            if child.is_dir():
-                _add(child.name, child)
-
-    tasks_root_name = "tasks"
     man = manifest
     if man is None:
         with contextlib.suppress(ConfigError):
             man = load_dataset_manifest(root)
-    if man is not None:
-        tasks_root_name = man.tasks_root or "tasks"
-    tasks_dir = root / tasks_root_name
-    if tasks_dir.is_dir():
-        for task_dir in tasks_dir.iterdir():
-            if not task_dir.is_dir():
-                continue
-            local = default_runs_root(task_dir)
-            if not local.is_dir():
-                continue
-            for child in local.iterdir():
-                if child.is_dir():
-                    _add(child.name, child)
-    return found
+    rows = evidence_index(root).list_attempts(manifest=man)
+    return [(row.run_id, (root / row.rel_path).resolve(strict=False)) for row in rows]
 
 
 def first_run_id(summary: Mapping[str, Any]) -> str | None:
@@ -198,8 +174,37 @@ def environment_kind(lock: Mapping[str, object], result: Mapping[str, object]) -
     return environment_from_overlay(overlay if isinstance(overlay, Mapping) else None)
 
 
+def overlay_from_indexed_attempt(
+    base_overlay: Mapping[str, object] | None,
+    attempt: IndexedAttempt | None,
+) -> dict[str, object] | None:
+    """Fallback overlay from an indexed Attempt lock when suite overlay is absent."""
+    overlay: dict[str, object] | None = (
+        dict(base_overlay) if isinstance(base_overlay, Mapping) else None
+    )
+    if environment_from_overlay(overlay):
+        return overlay
+    profiles = overlay.get("agent_profiles") if isinstance(overlay, dict) else None
+    if isinstance(profiles, dict) and profiles:
+        return overlay
+    if attempt is None:
+        return overlay
+    lock_overlay = dict(attempt.job_overlay) if isinstance(attempt.job_overlay, dict) else None
+    env = environment_from_overlay(lock_overlay) or attempt.environment
+    if lock_overlay is not None:
+        if env and not environment_from_overlay(lock_overlay):
+            return {**lock_overlay, "environment": env}
+        return lock_overlay
+    if env:
+        return {"environment": env}
+    return overlay
+
+
 def overlay_from_job_summary(
-    summary: Mapping[str, Any], *, dataset_root: Path
+    summary: Mapping[str, Any],
+    *,
+    dataset_root: Path,
+    index: EvidenceIndex | None = None,
 ) -> dict[str, Any] | None:
     """Suite overlay, else the Attempt lock written from profiles.yaml."""
     raw_overlay = summary.get("job_overlay")
@@ -209,27 +214,11 @@ def overlay_from_job_summary(
     profiles = overlay.get("agent_profiles") if isinstance(overlay, dict) else None
     if isinstance(profiles, dict) and profiles:
         return overlay
-    from ageval.application.suite.suite_config_fingerprint import load_run_lock_doc
-
-    lock = load_run_lock_doc(dataset_root, first_run_id(summary))
-    if not isinstance(lock, dict):
+    rid = first_run_id(summary)
+    if not rid:
         return overlay
-    raw_lock_overlay = lock.get("job_overlay")
-    lock_overlay: dict[str, Any] | None = (
-        raw_lock_overlay if isinstance(raw_lock_overlay, dict) else None
-    )
-    env = environment_from_overlay(lock_overlay) or (
-        str(lock["environment"]).strip()
-        if isinstance(lock.get("environment"), str) and str(lock.get("environment")).strip()
-        else None
-    )
-    if lock_overlay is not None:
-        if env and not environment_from_overlay(lock_overlay):
-            return {**lock_overlay, "environment": env}
-        return lock_overlay
-    if env:
-        return {"environment": env}
-    return overlay
+    idx = index if index is not None else evidence_index(dataset_root)
+    return overlay_from_indexed_attempt(overlay, idx.get_attempt(rid))
 
 
 def reasoning_effort_from_summary(summary: Mapping[str, Any]) -> str:
@@ -296,52 +285,53 @@ def duration_label(timing: Mapping[str, object] | None) -> str | None:
     return None
 
 
-def started_from_run_dir(dataset_root: Path, run_id: str) -> str | None:
+def started_from_run_dir(
+    dataset_root: Path,
+    run_id: str,
+    *,
+    attempt_cache: Mapping[str, IndexedAttempt] | None = None,
+) -> str | None:
     try:
         rid = safe_id_segment(run_id, field="run_id")
-        evidence = resolve_evidence_root(dataset_root, rid, require_task_match=False)
     except ConfigError:
         return None
-    for name in ("summary.json", "result.json"):
-        data = read_json_object(evidence / name)
-        if data is not None:
-            started = attempt_started_at(data)
-            if started:
-                return started
+    attempt = (
+        attempt_cache.get(rid)
+        if attempt_cache is not None
+        else evidence_index(dataset_root).get_attempt(rid)
+    )
+    if attempt is not None and attempt.started_at:
+        return attempt.started_at
     return None
 
 
-def attempt_clock(root: Path, run_id: str) -> AttemptClock | None:
+def _clock_from_indexed_attempt(attempt: IndexedAttempt | None) -> AttemptClock | None:
+    if attempt is None or attempt.duration_ms is None:
+        return None
+    clock: AttemptClock = {"duration_ms": float(attempt.duration_ms)}
+    if attempt.started_at:
+        clock["started_at"] = attempt.started_at
+    if attempt.finished_at:
+        clock["finished_at"] = attempt.finished_at
+    return clock
+
+
+def attempt_clock(
+    root: Path,
+    run_id: str,
+    *,
+    attempt_cache: Mapping[str, IndexedAttempt] | None = None,
+) -> AttemptClock | None:
     """One Attempt's phase clock: ``duration_ms``, and stamps when sealed."""
     text = str(run_id or "").strip()
     if not text:
         return None
-    try:
-        run_dir = resolve_attempt_run_dir(root, text)
-    except ConfigError:
-        return None
-    for name in ("summary.json", "result.json"):
-        raw = read_json_object(run_dir / name)
-        if raw is None:
-            continue
-        timing = raw.get("phase_timing")
-        if not isinstance(timing, dict):
-            result = raw.get("result")
-            timing = result.get("phase_timing") if isinstance(result, dict) else None
-        if not isinstance(timing, dict):
-            continue
-        total_ms = timing.get("total_ms")
-        if not isinstance(total_ms, int | float) or isinstance(total_ms, bool):
-            continue
-        clock: AttemptClock = {"duration_ms": float(total_ms)}
-        started = timing.get("started_at")
-        if isinstance(started, str) and started.strip():
-            clock["started_at"] = started.strip()
-        finished = timing.get("finished_at")
-        if isinstance(finished, str) and finished.strip():
-            clock["finished_at"] = finished.strip()
-        return clock
-    return None
+    attempt = (
+        attempt_cache.get(text)
+        if attempt_cache is not None
+        else evidence_index(root).get_attempt(text)
+    )
+    return _clock_from_indexed_attempt(attempt)
 
 
 def latest_stamp(values: list[str]) -> str | None:
@@ -358,9 +348,22 @@ def latest_stamp(values: list[str]) -> str | None:
     return best_value
 
 
-def task_timing(root: Path, run_ids: list[str], fallback: object) -> TaskTiming:
+def task_timing(
+    root: Path,
+    run_ids: list[str],
+    fallback: object,
+    *,
+    attempt_cache: Mapping[str, IndexedAttempt] | None = None,
+) -> TaskTiming:
     """Mean Attempt duration, plus the finish stamp the pace board orders on."""
-    clocks = [clock for rid in run_ids if (clock := attempt_clock(root, rid)) is not None]
+    cache = attempt_cache
+    if cache is None and len(run_ids) > 1:
+        cache = evidence_index(root).get_attempts_by_ids(run_ids)
+    clocks = [
+        clock
+        for rid in run_ids
+        if (clock := attempt_clock(root, rid, attempt_cache=cache)) is not None
+    ]
     if clocks:
         duration_ms = sum(float(clock["duration_ms"]) for clock in clocks) / len(clocks)
         finished = [stamp for clock in clocks if (stamp := clock.get("finished_at"))]
@@ -377,15 +380,13 @@ def job_overlay_mapping(dataset_root: Path | str, job_id: str) -> dict[str, Any]
     """Secret-free job_overlay from a suite summary or single-attempt lock."""
     root = Path(dataset_root).expanduser().resolve(strict=False)
     job_id = safe_id_segment(job_id, field="job_id")
-    suite_summary = suite_root(root) / job_id / "summary.json"
-    if suite_summary.is_file():
-        summary = load_summary(suite_summary)
-        overlay = summary.get("job_overlay")
-        return overlay if isinstance(overlay, dict) else None
-    for rid, evidence in iter_attempt_dirs(root):
-        if rid != job_id:
-            continue
-        lock = read_json_object(evidence / "lock.json") or {}
-        overlay = lock.get("job_overlay")
-        return overlay if isinstance(overlay, dict) else None
+    idx = evidence_index(root)
+    suite = idx.get_suite(job_id)
+    if suite is not None and suite.has_summary:
+        if not suite.summary_valid:
+            load_summary(suite_root(root) / job_id / "summary.json")
+        return dict(suite.job_overlay) if isinstance(suite.job_overlay, dict) else None
+    attempt = idx.get_attempt(job_id)
+    if attempt is not None:
+        return dict(attempt.job_overlay) if isinstance(attempt.job_overlay, dict) else None
     return None

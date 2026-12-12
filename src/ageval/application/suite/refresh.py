@@ -18,6 +18,7 @@ from ageval.application.suite.compose import _attempt_row
 from ageval.application.suite.settlement import (
     counts_and_exit_code,
     metrics_from_k_agg,
+    sync_suite_index,
     task_row_from_rollup,
 )
 from ageval.application.suite.suite_metrics import aggregate_k_metrics, task_refs_for_summary
@@ -59,6 +60,7 @@ def refresh_suite_slots(dataset_root: Path, attempt_id: str) -> list[str]:
         ]
         _recompute(dataset_root, summary, rebuilt)
         _write_json(summary_path, summary)
+        sync_suite_index(dataset_root, suite_dir)
         refreshed.append(suite_dir.name)
     return refreshed
 
