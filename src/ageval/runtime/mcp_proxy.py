@@ -701,8 +701,12 @@ class McpRecordingProxy:
             state_root.mkdir(parents=True, exist_ok=True)
             shim_dest = state_root / "ageval_mcp_stdio_shim.py"
             shutil.copy2(_SHIM_SOURCE, shim_dest)
+            with contextlib.suppress(OSError):
+                shim_dest.chmod(0o755)
             rpc_dir = state_root / "mcp-rpc"
             rpc_dir.mkdir(parents=True, exist_ok=True)
+            with contextlib.suppress(OSError):
+                rpc_dir.chmod(0o777)
             self._rpc_dir = rpc_dir
             self._shim_box_path = f"{ENV_STATE_DIR}/ageval_mcp_stdio_shim.py"
             self._rpc_box_path = f"{ENV_STATE_DIR}/mcp-rpc"
@@ -852,6 +856,8 @@ class McpRecordingProxy:
                         json.dumps(reply, ensure_ascii=False, separators=(",", ":")),
                         encoding="utf-8",
                     )
+                    with contextlib.suppress(OSError):
+                        tmp.chmod(0o666)
                     tmp.replace(dst)
             self._stop.wait(0.01)
 

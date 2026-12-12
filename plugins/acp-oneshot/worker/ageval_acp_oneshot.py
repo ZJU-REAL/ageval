@@ -110,11 +110,17 @@ def main(argv: list[str] | None = None) -> int:
     effort = request.get("reasoning_effort")
     effort_s = str(effort).strip() if isinstance(effort, str) and effort.strip() else None
     protocol_version = int(request.get("protocol_version") or 1)
-    raw_mcp = request.get("mcp_servers")
+    env = os.environ.copy()
+    raw_mcp_env = env.pop("AGEVAL_ACP_MCP_SERVERS", None)
+    raw_mcp: object = None
+    if isinstance(raw_mcp_env, str) and raw_mcp_env.strip():
+        try:
+            raw_mcp = json.loads(raw_mcp_env)
+        except json.JSONDecodeError:
+            raw_mcp = None
     mcp_servers = (
         [item for item in raw_mcp if isinstance(item, dict)] if isinstance(raw_mcp, list) else []
     )
-    env = os.environ.copy()
     env.setdefault("HOME", cwd)
     try:
         payload = _run_oneshot(

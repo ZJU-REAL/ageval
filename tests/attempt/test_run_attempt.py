@@ -300,3 +300,39 @@ async def test_mcp_lifecycle_environment_seal_run_flush_and_cleanup(
     await cleanup.run(ctx)
     warnings = [f for f in ctx.phase_facts if f.name == "cleanup_warning"]
     assert warnings and "mcp_teardown_boom" in warnings[-1].detail["error"]
+
+    # If start_frontend fails after mgr.start, ctx.mcp_runtime is still registered for cleanup.
+    from ageval.runtime.mcp_proxy import McpRecordingProxy
+
+    host2 = LocalHost(
+        spec=BoxSpec(attempt_root=root / "box2", task_root=root, repo_root=root),
+    )
+    ctx2 = AttemptCtx(
+        run_id="r",
+        trial_id="t",
+        attempt_id="a2",
+        lock=lock,  # type: ignore[arg-type]
+        profile_id="p",
+        bindings=ExtensionGraph(profile_id="p", winners={}, chains={}, services={}, injects={}),
+        registry=ExtensionRegistry(),
+        services=ServiceTable(),
+        host=host2,  # type: ignore[arg-type]
+        evidence=evidence,
+        cancellation=CancellationSignal(),
+        task_root=root,
+        dataset_root=root,
+        seed_dir=seed,
+        evaluation_src=gold,
+        activity=activity,
+    )
+
+    def _boom_frontend(self: McpRecordingProxy, _host: object) -> None:
+        del self, _host
+        raise RuntimeError("frontend_boom")
+
+    monkeypatch.setattr(McpRecordingProxy, "start_frontend", _boom_frontend)
+    with pytest.raises(RuntimeError, match="frontend_boom"):
+        await environment.run(ctx2)
+    assert ctx2.mcp_runtime is not None
+    await cleanup.run(ctx2)
+    assert ctx2.mcp_runtime.stopped is True

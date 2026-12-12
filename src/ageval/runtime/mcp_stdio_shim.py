@@ -59,6 +59,8 @@ def _call_rpc_dir(rpc_dir: Path, envelope: dict[str, object]) -> dict[str, objec
     resp_path = rpc_dir / f"resp_{req_id}.json"
     payload = json.dumps(envelope, ensure_ascii=False, separators=(",", ":"))
     tmp_path.write_text(payload, encoding="utf-8")
+    with contextlib.suppress(OSError):
+        tmp_path.chmod(0o666)
     tmp_path.replace(req_path)
     deadline = time.monotonic() + 300.0
     while time.monotonic() < deadline:

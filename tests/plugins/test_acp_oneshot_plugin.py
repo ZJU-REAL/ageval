@@ -457,9 +457,13 @@ def test_oneshot_resolves_a_home_file_entry() -> None:
     assert built.acp_command[:2] == ["kimi", "acp"]
 
 
-def test_acp_oneshot_worker_forwards_mcp_servers_and_checks_capabilities(tmp_path: Path) -> None:
+def test_acp_oneshot_worker_forwards_mcp_servers_and_checks_capabilities(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import subprocess
     import sys
+
+    monkeypatch.delenv("AGEVAL_OFFLINE_AGENT", raising=False)
 
     worker = (
         Path(__file__).resolve().parents[2] / "plugins/acp-oneshot/worker/ageval_acp_oneshot.py"
@@ -491,24 +495,27 @@ def test_acp_oneshot_worker_forwards_mcp_servers_and_checks_capabilities(tmp_pat
         encoding="utf-8",
     )
 
-    req_stdio = {
+    from acp_oneshot_plugin.container import MCP_SERVERS_ENV, AcpOneshotBoxExecutor
+
+    stdio_descs = [
+        {
+            "name": "retail",
+            "transport": "stdio",
+            "command": "python3",
+            "args": ["shim.py"],
+            "env": {},
+            "direct": False,
+        }
+    ]
+    req_base = {
         "acp_command": [sys.executable, str(fake_acp)],
         "prompt": "hi",
         "cwd": str(tmp_path),
         "timeout_sec": 15,
-        "mcp_servers": [
-            {
-                "name": "retail",
-                "transport": "stdio",
-                "command": "python3",
-                "args": ["shim.py"],
-                "env": {},
-                "direct": False,
-            }
-        ],
     }
     proc = subprocess.run(
-        [sys.executable, str(worker), json.dumps(req_stdio)],
+        [sys.executable, str(worker), json.dumps(req_base)],
+        env={**os.environ, MCP_SERVERS_ENV: json.dumps(stdio_descs)},
         capture_output=True,
         text=True,
         check=False,
@@ -519,23 +526,113 @@ def test_acp_oneshot_worker_forwards_mcp_servers_and_checks_capabilities(tmp_pat
     ]
 
     # Direct HTTP rejected when mcpCapabilities.http is False.
-    req_direct = {
-        **req_stdio,
-        "mcp_servers": [
-            {
-                "name": "ext",
-                "transport": "http",
-                "url": "http://127.0.0.1:8000/mcp",
-                "headers": {},
-                "direct": True,
-            }
-        ],
-    }
+    direct_http_descs = [
+        {
+            "name": "ext",
+            "transport": "http",
+            "url": "http://127.0.0.1:8000/mcp",
+            "headers": {},
+            "direct": True,
+        }
+    ]
     proc_bad = subprocess.run(
-        [sys.executable, str(worker), json.dumps(req_direct)],
+        [sys.executable, str(worker), json.dumps(req_base)],
+        env={**os.environ, MCP_SERVERS_ENV: json.dumps(direct_http_descs)},
         capture_output=True,
         text=True,
         check=False,
     )
     assert proc_bad.returncode == 1
     assert "mcp_transport_unsupported" in proc_bad.stdout
+
+    # Passing direct: true via AGEVAL_ACP_MCP_SERVERS keeps header secrets out of CLI argv
+    # and strips the env var before spawning the ACP child process.
+
+    secret = "Bearer secret-direct-header-xyz"
+    direct_desc = {
+        "name": "ext",
+        "transport": "http",
+        "url": "http://127.0.0.1:8000/mcp",
+        "headers": {"Authorization": secret},
+        "direct": True,
+    }
+    captured: dict[str, object] = {}
+
+    class _FakeHost:
+        python_command = (sys.executable,)
+
+        def visible_path(self, path: str) -> str:
+            return path
+
+        async def exec(self, argv: list[str], **kwargs: object) -> object:
+            captured["argv"] = list(argv)
+            captured["env"] = dict(kwargs.get("env") or {})  # type: ignore[arg-type]
+            return SimpleNamespace(
+                exit_code=0,
+                stdout=json.dumps({"ok": True, "text": "done", "events": []}),
+                stderr="",
+            )
+
+    box = AcpOneshotBoxExecutor(
+        host=_FakeHost(),
+        placement=SimpleNamespace(workdir=str(tmp_path), home=str(tmp_path)),
+        entry_id="demo",
+        acp_command=["/usr/bin/demo"],
+        model="entry-default",
+        reasoning_effort=None,
+        base_url=None,
+        api_key_env=None,
+        profile_id="solver",
+        credential_env_names=(),
+        fixed_env={},
+        descriptor=SimpleNamespace(home_dirs=()),
+        mcp_servers=[direct_desc],
+    )
+    box.invoke("hello", timeout=10)
+    assert secret not in " ".join(str(x) for x in captured["argv"])  # type: ignore[union-attr]
+    env_sent = captured["env"]
+    assert isinstance(env_sent, dict) and MCP_SERVERS_ENV in env_sent
+    assert secret in env_sent[MCP_SERVERS_ENV]
+
+    # Worker reads AGEVAL_ACP_MCP_SERVERS and pops it so child ACP process never sees it.
+    child_env_path = tmp_path / "child_env.json"
+    env_acp = tmp_path / "env_acp.py"
+    env_acp.write_text(
+        "import json, os, pathlib, sys\n"
+        f"pathlib.Path({str(child_env_path)!r}).write_text("
+        "json.dumps({'has_var': 'AGEVAL_ACP_MCP_SERVERS' in os.environ}))\n"
+        "for raw in sys.stdin:\n"
+        "    s = raw.strip()\n"
+        "    if not s: continue\n"
+        "    m = json.loads(s)\n"
+        "    mid = m.get('id'); meth = m.get('method')\n"
+        "    if mid is None: continue\n"
+        "    if meth == 'initialize': res = {'protocolVersion': 1}\n"
+        "    elif meth == 'session/new':\n"
+        f"        pathlib.Path({str(seen_path)!r}).write_text("
+        "json.dumps(m['params'].get('mcpServers', [])))\n"
+        "        res = {'sessionId': 's1'}\n"
+        "    elif meth == 'session/prompt': res = {'stopReason': 'end_turn'}\n"
+        "    else: res = {}\n"
+        "    sys.stdout.write(json.dumps({'jsonrpc': '2.0', 'id': mid, 'result': res}) + '\\n')\n"
+        "    sys.stdout.flush()\n",
+        encoding="utf-8",
+    )
+    req_no_mcp = {
+        "acp_command": [sys.executable, str(env_acp)],
+        "prompt": "hi",
+        "cwd": str(tmp_path),
+        "timeout_sec": 15,
+    }
+    child_proc = subprocess.run(
+        [sys.executable, str(worker), json.dumps(req_no_mcp)],
+        env={**os.environ, MCP_SERVERS_ENV: json.dumps(stdio_descs)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert child_proc.returncode == 0, child_proc.stderr
+    assert json.loads(child_env_path.read_text(encoding="utf-8")) == {"has_var": False}
+    assert json.loads(seen_path.read_text(encoding="utf-8")) == [
+        {"name": "retail", "command": "python3", "args": ["shim.py"], "env": []}
+    ]

@@ -34,6 +34,7 @@ from ageval.plugins.contrib.acp.hooks import (
 )
 
 WORKER_ENV = "AGEVAL_ACP_ONESHOT_WORKER"
+MCP_SERVERS_ENV = "AGEVAL_ACP_MCP_SERVERS"
 _BOOTSTRAP = (
     "import base64,gzip,os,sys;"
     "code=gzip.decompress(base64.b64decode(os.environ['AGEVAL_ACP_ONESHOT_WORKER']));"
@@ -179,7 +180,6 @@ class AcpOneshotBoxExecutor:
             "timeout_sec": float(timeout),
             "protocol_version": 1,
             "result_path": self._host.visible_path(box_result),
-            "mcp_servers": self._mcp_servers,
         }
         from ageval.plugins.step_stream import exec_with_steps
 
@@ -214,6 +214,8 @@ class AcpOneshotBoxExecutor:
             if value:
                 env[str(key)] = str(value)
         env[WORKER_ENV] = self._worker_b64
+        if self._mcp_servers:
+            env[MCP_SERVERS_ENV] = json.dumps(self._mcp_servers, sort_keys=True)
         env.setdefault("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
         env.setdefault("LANG", "C.UTF-8")
         return env

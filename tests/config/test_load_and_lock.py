@@ -300,6 +300,8 @@ def test_mcp_servers_lock_defaults_locators_and_digest(tmp_path: Path) -> None:
         # Env interpolation outside env/headers (in parameters or command)
         "parameters:\n  x: '${SECRET_VAR}'\n",
         "mcp_servers:\n  - name: a\n    transport: stdio\n    command: '${CMD}'\n",
+        "mcp_servers:\n  - name: a\n    transport: http\n    url: 'http://${HOST}:8080/mcp'\n",
+        "mcp_servers:\n  - name: a\n    transport: stdio\n    command: echo\n    direct: 'yes'\n",
         # Transport / field mismatches & duplicates
         "mcp_servers:\n  - name: a\n    transport: stdio\n    command: echo\n"
         "    url: http://127.0.0.1:8000\n",

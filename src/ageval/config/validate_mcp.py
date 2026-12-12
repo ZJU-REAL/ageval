@@ -234,12 +234,20 @@ def _validate_one(item: object, *, index: int, seen: set[str]) -> McpServerSpec:
                 "stdio mcp_servers entry must not set headers",
                 location=f"{loc}/headers",
             )
-        if item.get("direct") is True:
-            raise ConfigError(
-                ERROR_INVALID_SCHEMA,
-                "stdio mcp_servers entry does not accept direct: true",
-                location=f"{loc}/direct",
-            )
+        direct_raw = item.get("direct")
+        if direct_raw is not None:
+            if not isinstance(direct_raw, bool):
+                raise ConfigError(
+                    ERROR_INVALID_SCHEMA,
+                    "mcp_servers.direct must be a boolean",
+                    location=f"{loc}/direct",
+                )
+            if direct_raw is True:
+                raise ConfigError(
+                    ERROR_INVALID_SCHEMA,
+                    "stdio mcp_servers entry does not accept direct: true",
+                    location=f"{loc}/direct",
+                )
         cmd_raw = item.get("command")
         if not isinstance(cmd_raw, str) or not cmd_raw.strip():
             raise ConfigError(
@@ -248,6 +256,12 @@ def _validate_one(item: object, *, index: int, seen: set[str]) -> McpServerSpec:
                 location=f"{loc}/command",
             )
         command = cmd_raw.strip()
+        if "${" in command:
+            raise ConfigError(
+                ERROR_INVALID_SCHEMA,
+                "mcp_servers.command must not use ${ENV_NAME} interpolation",
+                location=f"{loc}/command",
+            )
         _reject_plaintext_secret(command, key=None, location=f"{loc}/command")
         args_raw = item.get("args")
         if args_raw is not None:
@@ -258,6 +272,12 @@ def _validate_one(item: object, *, index: int, seen: set[str]) -> McpServerSpec:
                     location=f"{loc}/args",
                 )
             for arg_idx, arg in enumerate(args_raw):
+                if "${" in arg:
+                    raise ConfigError(
+                        ERROR_INVALID_SCHEMA,
+                        "mcp_servers.args must not use ${ENV_NAME} interpolation",
+                        location=f"{loc}/args/{arg_idx}",
+                    )
                 _reject_plaintext_secret(arg, key=None, location=f"{loc}/args/{arg_idx}")
             args = tuple(args_raw)
     else:
@@ -281,6 +301,12 @@ def _validate_one(item: object, *, index: int, seen: set[str]) -> McpServerSpec:
                 location=f"{loc}/url",
             )
         url = url_raw.strip()
+        if "${" in url:
+            raise ConfigError(
+                ERROR_INVALID_SCHEMA,
+                "mcp_servers.url must not use ${ENV_NAME} interpolation",
+                location=f"{loc}/url",
+            )
         parsed = urlsplit(url)
         if not parsed.hostname:
             raise ConfigError(

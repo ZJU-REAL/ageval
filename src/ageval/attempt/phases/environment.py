@@ -157,6 +157,7 @@ async def _start_mcp_servers(ctx: AttemptCtx) -> None:
     from ageval.runtime.mcp_runtime import McpRuntimeManager
 
     mgr = McpRuntimeManager()
+    ctx.mcp_runtime = mgr
     await mgr.start(ctx.host, server_specs=thaw(raw_servers))
     if mgr.sentinels:
         evidence = getattr(ctx, "evidence", None)
@@ -171,13 +172,12 @@ async def _start_mcp_servers(ctx: AttemptCtx) -> None:
         activity=ctx.activity,
         elapsed_ms_provider=ctx.active_elapsed_ms,
     )
-    proxy.start_frontend(ctx.host)
     mgr.register_teardown(proxy.stop_frontend)
+    proxy.start_frontend(ctx.host)
     mgr.proxy = proxy
     ctx.services.register("mcp_proxy", proxy, plugin_id="ageval.mcp")
     if ctx.agent_service is not None:
         parent = getattr(ctx.agent_service, "service", None) or ctx.agent_service
         if hasattr(parent, "mcp_proxy"):
             parent.mcp_proxy = proxy
-    ctx.mcp_runtime = mgr
     ctx.record_fact("mcp_servers_started", {"names": list(mgr.servers)})

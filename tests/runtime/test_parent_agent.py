@@ -6,6 +6,7 @@ import json
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from tests.helpers.agent_binding import ScriptedBinder, ScriptedExecutor
@@ -740,6 +741,23 @@ async def test_mcp_recording_proxy_pre_effect_redaction_and_transports(
         service.seal_run()
         assert service.mcp_list_tools()["error"] == "run_sealed"
         assert service.mcp_call_tool(server="echo", name="ping")["error"] == "run_sealed"
+
+        # Isolated box frontend stages 0o777 mcp-rpc dir and 0o755 shim.
+        iso_state = tmp_path / "iso-state"
+        iso_host = SimpleNamespace(
+            python_command=("python3",),
+            visible_path=lambda p: p,
+            state_root=iso_state,
+        )
+        iso_proxy = McpRecordingProxy(mgr, activity=activity)
+        try:
+            iso_proxy.start_frontend(iso_host)
+            shim_mode = (iso_state / "ageval_mcp_stdio_shim.py").stat().st_mode & 0o777
+            rpc_mode = (iso_state / "mcp-rpc").stat().st_mode & 0o777
+            assert shim_mode == 0o755
+            assert rpc_mode == 0o777
+        finally:
+            iso_proxy.stop_frontend()
     finally:
         await mgr.stop()
         await host.stop(delete=True)
