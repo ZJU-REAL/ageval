@@ -5,6 +5,7 @@ import {
   buildTrialMeta,
   firstTab,
   invDirFromTrajPath,
+  isCanonicalProjection,
   OBSERVATION_REL,
   parseTrajectoryJsonl,
   trajectoryRelPaths,
@@ -149,13 +150,13 @@ export function useAttemptEvidence(
         const [resultJ, summaryJ, lockJ] = await Promise.all([
           pathSet.has("result.json")
             ? readJsonFile(runId, "result.json", readFile)
-            : Promise.resolve({}),
+            : Promise.resolve<Record<string, unknown>>({}),
           pathSet.has("summary.json")
             ? readJsonFile(runId, "summary.json", readFile)
-            : Promise.resolve({}),
+            : Promise.resolve<Record<string, unknown>>({}),
           pathSet.has("lock.json")
             ? readJsonFile(runId, "lock.json", readFile)
-            : Promise.resolve({}),
+            : Promise.resolve<Record<string, unknown>>({}),
         ]);
         if (cancelled) return;
         setResult(Object.keys(resultJ).length ? resultJ : null);
@@ -189,7 +190,10 @@ export function useAttemptEvidence(
         setInvProfileByDir(profileMap);
 
         let trajectorySteps: TrajectoryStep[] = [];
-        if (pathSet.has("trajectory.jsonl")) {
+        if (
+          !isCanonicalProjection(summaryJ.projection) &&
+          pathSet.has("trajectory.jsonl")
+        ) {
           try {
             const f = await readFile(toArchivePath("trajectory.jsonl", runId));
             if (cancelled) return;
