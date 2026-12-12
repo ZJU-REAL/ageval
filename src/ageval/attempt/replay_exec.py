@@ -1,26 +1,35 @@
-"""Execute a diagnosed terminal-action program inside the fresh box.
+"""Execute a diagnosed terminal or MCP replay program inside a fresh box.
 
-Core stores the new observations and the first divergence. The bound executor
-dispatches each action. This module does not call a model and does not read
+Core stores the new observations and the first divergence. Terminal actions
+dispatch through the bound executor; MCP actions dispatch through the fresh
+box's ``McpRecordingProxy`` without invoking any solver model or reading
 recorded stdout back as the result.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from ageval.evidence.locators import default_runs_root
 from ageval.evidence.redaction import redact_value
+from ageval.evidence.replay_compare import (
+    SemanticComparatorConfig,
+    mcp_action_divergence,
+    semantic_artifact_divergence,
+)
 from ageval.evidence.replay_input import (
     COMPARATOR_ID,
     REPLAY_PROVENANCE_FORMAT,
+    TOOL_SEMANTICS_MCP,
     action_divergence,
 )
 from ageval.evidence.store import REPLAY_OBSERVATIONS_REL, TASK_ARTIFACTS_REL
 from ageval.evidence.trajectory import TRAJECTORY_FILENAME
+from ageval.runtime.mcp_proxy import extract_mcp_text_content
 
 _SESSION = "replay"
 _INVOKE = "replay"
@@ -34,6 +43,14 @@ async def execute_recorded_actions(ctx: Any) -> dict[str, object]:
         [item for item in actions if isinstance(item, Mapping)] if isinstance(actions, list) else []
     )
     executable = [item for item in planned if item.get("executable") is True]
+    if str(manifest.get("tool_semantics") or "") == TOOL_SEMANTICS_MCP:
+        return await _execute_mcp_actions(ctx, manifest, executable)
+    return await _execute_bash_actions(ctx, executable)
+
+
+async def _execute_bash_actions(
+    ctx: Any, executable: list[Mapping[str, object]]
+) -> dict[str, object]:
     observations: list[dict[str, object]] = []
     divergence: dict[str, object] | None = None
     reproduced = False
@@ -77,6 +94,110 @@ async def execute_recorded_actions(ctx: Any) -> dict[str, object]:
     return {"ok": True, "replay_status": "diverged" if divergence else "matched"}
 
 
+async def _execute_mcp_actions(
+    ctx: Any,
+    manifest: Mapping[str, object],
+    executable: list[Mapping[str, object]],
+) -> dict[str, object]:
+    """Execute recorded MCP ``tools/call`` actions against fresh box MCP servers."""
+    comparator = _mcp_comparator(ctx)
+    source_versions = _source_mcp_versions(manifest)
+    observations: list[dict[str, object]] = []
+    divergence: dict[str, object] | None = None
+    reproduced = False
+    executed = 0
+    try:
+        proxy = _mcp_proxy(ctx)
+        for action in executable:
+            server = str(action.get("server") or "").strip()
+            tool_name = str(action.get("tool_name") or "").strip()
+            call_id = str(action.get("tool_call_id") or f"mcp_{action.get('ordinal')}")
+            raw_args = action.get("arguments")
+            arguments = dict(raw_args) if isinstance(raw_args, Mapping) else {}
+            raw_timeout = action.get("timeout_sec")
+            timeout = (
+                float(raw_timeout)
+                if isinstance(raw_timeout, int | float) and not isinstance(raw_timeout, bool)
+                else 60.0
+            )
+            # McpRecordingProxy.call_tool records in_flight + completed onto ctx.activity.
+            raw_result = await asyncio.to_thread(
+                proxy.call_tool,
+                server,
+                tool_name,
+                arguments,
+                session_id=_SESSION,
+                invoke_request_id=_INVOKE,
+                tool_call_id=call_id,
+                timeout=timeout,
+            )
+            executed += 1
+            result_map = raw_result if isinstance(raw_result, Mapping) else {}
+            is_error = bool(result_map.get("isError"))
+            structured = result_map.get("structuredContent")
+            text = extract_mcp_text_content(result_map)
+            row: dict[str, object] = {
+                "ordinal": action.get("ordinal"),
+                "tool_call_id": call_id,
+                "server": server,
+                "tool_name": tool_name,
+                "is_error": is_error,
+                "output": text,
+                "raw_output": dict(result_map),
+            }
+            if structured is not None:
+                row["structured_content"] = structured
+            observations.append(row)
+            found = mcp_action_divergence(
+                action,
+                observed_is_error=is_error,
+                observed_structured=structured,
+                observed_text=text,
+                observed_raw_output=result_map,
+                config=comparator,
+            )
+            if found is not None:
+                divergence = found
+                break
+            if action.get("recorded_is_error") is True:
+                reproduced = True
+    except Exception as exc:  # noqa: BLE001 — the phase records the MCP replay failure
+        target_versions = _target_mcp_versions(ctx)
+        _store(
+            ctx,
+            observations,
+            divergence,
+            executed,
+            len(executable),
+            reproduced,
+            error=True,
+            comparator_id=comparator.comparator_id,
+            comparator_options=comparator.as_options(),
+            source_mcp_servers=source_versions,
+            target_mcp_servers=target_versions,
+        )
+        return {
+            "ok": False,
+            "error": "mcp_replay_failed",
+            "message": f"{type(exc).__name__}: {exc}",
+        }
+    target_versions = _target_mcp_versions(ctx)
+    _store(
+        ctx,
+        observations,
+        divergence,
+        executed,
+        len(executable),
+        reproduced,
+        error=False,
+        comparator_id=comparator.comparator_id,
+        comparator_options=comparator.as_options(),
+        source_mcp_servers=source_versions,
+        target_mcp_servers=target_versions,
+    )
+    return {"ok": True, "replay_status": "diverged" if divergence else "matched"}
+
+
 def note_artifact_divergence(ctx: Any) -> None:
     """Compare harvested declared artifacts after the action program stops."""
     provenance = ctx.replay_provenance if isinstance(ctx.replay_provenance, dict) else None
@@ -91,6 +212,70 @@ def note_artifact_divergence(ctx: Any) -> None:
     provenance["status"] = "diverged"
     provenance["first_divergence"] = found
     provenance["reproduced_failure"] = False
+    summary = found.get("diff_summary")
+    if isinstance(summary, str) and summary:
+        provenance["state_diff_summary"] = summary
+
+
+def _mcp_proxy(ctx: Any) -> Any:
+    mgr = getattr(ctx, "mcp_runtime", None)
+    proxy = getattr(mgr, "proxy", None) if mgr is not None else None
+    if proxy is not None and callable(getattr(proxy, "call_tool", None)):
+        return proxy
+    services = getattr(ctx, "services", None)
+    getter = getattr(services, "get", None)
+    if callable(getter):
+        svc = getter("mcp_proxy")
+        if svc is not None and callable(getattr(svc, "call_tool", None)):
+            return svc
+    raise RuntimeError("mcp_replay_proxy_unavailable")
+
+
+def _mcp_comparator(ctx: Any) -> SemanticComparatorConfig:
+    raw = getattr(ctx, "replay_comparator", None)
+    if isinstance(raw, SemanticComparatorConfig):
+        return raw
+    return SemanticComparatorConfig()
+
+
+def _source_mcp_versions(manifest: Mapping[str, object]) -> dict[str, str]:
+    versions: dict[str, str] = {}
+    raw_servers = manifest.get("mcp_servers")
+    if isinstance(raw_servers, Sequence) and not isinstance(raw_servers, str | bytes):
+        for item in raw_servers:
+            if not isinstance(item, Mapping):
+                continue
+            name = str(item.get("name") or "").strip()
+            ver = str(item.get("version") or item.get("digest") or "").strip()
+            if name and ver:
+                versions[name] = ver
+    raw_actions = manifest.get("actions")
+    if isinstance(raw_actions, Sequence) and not isinstance(raw_actions, str | bytes):
+        for item in raw_actions:
+            if not isinstance(item, Mapping):
+                continue
+            name = str(item.get("server") or "").strip()
+            ver = str(item.get("server_version") or "").strip()
+            if name and ver:
+                versions[name] = ver
+    return versions
+
+
+def _target_mcp_versions(ctx: Any) -> dict[str, str]:
+    versions: dict[str, str] = {}
+    mgr = getattr(ctx, "mcp_runtime", None)
+    servers = getattr(mgr, "servers", None) if mgr is not None else None
+    if isinstance(servers, Mapping):
+        for name, handle in servers.items():
+            ver = str(
+                getattr(handle, "server_version", None)
+                or getattr(handle, "version", None)
+                or getattr(handle, "digest", None)
+                or ""
+            ).strip()
+            if ver:
+                versions[str(name)] = ver
+    return versions
 
 
 def _dispatch(ctx: Any):
@@ -159,6 +344,10 @@ def _store(
     reproduced: bool,
     *,
     error: bool,
+    comparator_id: str = COMPARATOR_ID,
+    comparator_options: Mapping[str, object] | None = None,
+    source_mcp_servers: Mapping[str, str] | None = None,
+    target_mcp_servers: Mapping[str, str] | None = None,
 ) -> None:
     root = ctx.evidence.root
     path = root / REPLAY_OBSERVATIONS_REL
@@ -180,12 +369,21 @@ def _store(
         "tool_semantics": str(manifest.get("tool_semantics") or ""),
         "tool_semantics_version": str(manifest.get("tool_semantics_version") or ""),
         "status": status,
-        "comparator": COMPARATOR_ID,
+        "comparator": comparator_id,
         "actions_executed": executed,
         "actions_planned": planned,
         "evaluated": False,
         "reproduced_failure": reproduced and divergence is None and not error,
     }
+    if comparator_options:
+        payload["comparator_options"] = dict(comparator_options)
+    if source_mcp_servers:
+        payload["source_mcp_servers"] = dict(source_mcp_servers)
+    if target_mcp_servers:
+        payload["target_mcp_servers"] = dict(target_mcp_servers)
+    applied_overrides = getattr(ctx, "replay_overrides", None)
+    if isinstance(applied_overrides, Mapping) and applied_overrides:
+        payload["applied_overrides"] = dict(applied_overrides)
     if divergence is not None:
         payload["first_divergence"] = divergence
     ctx.replay_provenance = payload
@@ -224,12 +422,53 @@ def replay_display_rows(ctx: Any) -> list[dict[str, object]]:
                 "profile_id": profile_id,
             }
         )
+    is_mcp = str(plan.get("tool_semantics") or "") == TOOL_SEMANTICS_MCP
     for action in planned:
         if action.get("executable") is not True:
             continue
         call_id = str(action.get("tool_call_id") or "")
         raw_args = action.get("arguments")
-        arguments = raw_args if isinstance(raw_args, Mapping) else {}
+        arguments = dict(raw_args) if isinstance(raw_args, Mapping) else {}
+        if is_mcp:
+            if call_id not in by_id:
+                continue
+            observed = by_id[call_id]
+            server = str(action.get("server") or observed.get("server") or "")
+            tool_name = str(action.get("tool_name") or observed.get("tool_name") or "")
+            is_error = bool(observed.get("is_error"))
+            status = "failed" if is_error else "completed"
+            output = observed.get("output")
+            content = output if isinstance(output, str) else ""
+            raw_out = observed.get("structured_content") or observed.get("raw_output") or content
+            fn_name = f"{server}.{tool_name}" if server and tool_name else (tool_name or "mcp")
+            rows.append(
+                {
+                    "type": "tool_call",
+                    "tool_call_id": call_id,
+                    "function_name": fn_name,
+                    "title": f"{server} / {tool_name}" if server else tool_name,
+                    "args": arguments,
+                    "status": status,
+                    "turn_index": 1,
+                    "session_id": session_id,
+                    "source": "mcp",
+                    "profile_id": profile_id,
+                }
+            )
+            rows.append(
+                {
+                    "type": "observation",
+                    "tool_call_id": call_id,
+                    "status": status,
+                    "content": content,
+                    "raw_output": raw_out,
+                    "turn_index": 1,
+                    "session_id": session_id,
+                    "source": "mcp",
+                    "profile_id": profile_id,
+                }
+            )
+            continue
         command = str(arguments.get("command") or "")
         observed = by_id.get(call_id, {})
         exit_code = observed.get("exit_code")
@@ -280,7 +519,7 @@ def replay_display_rows(ctx: Any) -> list[dict[str, object]]:
             "profile_id": profile_id,
             "usage": {"unavailable": "not_reported"},
             "metadata": {
-                "executor_kind": "miniswe",
+                "executor_kind": "mcp" if is_mcp else "miniswe",
                 "profile_id": profile_id,
                 "replay": True,
                 "parent_attempt_id": str(
@@ -348,6 +587,12 @@ def _artifact_divergence(ctx: Any, source: Path) -> dict[str, object] | None:
     declared = refs.get("artifacts") if isinstance(refs, Mapping) else None
     if not isinstance(declared, list):
         return None
+    manifest = getattr(ctx, "replay_plan", None)
+    use_semantic = (
+        isinstance(manifest, Mapping)
+        and str(manifest.get("tool_semantics") or "") == TOOL_SEMANTICS_MCP
+    ) or isinstance(getattr(ctx, "replay_comparator", None), SemanticComparatorConfig)
+    comparator = _mcp_comparator(ctx) if use_semantic else None
     source_root = source / TASK_ARTIFACTS_REL
     child_root = ctx.evidence.path(TASK_ARTIFACTS_REL)
     for item in declared:
@@ -362,6 +607,17 @@ def _artifact_divergence(ctx: Any, source: Path) -> dict[str, object] | None:
         source_file = source_root / name
         child_file = child_root / name
         if not source_file.is_file():
+            continue
+        if use_semantic:
+            child_bytes = child_file.read_bytes() if child_file.is_file() else None
+            diff = semantic_artifact_divergence(
+                aid,
+                source_file.read_bytes(),
+                child_bytes,
+                config=comparator,
+            )
+            if diff is not None:
+                return diff
             continue
         if not child_file.is_file() or source_file.read_bytes() != child_file.read_bytes():
             return {

@@ -94,11 +94,13 @@ class AttemptCtx:
     # Selected parent cut restored onto this Attempt's fresh box. Not an attach.
     fork_checkpoint_seq: int | None = None
     fork_provenance: Any = None
-    # Diagnosed terminal-action program. None means a normal solver run.
+    # Diagnosed terminal-action or MCP replay program. None means a normal solver run.
     replay_plan: Any = None
     replay_source_id: str = ""
     replay_source_dir: Any = None
     replay_evaluate: bool = False
+    replay_comparator: Any = None
+    replay_overrides: Any = None
     replay_provenance: Any = None
     # Suite job this Attempt belongs to. Preempt reads that job's request file.
     suite_run_id: str | None = None
