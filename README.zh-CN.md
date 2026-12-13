@@ -1,10 +1,7 @@
 <div align="center"><a name="readme-top"></a>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/hero.zh-CN-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="assets/hero.zh-CN.png">
-  <img src="assets/hero.zh-CN.png" alt="Ageval：可组合、持久化的长程智能体评测框架" width="100%">
-</picture>
+![Ageval：可组合、持久化的长程智能体评测框架](assets/hero.zh-CN-dark.png#gh-dark-mode-only)
+![Ageval：可组合、持久化的长程智能体评测框架](assets/hero.zh-CN.png#gh-light-mode-only)
 
 # ageval
 

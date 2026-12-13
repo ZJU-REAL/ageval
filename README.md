@@ -1,10 +1,7 @@
 <div align="center"><a name="readme-top"></a>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="assets/hero.png">
-  <img src="assets/hero.png" alt="Ageval: A Composable &amp; Durable Framework for Long-Running Agent Eval" width="100%">
-</picture>
+![Ageval: A Composable & Durable Framework for Long-Running Agent Eval](assets/hero-dark.png#gh-dark-mode-only)
+![Ageval: A Composable & Durable Framework for Long-Running Agent Eval](assets/hero.png#gh-light-mode-only)
 
 # ageval
 
