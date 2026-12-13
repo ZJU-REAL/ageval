@@ -117,9 +117,8 @@ export const landingCopy = {
       titleLines: ["可组合、持久化的", "长程智能体评测框架"] as readonly [string, string],
       highlights: ["可组合", "持久化"] as readonly [string, string],
       descLines: [
-        "以可编程任务脚本与声明式插件解耦模型、Harness 与环境，启动前锁定契约。",
-        "配对活动日志与文件快照，支持长程任务断点恢复、模型分叉与终端重放。",
-      ] as readonly [string, string],
+        "以可编程任务脚本与声明式插件解耦模型、Harness 与环境，支持长程任务断点恢复、模型分叉与终端重放。",
+      ] as readonly [string, string?],
       repo: "打开仓库",
       demo: "查看演示",
       hub: "前往 Hub",
@@ -388,14 +387,13 @@ export const landingCopy = {
     },
     hero: {
       titleLines: [
-        "A Composable and Durable Framework",
-        "for Evaluating Long-Running Agents",
+        "A Composable & Durable Framework",
+        "for Long-Running Agent Eval",
       ] as readonly [string, string],
       highlights: ["Composable", "Durable"] as readonly [string, string],
       descLines: [
-        "Decouple task scripts, harnesses, environments, and models via locked plugins.",
-        "Paired activity logs and file snapshots support resume, model forks, and replay.",
-      ] as readonly [string, string],
+        "Decouple models, harnesses, and environments via scripts and plugins, supporting checkpoint resume, model forks, and replay.",
+      ] as readonly [string, string?],
       repo: "Open repo",
       demo: "Watch demo",
       hub: "Go to Hub",

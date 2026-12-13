@@ -109,15 +109,13 @@ export default async function HomePage({ params }: { params: Promise<HomeParams>
   const text = landingCopy[lang];
 
   let cardSerial = 0;
-  const renderedChapters = text.chapters.map((chapter) => {
-    const cards = chapter.cards.map((id) => ({
+  const renderedChapters = text.chapters.map((chapter) => ({
+    ...chapter,
+    cards: chapter.cards.map((id) => ({
       item: text.features[id],
       serial: ++cardSerial,
-    }));
-    const leftCol = cards.filter((_, idx) => idx % 2 === 0);
-    const rightCol = cards.filter((_, idx) => idx % 2 === 1);
-    return { ...chapter, leftCol, rightCol };
-  });
+    })),
+  }));
 
   return (
     <div className="ageval-landing" lang={lang} id="top">
@@ -238,28 +236,15 @@ export default async function HomePage({ params }: { params: Promise<HomeParams>
                 <h2 id={`chapter-${chapter.id}`}>{chapter.title}</h2>
               </div>
               <div className="fn-waterfall">
-                <div className="fn-stream-column">
-                  {chapter.leftCol.map(({ item, serial }) => (
-                    <FeatureCard
-                      key={item.id}
-                      item={item}
-                      serial={serial}
-                      href={featureDocHref(lang, item.id)}
-                      readDocLabel={text.hero.readDoc}
-                    />
-                  ))}
-                </div>
-                <div className="fn-stream-column">
-                  {chapter.rightCol.map(({ item, serial }) => (
-                    <FeatureCard
-                      key={item.id}
-                      item={item}
-                      serial={serial}
-                      href={featureDocHref(lang, item.id)}
-                      readDocLabel={text.hero.readDoc}
-                    />
-                  ))}
-                </div>
+                {chapter.cards.map(({ item, serial }) => (
+                  <FeatureCard
+                    key={item.id}
+                    item={item}
+                    serial={serial}
+                    href={featureDocHref(lang, item.id)}
+                    readDocLabel={text.hero.readDoc}
+                  />
+                ))}
               </div>
             </section>
           ))}

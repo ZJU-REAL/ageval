@@ -11,15 +11,19 @@ type KineticTitleProps = {
 };
 
 function renderGlyphs(text: string, prefix: string) {
-  return Array.from(text).map((ch, idx) =>
-    ch === " " ? (
-      " "
-    ) : (
-      <i key={`${prefix}-${idx}`}>
-        <strong className="fn-letter">{ch}</strong>
-      </i>
-    ),
-  );
+  return text.split(/( +)/).map((token, tokenIdx) => {
+    if (!token) return null;
+    if (/^ +$/.test(token)) return token;
+    return (
+      <span key={`${prefix}-w${tokenIdx}`} className="fn-word">
+        {Array.from(token).map((ch, idx) => (
+          <i key={`${prefix}-w${tokenIdx}-${idx}`}>
+            <strong className="fn-letter">{ch}</strong>
+          </i>
+        ))}
+      </span>
+    );
+  });
 }
 
 function renderLine(text: string, highlights: readonly [string, string], rowIndex: number) {

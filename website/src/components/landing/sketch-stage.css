@@ -26,6 +26,9 @@
   min-height: clamp(168px, 38cqw, 206px);
   background-color: var(--stage-bg);
   border: 1px solid var(--stage-border);
+  transition:
+    border-color 0.28s ease,
+    box-shadow 0.34s ease;
   container-type: inline-size;
   font-family: var(--stage-mono);
   color: var(--tone);
