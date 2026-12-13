@@ -1,19 +1,19 @@
 ---
 title: What is ageval
-description: Keep tasks and grading fixed while swapping environments, harnesses, and models through plugins, with checkpoint resume, fork, and replay.
+description: A composable and durable framework for evaluating long-running agents — decouple task scripts with declarative plugins and config locking, and recover from mid-task interruptions with resume, fork, and replay.
 icon: BookOpen
 ---
 
-**ageval** (Agent Eval) is an evaluation runtime and packaging framework for AI agents. It separates task definitions and grading from execution configuration: author a dataset once, swap environments, harnesses, and models through plugins, and compare reproducible results locally or on the Hub.
+**Ageval** is a composable and durable framework for evaluating long-running agents. It separates programmable task scripts and independent grading from models, harnesses, and execution environments via declarative plugins, validates component contracts and locks configurations before launch, and pairs activity logs with workspace file snapshots for checkpoint recovery, same-progress model branching, and terminal-action replay.
 
 The CLI command is `ageval` (PyPI package `ageval-cli`).
 
 ## Core capabilities
 
-- **Swap agents and environments via plugins:** Execution environments (local, Docker, E2B, SSH, Daytona) and agent executors ([ACP](https://agentclientprotocol.com) by default, plus `nooa`, `dsh`, `miniswe`, `terminus-2`, and `openhands`) connect through the same plugin slots. Switch targets by editing `profiles.yaml` or passing `--agent` and `--model`.
-- **Resume, fork, and replay long-running tasks:** An activity log and workspace checkpoints record completed steps. Resume an interrupted Attempt in place, fork a new Attempt from a checkpoint under a different model, or replay recorded terminal actions in a clean environment. See [Run a single task](./run/single-task.mdx).
-- **Automate authoring and execution with skills:** Install the repository skills via `npx skills add ZJU-REAL/ageval` so your local coding agent can convert benchmarks, write task scripts, and run evaluations end to end.
-- **Share and compare on the Hub:** Publish datasets, plugins, Agent packages, and suite results to the Hub so others can reproduce runs directly with `ageval run <org>/<name>@<version>`.
+- **Programmable task scripts & independent grading:** Orchestrate multi-turn and multi-role workflows in Python by abstract role, independent of any model, harness, or environment. Reference materials stay isolated during solving; once solver sessions are sealed, an independent evaluator (deterministic checks or a judge role) owns the final `PASS` or `FAIL` verdict.
+- **Declarative plugin composition & config locking:** Execution environments (local, Docker, E2B, SSH, Daytona) and executors ([ACP](https://agentclientprotocol.com) by default, plus `nooa`, `dsh`, `miniswe`, `terminus-2`, `openhands`, and direct HTTP protocols) connect through plugin slots. Preflight checks validate capability dependencies and model contracts before launch, so switching targets only edits `profiles.yaml` or passes `--agent` / `--model`.
+- **Durable execution for long-running tasks:** Paired activity logs and workspace file snapshots preserve both session and file state. Resume an interrupted Attempt with `--resume`, fork a new Attempt from a retained checkpoint under another model with `--fork`, or replay recorded terminal actions in a clean environment with `ageval replay`. See [Run a single task](./run/single-task.mdx).
+- **Skills automation & evidence-linked Hub:** Install companion skills via `npx skills add ZJU-REAL/ageval` so your local coding agent can convert benchmarks and run evaluations end to end. Publish datasets, plugins, Agent packages, and results to the Hub for hosted cloud-sandbox runs, local Viewer inspection, and traceable leaderboards.
 
 ## Documentation map
 

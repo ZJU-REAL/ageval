@@ -3,7 +3,7 @@ title: Write run.py
 description: Implement the task interaction loop with ageval_sdk, publish artifacts, and understand tool-calling and SSE streaming behavior.
 ---
 
-`run.py` defines how a task interacts with the evaluated Agent: managing turns, coordinating roles, running local tools, and publishing artifacts declared in `task.yaml`. ageval discovers `run.py` automatically when present — do not declare a separate entrypoint key in YAML.
+`run.py` defines how a task interacts with the evaluated Agent: managing turns, coordinating roles, running local tools, and publishing artifacts declared in `task.yaml`. Ageval discovers `run.py` automatically when present — do not declare a separate entrypoint key in YAML.
 
 | Owned by `run.py` | Must stay outside `run.py` |
 | --- | --- |

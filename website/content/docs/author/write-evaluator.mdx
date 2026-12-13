@@ -44,7 +44,7 @@ evaluation:
 ```
 
 Key boundaries:
-- **Phase barrier:** ageval uploads evaluation inputs and `evaluation/` reference files only after `run.py` finishes and the solver state is sealed.
+- **Phase barrier:** Ageval uploads evaluation inputs and `evaluation/` reference files only after `run.py` finishes and the solver state is sealed.
 - **Isolated scoring container:** `evaluator.py` runs in a parent subprocess. Setting `evaluate_host.isolated: true` (currently supported on `docker`) in `profiles.yaml` launches a separate scoring container and uploads reference files only there.
 - **Artifact alignment:** Every `artifact` ID listed under `evaluation.inputs` must match `artifacts.publishable` and the files actually published by `run.py`.
 

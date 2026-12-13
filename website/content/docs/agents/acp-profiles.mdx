@@ -3,7 +3,7 @@ title: ACP profiles
 description: "Connect coding agents with executor: acp and options.entry, verify readiness, and inspect environment projection."
 ---
 
-ageval connects coding agents through the [Agent Client Protocol (ACP)](https://agentclientprotocol.com). The parent process runs a single ACP JSON-RPC client while each entry handles adapter translation.
+Ageval connects coding agents through the [Agent Client Protocol (ACP)](https://agentclientprotocol.com). The parent process runs a single ACP JSON-RPC client while each entry handles adapter translation.
 
 ## Recommended configuration
 
@@ -61,7 +61,7 @@ Each entry reports three readiness signals:
 
 Tasks declaring `mcp_servers` in `task.yaml` (or Harbor `task.toml`) attach automatically to both `executor: acp` and `executor: acp-oneshot` via `session/new` and `session/load`:
 
-- **Default `stdio` proxy front-end:** ageval wraps `stdio`, `http`, and `sse` upstream servers behind a `stdio` recording proxy so ACP entries that only implement `stdio` work without transport gaps, while keeping `${ENV_NAME}` secrets out of the ACP session environment.
+- **Default `stdio` proxy front-end:** Ageval wraps `stdio`, `http`, and `sse` upstream servers behind a `stdio` recording proxy so ACP entries that only implement `stdio` work without transport gaps, while keeping `${ENV_NAME}` secrets out of the ACP session environment.
 - **Explicit direct HTTP/SSE (`direct: true`):** When a server sets `direct: true`, ageval checks `agentCapabilities.mcpCapabilities` during `initialize` and fails immediately with `mcp_transport_unsupported` if the entry does not advertise that transport.
 
 ## Switching at runtime

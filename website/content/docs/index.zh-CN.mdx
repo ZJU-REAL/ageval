@@ -1,19 +1,19 @@
 ---
 title: ageval 简介
-description: 固定任务与评分逻辑，通过插件切换执行环境、Harness 与模型，并支持长程任务断点恢复、分叉与终端重放。
+description: 面向长程任务的可组合、持久化智能体评测框架：解耦任务脚本与运行配置，启动前锁定契约，支持断点恢复、同进度模型分叉与终端重放。
 icon: BookOpen
 ---
 
-**ageval**（Agent Eval）是一套面向智能体评测的运行与管理框架。它将任务定义、评分逻辑与运行配置解耦：同一份 dataset 只需编写一次，即可通过插件自由切换执行环境、Harness 与模型，并在可复现的归档体系中对比结果。
+**Ageval** 是一个面向长程任务的可组合、持久化智能体评测框架。它通过可编程任务脚本与声明式插件，将任务交互、独立评分与底层模型、Harness 和执行环境解耦，在启动前静态校验组件契约并锁定配置；执行期间配对保存活动日志与工作区文件快照，使长程任务在中断后能够按断点恢复，或从同一进度分叉模型与重放终端动作。
 
 CLI 命令为 `ageval`（PyPI 包名 `ageval-cli`）。
 
 ## 核心能力
 
-- **插件化切换环境与 Agent**：执行环境（本机、Docker、E2B、SSH、Daytona）与 Agent 执行器（默认基于 [ACP](https://agentclientprotocol.com)，以及 `nooa`、`dsh`、`miniswe`、`terminus-2`、`openhands`）均通过统一的插件机制接入。切换评测对象只需修改 `profiles.yaml` 或传入 `--agent` / `--model`。
-- **长程任务的恢复、分叉与重放**：执行过程以活动日志与工作区检查点持续记录。任务中断后可按断点续跑，也可从任意已完成检查点切换模型分叉执行，或在不调用模型的情况下重放终端命令。详见 [运行单个任务](./run/single-task.mdx)。
-- **配合本机 Coding Agent 自动化评测**：通过 `npx skills add ZJU-REAL/ageval` 安装配套技能后，本机 coding agent 可以直接协助编写或转换 benchmark，并端到端执行评测。
-- **通过 Hub 共享与对比结果**：将 dataset、插件、Agent 包及评测结果发布至 Hub，他人可直接通过 `ageval run <org>/<name>@<version>` 复现，并在排行榜中对比不同模型与 Harness 的表现。
+- **可编程任务脚本与独立评分**：通过 Python SDK 按抽象角色编排多轮交互与多角色协作，与具体模型、Harness 或环境解耦。执行阶段隔离参考材料，结束后封存求解会话，仅由独立评分脚本（确定性检查或裁判角色）产出 `PASS` / `FAIL`。
+- **声明式插件组合与配置锁定**：执行环境（本机、Docker、E2B、SSH、Daytona）与执行器（默认基于 [ACP](https://agentclientprotocol.com)，以及 `nooa`、`dsh`、`miniswe`、`terminus-2`、`openhands` 与直接 HTTP 协议）均通过插件槽接入。启动前静态校验能力依赖与模型契约并锁定配置，切换评测对象只需修改 `profiles.yaml` 或传入 `--agent` / `--model`。
+- **长程任务的持久化执行**：配对的活动日志与文件快照同步记录会话与工作区进度。任务中断后可通过 `--resume` 续跑，也可从保留的检查点通过 `--fork` 切换模型比较路径，或在干净环境中用 `ageval replay` 重放终端动作。详见 [运行单个任务](./run/single-task.mdx)。
+- **Skill 自动化与 Hub 证据溯源**：通过 `npx skills add ZJU-REAL/ageval` 安装配套技能后，本机 coding agent 可辅助编写、转换 benchmark 并端到端执行评测；将 dataset、插件、Agent 包及结果发布至 Hub 后，支持云沙箱托管评测、本地 Viewer 轨迹复查与证据级榜单对比。
 
 ## 文档导航
 
