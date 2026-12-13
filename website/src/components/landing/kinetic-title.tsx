@@ -23,27 +23,33 @@ function renderGlyphs(text: string, prefix: string) {
 }
 
 function renderLine(text: string, highlights: readonly [string, string], rowIndex: number) {
-  if (rowIndex !== 0) return renderGlyphs(text, `r${rowIndex}`);
   const [first, second] = highlights;
-  const escaped = [first, second].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const escaped = [first, second]
+    .filter(Boolean)
+    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (escaped.length === 0) return renderGlyphs(text, `r${rowIndex}`);
   const parts = text.split(new RegExp(`(${escaped.join("|")})`));
   return parts.map((part, idx) => {
     if (!part) return null;
     if (part === first) {
       return (
-        <em key={`em-${idx}`} className="fn-em-first">
-          {renderGlyphs(part, `p${idx}`)}
+        <em key={`em-${rowIndex}-${idx}`} className="fn-em-first">
+          {renderGlyphs(part, `r${rowIndex}p${idx}`)}
         </em>
       );
     }
     if (part === second) {
       return (
-        <em key={`em-${idx}`} className="fn-em-second">
-          {renderGlyphs(part, `p${idx}`)}
+        <em key={`em-${rowIndex}-${idx}`} className="fn-em-second">
+          {renderGlyphs(part, `r${rowIndex}p${idx}`)}
         </em>
       );
     }
-    return <span key={`tx-${idx}`} className="fn-inline">{renderGlyphs(part, `p${idx}`)}</span>;
+    return (
+      <span key={`tx-${rowIndex}-${idx}`} className="fn-inline">
+        {renderGlyphs(part, `r${rowIndex}p${idx}`)}
+      </span>
+    );
   });
 }
 

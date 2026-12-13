@@ -95,9 +95,9 @@ export const FEATURE_DOC_TARGETS: Record<FeatureId, FeatureDocTarget> = {
 
 export const landingCopy = {
   "zh-CN": {
-    metaTitle: "ageval · 可配置可插拔的智能体评测统一框架",
+    metaTitle: "ageval · 可组合、持久化的长程智能体评测框架",
     metaDescription:
-      "通过插件组合智能体与运行环境，用活动日志与检查点保存进度。长程任务中断后，可从断点恢复评测，或从同一进度更换模型、重放终端操作。",
+      "以可编程任务脚本和声明式插件解耦任务、Harness、环境与模型，启动前校验契约并锁定配置；配对活动日志与文件快照支持长程任务断点恢复、模型分叉与终端重放。",
     skip: "跳到正文",
     navAria: "页面导航",
     nav: {
@@ -114,18 +114,18 @@ export const landingCopy = {
       themeToLight: "切换到浅色模式",
     },
     hero: {
-      titleLines: ["可配置可插拔的", "智能体评测统一框架"] as readonly [string, string],
-      highlights: ["可配置", "可插拔"] as readonly [string, string],
+      titleLines: ["可组合、持久化的", "长程智能体评测框架"] as readonly [string, string],
+      highlights: ["可组合", "持久化"] as readonly [string, string],
       descLines: [
-        "通过插件组合智能体与运行环境，用活动日志与检查点保存进度。",
-        "长程任务中断后，可从断点恢复评测。",
+        "以可编程任务脚本与声明式插件解耦模型、Harness 与环境，启动前锁定契约。",
+        "配对活动日志与文件快照，支持长程任务断点恢复、模型分叉与终端重放。",
       ] as readonly [string, string],
       repo: "打开仓库",
       demo: "查看演示",
       hub: "前往 Hub",
       docs: "阅读文档",
       demoAria:
-        "产品演示视频：可配置可插拔的智能体评测，切换待评测 Agent，中断之后按断点恢复运行",
+        "产品演示视频：可组合、持久化的长程智能体评测框架，通过插件切换待测 Agent，并在中断后按检查点恢复运行",
       demoClose: "关闭",
       startAria: "开始使用",
       startTabs: ["快速开始", "安装源码"] as readonly [string, string],
@@ -142,7 +142,7 @@ export const landingCopy = {
         {
           id: "automation",
           name: "长程任务",
-          desc: "活动日志逐步记录智能体的操作和结果，保留完整的执行轨迹。",
+          desc: "用可编程任务脚本编排多轮与多角色流程，活动日志逐步记录执行轨迹。",
         },
         {
           id: "recovery",
@@ -176,8 +176,8 @@ export const landingCopy = {
         },
         {
           id: "sharing",
-          name: "数据集复用",
-          desc: "固定任务输入与评分规则，在不同配置下复用同一份数据集。",
+          name: "Hub 托管与共享",
+          desc: "发布版本化基准与配置，支持云沙箱托管评测与证据级榜单对比。",
         },
         {
           id: "plugins",
@@ -215,92 +215,92 @@ export const landingCopy = {
       "config-lock": {
         id: "config-lock",
         title: "配置锁定",
-        description: "每次评测都保留实际生效的配置，包括插件提供的默认值。",
+        description: "启动前静态校验插件接口、环境能力依赖与模型参数契约，并锁定完整配置。",
         details: [
-          ["启动校验", "在首个任务启动前检查插件依赖，拦截不兼容的模型参数。"],
-          ["配置比对", "比对两次评测的锁文件，定位模型、Harness 或运行环境的差异。"],
+          ["契约预检", "在准备环境前核验插件依赖（inject）与模型参数契约，拦截不兼容组合。"],
+          ["配置比对", "保存锁定配置与摘要，支持恢复核验，并定位模型、Harness 或环境的差异。"],
         ],
       },
       plugins: {
         id: "plugins",
         title: "智能体切换",
-        description: "在同一套任务与评分规则下，比较不同模型和 Harness 的组合。",
+        description: "固定可编程任务脚本与评分规则，通过声明式插件对比不同模型和 Harness。",
         details: [
-          ["内置接入", "通过 ACP 使用 Pi、Codex、Claude Code 或 OpenCode。"],
-          ["插件扩展", "DSH、NOOA 和 mini-SWE-agent 共用相同的任务接口。"],
+          ["ACP 与协议接入", "通过 ACP 接入 Pi、Codex、Claude Code、OpenCode，或经 HTTP 直连模型。"],
+          ["插件扩展", "沿用同一任务接口运行 DSH、NOOA、mini-SWE-agent、Terminus2 与 OpenHands。"],
         ],
       },
       environments: {
         id: "environments",
         title: "运行环境",
-        description: "一份数据集可在本机、容器和远程环境间迁移。",
+        description: "环境插件封装底层后端细节，同一份数据集可在本机、容器与云沙箱间迁移。",
         details: [
-          ["环境选择", "按任务需要选择本机、Docker、E2B、Daytona 或 SSH。"],
-          ["生命周期", "环境插件负责准备工作区、传输文件与回收资源。"],
+          ["多后端切换", "按任务需要选用本机、Docker、E2B、Daytona 或 SSH，无需改写任务代码。"],
+          ["统一生命周期", "环境插件负责准备工作区、文件传输、命令执行与退出时的统一清理。"],
         ],
       },
       grading: {
         id: "grading",
         title: "独立评分",
-        description: "智能体提交交付物，由独立评分器判定任务是否通过。",
+        description: "求解结束后封存会话，由独立评分器基于工作区交付物判定 PASS 或 FAIL。",
         details: [
-          ["参考答案隔离", "求解阶段结束后，评分器才会收到参考答案。"],
-          ["评分规则", "任务作者可在评分器中执行确定性检查，或调用裁判模型评审交付物。"],
+          ["参考答案隔离", "参考材料在求解阶段保持隐藏，仅在评分阶段载入，支持独立评分容器。"],
+          ["双评分策略", "在评分脚本中编写确定性检验，或调用独立配置的裁判角色评审交付物。"],
         ],
       },
       automation: {
         id: "automation",
-        title: "长程任务与自动评测",
+        title: "可编程任务与长程执行",
         description:
-          "编程智能体通过内置技能自动执行评测。活动日志逐步保存长程任务中的操作与结果。",
+          "通过 Python SDK 按抽象角色编排多轮与多角色流程，配合内置技能自动转换基准并持久记录长程轨迹。",
         details: [
-          ["基准编写", "定义数据集，编排角色交互并编写独立评分逻辑。"],
-          ["批量执行", "校验配置、调度任务，并结合执行轨迹分析结果。"],
+          ["基准编写与技能", "独立编写任务与评分脚本，借助配套技能辅助转换基准与调度批量评测。"],
+          ["活动日志", "逐步持久化记录调用与结果，与文件快照配对支撑长程任务的恢复与核查。"],
         ],
       },
       recovery: {
         id: "recovery",
         title: "断点恢复",
-        description: "长程任务中断后，从最近一次保存的进度继续。",
+        description: "长程任务中断后，借助配对的活动日志与文件快照从最近恢复点继续推进。",
         details: [
-          ["活动日志", "记录已完成的操作和结果，恢复时跳过已完成的步骤。"],
-          ["工作区快照", "优先重连原环境，环境丢失时通过检查点还原工作区。"],
+          ["跳过已完成步骤", "沿用原锁定配置，直接复用日志中已完成的调用结果，避免从头重跑。"],
+          ["会话与工作区还原", "优先重连可用的原环境；环境失效时重建并从检查点还原工作区与会话。"],
         ],
       },
       branching: {
         id: "branching",
         title: "模型分叉",
-        description: "从保留的检查点切换求解模型，比较后续执行路径。",
+        description: "从同一检查点创建新运行并切换求解模型，在相同进度下对比后续执行路径。",
         details: [
-          ["相同起点", "在新环境中恢复工作区快照，沿用原任务与 Harness。"],
-          ["独立运行", "分叉后的轨迹与评分单独保存，原始记录完整保留。"],
+          ["相同起点", "在新环境中继承该恢复点的执行历史与文件状态，沿用原任务与 Harness。"],
+          ["独立运行", "以新锁定配置独立运行并保存轨迹与评分，原始记录完整保留。"],
         ],
       },
       replay: {
         id: "replay",
         title: "终端重放",
-        description: "在全新环境中，按顺序重放已记录的终端操作。",
+        description: "在全新初始环境中按顺序重放已记录的终端动作，检验过程可复现性。",
         details: [
-          ["操作复现", "从初始状态开始，无需再次调用求解模型。"],
-          ["差异定位", "追踪首次执行偏差，并可对重放后的交付物重新评分。"],
+          ["免模型复现", "从初始状态出发重演终端动作序列，无需再次调用求解模型。"],
+          ["差异定位与重评", "追踪首次执行偏差，并可对重放生成的新交付物重新评分。"],
         ],
       },
       archive: {
         id: "archive",
         title: "证据归档",
-        description: "从单次评测的评分结论，回溯智能体执行过的操作和生成的文件。",
+        description: "每次运行完整保存锁定配置、归一化轨迹、产物快照与评分结论，便于回溯失败成因。",
         details: [
-          ["逐次留档", "每次尝试单独保存锁定配置、执行轨迹和评分结果。"],
-          ["本地复查", "在 Viewer 中逐步查看工具调用，对照中间输出与最终交付物。"],
+          ["全链路留档", "统一归档不同 Harness 的执行轨迹，并保留产物快照供离线重新评分。"],
+          ["本地复查", "在 Viewer 中逐步检视工具调用与检查项，定位步数耗尽、回归等失败模式。"],
         ],
       },
       sharing: {
         id: "sharing",
-        title: "数据集复用与共享",
-        description: "在 Hub 共享评测基准，团队成员可换用自己的智能体复现实验。",
+        title: "Hub 托管与共享",
+        description: "在开源 Hub 上发布基准、插件与 Agent 包，支持云沙箱托管评测与证据级榜单对比。",
         details: [
-          ["版本管理", "按版本发布数据集、插件和智能体包，方便协作者选取相同版本。"],
-          ["结果对比", "固定任务输入与评分规则，共享并比较不同 Harness 的评测结果。"],
+          ["版本与托管运行", "按版本复用数据集与配置，并通过后台 worker 在云沙箱中完成托管评测。"],
+          ["可溯源榜单", "榜单分数直接关联底层单题证据，可下钻查看锁定配置、轨迹或生成只读快照链接。"],
         ],
       },
     } as Record<FeatureId, FeatureItem>,
@@ -368,9 +368,9 @@ export const landingCopy = {
     },
   },
   en: {
-    metaTitle: "ageval · Configurable and pluggable agent evaluation framework",
+    metaTitle: "ageval · A composable and durable framework for evaluating long-running agents",
     metaDescription:
-      "Combine agents and environments through plugins. Activity logs and checkpoints let long-running tasks resume after an interruption, fork with another model, or replay terminal actions.",
+      "Decouple task scripts, harnesses, environments, and models via declarative plugins and preflight config locking. Paired activity logs and file snapshots support checkpoint recovery, model branching, and terminal replay.",
     skip: "Skip to content",
     navAria: "Page navigation",
     nav: {
@@ -387,21 +387,21 @@ export const landingCopy = {
       themeToLight: "Switch to light mode",
     },
     hero: {
-      titleLines: ["Configurable and pluggable", "agent evaluation framework"] as readonly [
-        string,
-        string,
-      ],
-      highlights: ["Configurable", "pluggable"] as readonly [string, string],
+      titleLines: [
+        "A Composable and Durable Framework",
+        "for Evaluating Long-Running Agents",
+      ] as readonly [string, string],
+      highlights: ["Composable", "Durable"] as readonly [string, string],
       descLines: [
-        "Combine agents and environments through plugins. Activity logs and checkpoints let long-running tasks resume after an interruption.",
-        "",
+        "Decouple task scripts, harnesses, environments, and models via locked plugins.",
+        "Paired activity logs and file snapshots support resume, model forks, and replay.",
       ] as readonly [string, string],
       repo: "Open repo",
       demo: "Watch demo",
       hub: "Go to Hub",
       docs: "Read the docs",
       demoAria:
-        "Product demo: a configurable, pluggable agent evaluation framework — swap the agent under test, and resume an interrupted Attempt from its checkpoint",
+        "Product demo: a composable and durable framework for evaluating long-running agents — swap harnesses via plugins and resume interrupted tasks from checkpoints",
       demoClose: "Close",
       startAria: "Get started",
       startTabs: ["Quick start", "From source"] as readonly [string, string],
@@ -418,7 +418,7 @@ export const landingCopy = {
         {
           id: "automation",
           name: "Long-running tasks",
-          desc: "Follow an agent across a long run with a record of every action.",
+          desc: "Orchestrate multi-turn workflows in Python scripts while activity logs record each step.",
         },
         {
           id: "recovery",
@@ -452,8 +452,8 @@ export const landingCopy = {
         },
         {
           id: "sharing",
-          name: "Reusable datasets",
-          desc: "Keep the same task inputs and grading rules across experiments.",
+          name: "Hub & hosted runs",
+          desc: "Share versioned benchmarks, run hosted cloud jobs, and trace leaderboard scores.",
         },
         {
           id: "plugins",
@@ -492,119 +492,153 @@ export const landingCopy = {
         id: "config-lock",
         title: "Configuration lock",
         description:
-          "Each run keeps the exact configuration it used, including defaults supplied by plugins.",
+          "Statically validate plugin interfaces, environment capabilities, and model contracts before launch, then lock the resolved configuration.",
         details: [
           [
             "Preflight checks",
-            "Check plugin dependencies and reject incompatible model parameters before the first task starts.",
+            "Verify plugin dependencies (inject) and model-parameter contracts before provisioning an environment.",
           ],
           [
             "Run comparison",
-            "Compare lock files to see which model, harness or environment changed between runs.",
+            "Store the locked configuration and digest for recovery checks and cross-run diffs across models, harnesses, and environments.",
           ],
         ],
       },
       plugins: {
         id: "plugins",
         title: "Agent switching",
-        description: "Compare different harnesses and models on the same tasks.",
+        description:
+          "Keep programmable task scripts and grading criteria fixed while comparing models and harnesses via declarative plugins.",
         details: [
-          ["Built in", "Use Pi, Codex, Claude Code or OpenCode through ACP."],
-          ["Plugins", "Run DSH, NOOA or mini-SWE-agent without changing task code."],
+          [
+            "ACP & direct APIs",
+            "Connect Pi, Codex, Claude Code, or OpenCode over ACP, or call models directly via HTTP.",
+          ],
+          [
+            "Dedicated executors",
+            "Run DSH, NOOA, mini-SWE-agent, Terminus2, and OpenHands through the same task interface.",
+          ],
         ],
       },
       environments: {
         id: "environments",
         title: "Execution environments",
-        description: "Move a dataset between local, container and remote backends.",
+        description:
+          "Environment plugins encapsulate backend transport so one dataset moves unchanged across local, container, and cloud sandboxes.",
         details: [
-          ["Backends", "Choose a local directory, Docker, E2B, Daytona or SSH."],
-          ["Lifecycle", "The plugin prepares the workspace, moves files and releases resources."],
+          ["Backends", "Choose local, Docker, E2B, Daytona, or SSH without editing task code."],
+          [
+            "Lifecycle",
+            "The plugin handles workspace setup, file transfer, command execution, and unified cleanup on exit.",
+          ],
         ],
       },
       grading: {
         id: "grading",
         title: "Independent grading",
-        description: "The agent submits its work. The evaluator alone decides whether it passes.",
+        description:
+          "Seal solver sessions once execution ends so an independent evaluator alone decides PASS or FAIL from workspace artifacts.",
         details: [
           [
             "Reference isolation",
-            "The evaluator receives reference material only after the agent finishes.",
+            "Keep reference materials hidden during solving and load them only during grading, with optional isolated grading containers.",
           ],
           [
             "Grading rules",
-            "Task authors can run deterministic checks or call a judge model from the evaluator.",
+            "Combine deterministic programmatic checks with an independently configured judge role.",
           ],
         ],
       },
       automation: {
         id: "automation",
-        title: "Long-running tasks",
+        title: "Programmable tasks & long runs",
         description:
-          "Agents use ageval skills to run benchmarks. The activity log keeps a record of each action and its result.",
+          "Orchestrate multi-turn and multi-role workflows in Python by abstract role, with built-in skills for benchmark authoring and durable activity logging.",
         details: [
-          ["Authoring", "Define datasets, implement task interactions and write evaluators."],
-          ["Execution", "Check configurations, schedule runs and analyze the resulting traces."],
+          [
+            "Scripts & skills",
+            "Author decoupled task and grading scripts, and use companion skills to convert benchmarks and schedule runs.",
+          ],
+          [
+            "Activity log",
+            "Persist every invocation and outcome alongside file snapshots for long-running durability.",
+          ],
         ],
       },
       recovery: {
         id: "recovery",
         title: "Checkpoint recovery",
-        description: "Continue an interrupted attempt from its last saved state.",
+        description:
+          "Continue an interrupted long-running attempt from its latest paired activity log and file snapshot.",
         details: [
-          ["Activity log", "Reuse recorded results for steps that already completed."],
-          ["Workspace", "Reconnect to the original environment or rebuild it from a checkpoint."],
+          [
+            "Skip completed work",
+            "Reuse recorded results under the original locked configuration instead of restarting from scratch.",
+          ],
+          [
+            "Workspace & session",
+            "Reconnect to a reusable environment or rebuild and restore both workspace files and session state.",
+          ],
         ],
       },
       branching: {
         id: "branching",
         title: "Model forks",
-        description: "Try a different solver model from the same intermediate state.",
+        description:
+          "Branch a new attempt from a saved recovery point under a different solver model to compare paths from identical progress.",
         details: [
           [
-            "Fixed context",
-            "Restore the workspace in a new environment with the same task and harness.",
+            "Shared starting point",
+            "Inherit history and workspace state in an isolated environment while keeping the task and harness fixed.",
           ],
-          ["Separate run", "Start a new attempt and preserve the original trace and verdict."],
+          [
+            "Separate record",
+            "Run under a new locked configuration and archive its trace and verdict alongside the untouched source attempt.",
+          ],
         ],
       },
       replay: {
         id: "replay",
         title: "Terminal replay",
-        description: "Reproduce recorded terminal actions in a fresh environment.",
+        description:
+          "Replay recorded terminal actions sequentially in a clean initial environment to verify process reproducibility.",
         details: [
-          ["Replay", "Start from the initial state without calling the solver model again."],
+          ["Model-free replay", "Re-execute recorded actions from scratch without calling the solver model again."],
           [
-            "Verification",
-            "Locate the first divergence and optionally grade the new artifacts.",
+            "Divergence & regrade",
+            "Locate the first behavioral divergence and optionally grade the newly produced artifacts.",
           ],
         ],
       },
       archive: {
         id: "archive",
         title: "Evidence archive",
-        description: "Trace a verdict back to the actions and files that produced it.",
+        description:
+          "Archive locked configs, normalized trajectories, artifact snapshots, and grading outcomes to diagnose why runs fail.",
         details: [
           [
-            "Per-attempt records",
-            "Each attempt keeps its configuration, trajectory and grading result together.",
+            "End-to-end records",
+            "Normalize events from heterogeneous harnesses and retain artifact snapshots for offline regrading.",
           ],
           [
             "Local review",
-            "Open the Viewer to inspect tool calls and compare their outputs with the final submission.",
+            "Inspect tool calls and check results in the local Viewer to separate timeouts, regressions, and partial passes.",
           ],
         ],
       },
       sharing: {
         id: "sharing",
-        title: "Dataset reuse through the Hub",
+        title: "Hub & hosted evaluation",
         description:
-          "Share a benchmark through the Hub so teammates can rerun it with a different agent.",
+          "Publish versioned datasets, plugins, and agent packages on the open-source Hub for cloud-sandbox runs and evidence-linked leaderboards.",
         details: [
-          ["Versioned resources", "Publish specific versions of datasets, plugins and agent packages."],
           [
-            "Comparable results",
-            "Keep task inputs and grading rules fixed when sharing results from different harnesses.",
+            "Hosted runs",
+            "Reuse versioned benchmarks and execute full suites in cloud sandboxes through the shared Core engine.",
+          ],
+          [
+            "Traceable leaderboards",
+            "Drill from any leaderboard score straight into per-task locked configs, trajectories, or read-only snapshot links.",
           ],
         ],
       },
@@ -616,14 +650,14 @@ export const landingCopy = {
         [
           "How do I switch the evaluated agent?",
           [
-            "ageval evaluates the combined agent system (Model + Harness, such as pi, Codex, Claude Code, or dsh) rather than a bare model ID. Install the corresponding plugin and update profiles.yaml to run the same dataset without modifying task code.",
+            "Ageval evaluates the combined agent system (Model + Harness, such as pi, Codex, Claude Code, or dsh) rather than a bare model ID. Install the corresponding plugin and update profiles.yaml to run the same dataset without modifying task code.",
             "Built-in Agent packages bind directly with --agent pi (and optional --model). Custom Agent packages install via ageval agent install and bind with --agent org/name@version.",
           ],
         ],
         [
           "How does an interrupted Attempt resume?",
           [
-            "--resume restores the same Attempt from the latest checkpoint. ageval reconnects when the original environment is still available, and otherwise recreates the environment and restores the checkpoint. Completed steps are not executed again.",
+            "--resume restores the same Attempt from the latest checkpoint. Ageval reconnects when the original environment is still available, and otherwise recreates the environment and restores the checkpoint. Completed steps are not executed again.",
             "Checkpoints are removed after the Attempt settles. --keep-recovery-state retains them: --fork starts a new Attempt from the same step under another solver model, with the same task and harness; ageval replay re-executes the recorded terminal actions in a fresh environment, and --evaluate grades that result.",
           ],
         ],

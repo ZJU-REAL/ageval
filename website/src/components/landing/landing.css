@@ -462,9 +462,9 @@ html.dark .ageval-landing {
 }
 
 .ageval-landing:lang(en) .fn-live {
-  font-size: min(4.35vw, 71px);
+  font-size: min(3.9vw, 67px);
   line-height: 1.14;
-  letter-spacing: -0.038em;
+  letter-spacing: -0.036em;
 }
 
 .ageval-landing .fn-live-row {
@@ -652,7 +652,7 @@ html.dark .ageval-landing {
 }
 
 .ageval-landing:lang(en) .fn-desc {
-  max-width: 43em;
+  max-width: 48em;
   line-height: 1.58;
 }
 
@@ -1642,7 +1642,7 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
   }
 
   .ageval-landing:lang(en) .fn-live {
-    font-size: 6.75vw;
+    font-size: 4.5vw;
   }
 
   .ageval-landing .fn-tape {

@@ -24,7 +24,7 @@ const basePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() || "";
 export const metadata: Metadata = {
   title: { default: "ageval Docs", template: "%s · ageval Docs" },
   description:
-    "ageval — lock a dataset, open a box, run the task, let an independent evaluator own the score.",
+    "Ageval — a composable and durable framework for evaluating long-running agents with declarative plugins, preflight config locking, and checkpoint recovery.",
   icons: {
     icon: [
       { url: `${basePath}/favicon.ico` },
