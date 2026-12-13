@@ -1776,6 +1776,93 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
   }
 }
 
+/* ── Page Entrance & Scroll Reveal ── */
+@keyframes fnFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fnHeaderIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fnFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: var(--fade-target, 1);
+  }
+}
+
+.ageval-landing .fn-header-inner {
+  animation: fnHeaderIn 0.65s cubic-bezier(0.16, 1, 0.3, 1) 40ms backwards;
+}
+
+.ageval-landing .fn-contours {
+  --fade-target: var(--contours-opacity);
+  animation: fnFadeIn 0.9s ease 80ms backwards;
+}
+
+.ageval-landing .fn-hero .fn-live,
+.ageval-landing .fn-hero .fn-tape,
+.ageval-landing .fn-hero .fn-desc,
+.ageval-landing .fn-hero .fn-actions,
+.ageval-landing .fn-hero .fn-start-code,
+.ageval-landing .fn-cover .fn-folio {
+  animation: fnFadeUp 0.72s cubic-bezier(0.16, 1, 0.3, 1) var(--enter-delay, 0ms) backwards;
+}
+
+.ageval-landing .fn-hero .fn-live {
+  --enter-delay: 70ms;
+}
+
+.ageval-landing .fn-hero .fn-tape {
+  --enter-delay: 160ms;
+}
+
+.ageval-landing .fn-hero .fn-desc {
+  --enter-delay: 240ms;
+}
+
+.ageval-landing .fn-hero .fn-actions {
+  --enter-delay: 320ms;
+}
+
+.ageval-landing .fn-hero .fn-start-code {
+  --enter-delay: 400ms;
+}
+
+.ageval-landing .fn-cover .fn-folio {
+  --enter-delay: 480ms;
+}
+
+.ageval-landing [data-reveal="pending"] {
+  opacity: 0;
+  transform: translateY(20px);
+}
+
+.ageval-landing [data-reveal="visible"] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
+    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms);
+}
+
 /* ── Offscreen Animation Gating ── */
 .ageval-landing [data-offscreen],
 .ageval-landing [data-offscreen] *,
@@ -1786,9 +1873,24 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 
 /* ── Reduced Motion ── */
 @media (prefers-reduced-motion: reduce) {
+  .ageval-landing .fn-header-inner,
+  .ageval-landing .fn-contours,
+  .ageval-landing .fn-hero .fn-live,
+  .ageval-landing .fn-hero .fn-tape,
+  .ageval-landing .fn-hero .fn-desc,
+  .ageval-landing .fn-hero .fn-actions,
+  .ageval-landing .fn-hero .fn-start-code,
+  .ageval-landing .fn-cover .fn-folio,
   .ageval-landing .fn-belt,
   .ageval-landing .fn-frame {
     animation: none;
+  }
+
+  .ageval-landing [data-reveal="pending"],
+  .ageval-landing [data-reveal="visible"] {
+    opacity: 1;
+    transform: none;
+    transition: none;
   }
 
   .ageval-landing .fn-header::before,

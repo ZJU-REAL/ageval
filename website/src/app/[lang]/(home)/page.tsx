@@ -13,6 +13,7 @@ import {
 import { DemoVideo } from "@/components/landing/demo-video";
 import { KineticTitle } from "@/components/landing/kinetic-title";
 import { LandingNav } from "@/components/landing/landing-nav";
+import { ScrollReveal } from "@/components/landing/scroll-reveal";
 import {
   BrandMark,
   ContourBackdrop,
@@ -124,6 +125,7 @@ export default async function HomePage({ params }: { params: Promise<HomeParams>
       </a>
 
       <SketchSvgDefs />
+      <ScrollReveal />
 
       <LandingNav
         lang={lang}
