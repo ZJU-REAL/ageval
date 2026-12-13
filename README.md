@@ -1,6 +1,6 @@
 <div align="center"><a name="readme-top"></a>
 
-<img src="assets/hero.png" alt="ageval: Configurable and pluggable agent evaluation framework" width="100%">
+<img src="assets/hero.png" alt="Ageval: A Composable and Durable Framework for Evaluating Long-Running Agents" width="100%">
 
 # ageval
 
@@ -42,7 +42,7 @@
 
 </details>
 
-**ageval** keeps the task and grading fixed, and swaps the environment, harness, and model through plugins. A long-running Attempt stores its progress in an activity log and checkpoints, so an interrupted Attempt resumes from its checkpoint, a later run can start a new Attempt from the same step under another model, and recorded terminal actions can be replayed in a fresh environment. Install the CLI and skills so a coding agent can author or convert a benchmark and run evaluations end to end; publish datasets, plugins, Agent packages, and evaluation results to the Hub for reproducible comparison and reuse.
+**Ageval** is a composable and durable framework for evaluating long-running agents. It keeps programmable task scripts and grading criteria fixed, swaps execution environments, harnesses, and models through declarative plugins, and validates component contracts before locking configurations. Paired activity logs and workspace file snapshots let an interrupted Attempt resume from its checkpoint, fork a new Attempt from the same progress under another model, or replay recorded terminal actions in a fresh environment. Install the CLI and skills so a coding agent can author or convert benchmarks and run evaluations end to end; publish datasets, plugins, Agent packages, and evaluation results to the Hub for hosted runs and traceable comparison.
 
 <p align="center">
   <img src="assets/framework.png" alt="ageval framework: datasets and tasks, plugin composition, environments, and durable Attempt state" width="100%">
@@ -125,7 +125,7 @@ uv run ageval view examples/datasets/minimal-demo --no-browser
 
 **Swap the evaluated agent and environment via plugins**
 
-Environments and agent executors both connect through plugin slots. Coding agents connect by default over [ACP](https://agentclientprotocol.com) (`pi`, `codex`, `claude-code`, `opencode`), while [nooa](https://github.com/NVIDIA-NeMo/labs-OO-Agents), [dsh](https://github.com/deepseek-ai/deepseek-harness), [miniswe](https://github.com/SWE-agent/mini-swe-agent), and [OpenHands](https://docs.openhands.dev/sdk) use the same plugin mechanism. Update `profiles.yaml` or pass `--agent` (and optional `--model`) to switch configurations without modifying task scripts.
+Environments and agent executors both connect through plugin slots. Coding agents connect by default over [ACP](https://agentclientprotocol.com) (`pi`, `codex`, `claude-code`, `opencode`), while [nooa](https://github.com/NVIDIA-NeMo/labs-OO-Agents), [dsh](https://github.com/deepseek-ai/deepseek-harness), [miniswe](https://github.com/SWE-agent/mini-swe-agent), `terminus-2`, and [OpenHands](https://docs.openhands.dev/sdk) use the same plugin mechanism. Update `profiles.yaml` or pass `--agent` (and optional `--model`) to switch configurations without modifying task scripts.
 
 **Resume an interrupted Attempt from its checkpoint**
 
@@ -222,7 +222,7 @@ Checkpoints are removed after the Attempt settles. Pass `--keep-recovery-state` 
 
 ### Core base
 
-ageval Core coordinates a fixed pipeline: `lock → environment → run → evaluate → record`, with resource `cleanup` in `finally`. During `ageval lock`, Core binds the environment plugin and per-role executor plugins and validates their contracts. At runtime, Core enforces `limits` (wall-clock timeouts, invocation quotas, and concurrency caps) prior to execution and archives structured evidence (`lock.json`, `result.json`, `trajectory.jsonl`, `summary.json`, and `task-artifacts/`). An interrupted Attempt retains its completed steps and workspace, and can resume from the checkpoint.
+Ageval Core coordinates a fixed pipeline: `lock → environment → run → evaluate → record`, with resource `cleanup` in `finally`. During `ageval lock`, Core binds the environment plugin and per-role executor plugins and validates their contracts. At runtime, Core enforces `limits` (wall-clock timeouts, invocation quotas, and concurrency caps) prior to execution and archives structured evidence (`lock.json`, `result.json`, `trajectory.jsonl`, `summary.json`, and `task-artifacts/`). An interrupted Attempt retains its completed steps and workspace, and can resume from the checkpoint.
 
 <p align="center">
   <img src="assets/core-base.png" alt="ageval Core base overview" width="100%">

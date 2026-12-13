@@ -1,6 +1,6 @@
 <div align="center"><a name="readme-top"></a>
 
-<img src="assets/hero.zh-CN.png" alt="ageval：可配置可插拔的智能体评测统一框架" width="100%">
+<img src="assets/hero.zh-CN.png" alt="Ageval：可组合、持久化的长程智能体评测框架" width="100%">
 
 # ageval
 
@@ -42,7 +42,7 @@
 
 </details>
 
-**ageval** 将任务与评分写定，并通过插件切换环境、harness 与模型。长程任务以活动日志和检查点保存执行进度，支持中断之后按断点恢复运行、从同一进度更换模型，以及在干净环境中重放终端动作。安装 CLI 和 skill 后，coding agent 可自行编写或转换 benchmark 并执行评测；评测结果、dataset、插件与 Agent 包均可发布至 Hub 共享与复用。
+**Ageval** 是一个面向长程任务的可组合、持久化智能体评测框架。它以可编程任务脚本与声明式插件解耦任务逻辑、执行环境、harness 与模型，并在启动前静态校验组件契约、锁定配置。执行期间配对保存活动日志与工作区文件快照，支持中断后按断点恢复运行、从同一进度更换模型分叉比较，以及在干净环境中重放终端动作。安装 CLI 和 skill 后，coding agent 可自行编写或转换 benchmark 并执行评测；评测结果、dataset、插件与 Agent 包均可发布至 Hub，用于托管评测与可溯源对比。
 
 <p align="center">
   <img src="assets/framework.png" alt="ageval 框架：任务与数据、插件组合、执行环境，以及可恢复的 Attempt 状态" width="100%">
@@ -125,7 +125,7 @@ uv run ageval view examples/datasets/minimal-demo --no-browser
 
 **通过插件切换待测 Agent 与环境**
 
-执行环境与 Agent 执行器（executor）均通过插件槽接入。Coding agent 默认经 [ACP](https://agentclientprotocol.com)（`pi`、`codex`、`claude-code`、`opencode`）接入；[nooa](https://github.com/NVIDIA-NeMo/labs-OO-Agents)、[dsh](https://github.com/deepseek-ai/deepseek-harness)、[miniswe](https://github.com/SWE-agent/mini-swe-agent) 与 [OpenHands](https://docs.openhands.dev/sdk) 同样通过插件接入。修改 `profiles.yaml` 或通过 `--agent`（配合可选 `--model`）即可切换待测配置，无需改动任务脚本。
+执行环境与 Agent 执行器（executor）均通过插件槽接入。Coding agent 默认经 [ACP](https://agentclientprotocol.com)（`pi`、`codex`、`claude-code`、`opencode`）接入；[nooa](https://github.com/NVIDIA-NeMo/labs-OO-Agents)、[dsh](https://github.com/deepseek-ai/deepseek-harness)、[miniswe](https://github.com/SWE-agent/mini-swe-agent)、`terminus-2` 与 [OpenHands](https://docs.openhands.dev/sdk) 同样通过插件接入。修改 `profiles.yaml` 或通过 `--agent`（配合可选 `--model`）即可切换待测配置，无需改动任务脚本。
 
 **长程任务中断之后按断点恢复运行**
 
@@ -222,7 +222,7 @@ sequenceDiagram
 
 ### 基座总览
 
-ageval Core 统一管理固定阶段流水线：`lock → environment → run → evaluate → record`，并在 `finally` 中无条件执行环境清理（`cleanup`）。在 `ageval lock` 阶段，系统解析环境插件与各角色的 executor 插件并校验契约；在运行阶段，Core 在调用前强制执行 `limits` 资源与配额上限，并将配置绑定、评分结果、交互轨迹与产物快照归档至 evidence 目录（`lock.json`、`result.json`、`trajectory.jsonl`、`summary.json` 及 `task-artifacts/`）。中断的运行保留已完成步骤与工作区，可按断点恢复。
+Ageval Core 统一管理固定阶段流水线：`lock → environment → run → evaluate → record`，并在 `finally` 中无条件执行环境清理（`cleanup`）。在 `ageval lock` 阶段，系统解析环境插件与各角色的 executor 插件并校验契约；在运行阶段，Core 在调用前强制执行 `limits` 资源与配额上限，并将配置绑定、评分结果、交互轨迹与产物快照归档至 evidence 目录（`lock.json`、`result.json`、`trajectory.jsonl`、`summary.json` 及 `task-artifacts/`）。中断的运行保留已完成步骤与工作区，可按断点恢复。
 
 <p align="center">
   <img src="assets/core-base.zh-CN.png" alt="ageval Core 基座总览" width="100%">
