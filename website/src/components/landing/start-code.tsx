@@ -1,79 +1,125 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 
-const QUICK = ["uv tool install ageval-cli", "npx skills add ZJU-REAL/ageval"];
-const SOURCE = [
+const QUICK_COMMANDS = [
+  "uv tool install ageval-cli",
+  "npx skills add ZJU-REAL/ageval",
+] as const;
+
+const SOURCE_COMMANDS = [
   "git clone https://github.com/ZJU-REAL/ageval.git && cd ageval",
   "uv sync --frozen --all-packages",
-];
+] as const;
 
 type StartCodeProps = {
-  tabs: readonly string[];
+  ariaLabel: string;
+  tabs: readonly [string, string];
   copyLabel: string;
   copiedLabel: string;
 };
 
-export function StartCode({ tabs, copyLabel, copiedLabel }: StartCodeProps) {
+export function StartCode({ ariaLabel, tabs, copyLabel, copiedLabel }: StartCodeProps) {
   const [tab, setTab] = useState(0);
   const [copied, setCopied] = useState(false);
-  const lines = tab === 0 ? QUICK : SOURCE;
+  const panelRef = useRef<HTMLPreElement>(null);
+  const timerRef = useRef<number | null>(null);
+  const lines = tab === 0 ? QUICK_COMMANDS : SOURCE_COMMANDS;
 
-  async function onCopy() {
-    await navigator.clipboard.writeText(lines.join("\n"));
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  async function handleCopy() {
+    const payload = lines.join("\n");
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(payload);
+      ok = true;
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = payload;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      }
+      ta.remove();
+    }
+
+    if (ok) {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      setCopied(true);
+      timerRef.current = window.setTimeout(() => {
+        setCopied(false);
+        timerRef.current = null;
+      }, 1600);
+    }
   }
 
-  function onTabKey(event: React.KeyboardEvent) {
+  function handleTabKey(event: React.KeyboardEvent) {
     const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!delta) return;
     event.preventDefault();
     const next = (tab + delta + tabs.length) % tabs.length;
     setTab(next);
-    document.getElementById(`start-tab-${next}`)?.focus();
+    document.getElementById(`fn-start-tab-${next}`)?.focus();
   }
 
   return (
-    <div className="start-code">
-      <div className="start-head">
-        <div className="start-tabs" role="tablist" onKeyDown={onTabKey}>
+    <aside className="fn-start-code" aria-label={ariaLabel}>
+      <div className="fn-start-head">
+        <div className="fn-start-tabs" role="tablist" onKeyDown={handleTabKey}>
           {tabs.map((label, index) => (
             <button
               key={label}
               type="button"
               role="tab"
-              id={`start-tab-${index}`}
+              id={`fn-start-tab-${index}`}
               aria-selected={tab === index}
-              aria-controls="start-panel"
+              aria-controls="fn-start-panel"
               tabIndex={tab === index ? 0 : -1}
-              className="start-tab"
-              onClick={() => setTab(index)}
+              className="fn-start-tab"
+              onClick={() => {
+                setTab(index);
+                setCopied(false);
+              }}
             >
               {label}
             </button>
           ))}
         </div>
+
         <button
           type="button"
-          className="start-copy"
-          onClick={onCopy}
+          className={copied ? "fn-start-copy is-copied" : "fn-start-copy"}
+          onClick={handleCopy}
           aria-live="polite"
         >
           {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          {copied ? copiedLabel : copyLabel}
+          <span>{copied ? copiedLabel : copyLabel}</span>
         </button>
       </div>
-      <pre className="start-snippet" id="start-panel" role="tabpanel" tabIndex={0}>
-        {lines.map((line, index) => (
-          <span key={line}>
-            <span className="prompt">$ </span>
-            {line}
-            {index < lines.length - 1 ? "\n" : null}
+
+      <pre ref={panelRef} className="fn-start-snippet" id="fn-start-panel" role="tabpanel" tabIndex={0}>
+        {lines.map((line, idx) => (
+          <span key={line} className="fn-start-line">
+            <span className="fn-start-prompt" aria-hidden="true">
+              $
+            </span>
+            <span>{line}</span>
+            {idx < lines.length - 1 ? "\n" : null}
           </span>
         ))}
       </pre>
-    </div>
+    </aside>
   );
 }

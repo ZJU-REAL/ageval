@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Languages, Moon, Sun } from "lucide-react";
+import { Languages, Menu, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { OwlFlatIcon } from "@/components/owl-flat";
 import type { SiteLocale } from "@/lib/i18n";
@@ -17,17 +17,22 @@ type LandingNavProps = {
   hubUrl: string | null;
 };
 
-const sections = [
-  ["problem", "problem"],
-  ["position", "position"],
-  ["environment", "environment"],
-  ["eval", "eval"],
-  ["plugin", "plugin"],
-  ["resume", "resume"],
-  ["faq", "faq"],
+const SECTIONS = [
+  ["setup", "01", "setup"],
+  ["execution", "02", "execution"],
+  ["evidence", "03", "evidence"],
+  ["faq", "04", "faq"],
 ] as const;
 
-const sectionIds = sections.map(([id]) => id);
+const SECTION_IDS = SECTIONS.map(([id]) => id);
+
+function GitHubIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+      <path d="M12 .6a11.7 11.7 0 0 0-3.7 22.8c.6.1.8-.26.8-.56v-2.2c-3.27.72-3.96-1.4-3.96-1.4-.54-1.36-1.3-1.72-1.3-1.72-1.06-.73.08-.72.08-.72 1.18.08 1.8 1.2 1.8 1.2 1.04 1.8 2.74 1.28 3.4.98.1-.76.4-1.28.75-1.57-2.62-.3-5.37-1.3-5.37-5.82 0-1.29.46-2.34 1.21-3.16-.13-.3-.53-1.5.12-3.12 0 0 .98-.32 3.23 1.2a11.7 11.7 0 0 1 5.9 0c2.24-1.52 3.23-1.2 3.23-1.2.64 1.62.24 2.82.11 3.12.76.82 1.21 1.87 1.21 3.16 0 4.52-2.75 5.51-5.38 5.8.43.38.8 1.1.8 2.21v3.24c0 .3.22.68.83.56A11.7 11.7 0 0 0 12 .6Z" />
+    </svg>
+  );
+}
 
 function ThemeToggle({ toDark, toLight }: { toDark: string; toLight: string }) {
   const { resolvedTheme, setTheme } = useTheme();
@@ -37,8 +42,9 @@ function ThemeToggle({ toDark, toLight }: { toDark: string; toLight: string }) {
   return (
     <button
       type="button"
-      className="nav-theme"
+      className="fn-tool-btn"
       aria-label={dark ? toLight : toDark}
+      title={dark ? toLight : toDark}
       onClick={() => setTheme(dark ? "light" : "dark")}
     >
       {dark ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
@@ -46,27 +52,27 @@ function ThemeToggle({ toDark, toLight }: { toDark: string; toLight: string }) {
   );
 }
 
-export function LandingNav({
-  lang,
-  copy,
-  navAria,
-  repoUrl,
-  hubUrl,
-}: LandingNavProps) {
+export function LandingNav({ lang, copy, navAria, repoUrl, hubUrl }: LandingNavProps) {
   const drawerRef = useRef<HTMLDetailsElement>(null);
   const otherLang = lang === "zh-CN" ? "en" : "zh-CN";
   const [active, setActive] = useState<string | null>(null);
+  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const spy = 80;
+    const spy = 110;
     let raf = 0;
 
     function update() {
-      let current: string | null = null;
-      for (const id of sectionIds) {
-        const el = document.getElementById(id);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= spy) current = id;
+      setScrolled(window.scrollY > 18);
+      const nearBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
+      let current: string | null = nearBottom ? SECTION_IDS[SECTION_IDS.length - 1] : null;
+      if (!current) {
+        for (const id of SECTION_IDS) {
+          const el = document.getElementById(id);
+          if (!el) continue;
+          if (el.getBoundingClientRect().top <= spy) current = id;
+        }
       }
       setActive((prev) => (prev === current ? prev : current));
     }
@@ -94,47 +100,77 @@ export function LandingNav({
   }
 
   return (
-    <nav aria-label={navAria}>
-      <div className="wrap nav-inner">
-        <a className="logo" href="#top">
-          <OwlFlatIcon className="nav-owl" />
-          ageval<span>.</span>
+    <header className={scrolled ? "fn-header is-scrolled" : "fn-header"}>
+      <div className="fn-header-inner">
+        <a className="fn-brand" href="#top">
+          <OwlFlatIcon className="fn-brand-owl" />
+          <span>ageval</span>
         </a>
-        <div className="nav-sections">
-          {sections.map(([href, key]) => (
+
+        <nav className="fn-nav" aria-label={navAria}>
+          {SECTIONS.map(([id, num, key]) => (
             <a
-              key={key}
-              href={`#${href}`}
-              aria-current={active === href ? "location" : undefined}
+              key={id}
+              href={`#${id}`}
+              aria-current={active === id ? "location" : undefined}
             >
+              <b>{num}</b>
               {copy[key]}
             </a>
           ))}
-        </div>
-        <div className="nav-actions">
-          <Link href={`/${lang}/docs`}>{copy.docs}</Link>
+        </nav>
+
+        <div className="fn-tools">
+          <Link className="fn-tool-link" href={`/${lang}/docs`}>
+            {copy.docs}
+          </Link>
           {hubUrl ? (
-            <a href={hubUrl} target="_blank" rel="noopener noreferrer">
+            <a
+              className="fn-tool-link"
+              href={hubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               {copy.hub}
             </a>
           ) : null}
-          <a href={repoUrl} rel="noopener noreferrer">
-            {copy.repo}
+          <a
+            className="fn-tool-link fn-lang-link"
+            href={sitePath(`/${otherLang}`)}
+            aria-label={copy.lang}
+          >
+            <Languages aria-hidden="true" />
+            <span>{copy.lang}</span>
           </a>
-          <details ref={drawerRef} className="nav-drawer">
-            <summary className="nav-drawer-btn">{copy.menu}</summary>
-            <div className="nav-drawer-panel">
-              {sections.map(([href, key]) => (
+          <ThemeToggle toDark={copy.themeToDark} toLight={copy.themeToLight} />
+          <a
+            className="fn-tool-btn fn-repo-btn"
+            href={repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={copy.repo}
+            title={copy.repo}
+          >
+            <GitHubIcon />
+          </a>
+
+          <details ref={drawerRef} className="fn-drawer">
+            <summary className="fn-tool-btn" aria-label={copy.menu}>
+              <Menu aria-hidden="true" />
+            </summary>
+            <div className="fn-drawer-panel">
+              {SECTIONS.map(([id, num, key]) => (
                 <a
-                  key={key}
-                  href={`#${href}`}
-                  aria-current={active === href ? "location" : undefined}
+                  key={id}
+                  href={`#${id}`}
+                  aria-current={active === id ? "location" : undefined}
                   onClick={closeDrawer}
                 >
+                  <b>{num}</b>
                   {copy[key]}
                 </a>
               ))}
-              <div className="nav-drawer-split" />
+              <div className="fn-drawer-split" />
               <Link href={`/${lang}/docs`} onClick={closeDrawer}>
                 {copy.docs}
               </Link>
@@ -148,26 +184,22 @@ export function LandingNav({
                   {copy.hub}
                 </a>
               ) : null}
-              <a href={repoUrl} rel="noopener noreferrer" onClick={closeDrawer}>
-                {copy.repo}
-              </a>
               <a
-                className="nav-lang"
-                href={sitePath(`/${otherLang}`)}
+                href={repoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
                 onClick={closeDrawer}
               >
+                {copy.repo}
+              </a>
+              <a href={sitePath(`/${otherLang}`)} onClick={closeDrawer}>
                 <Languages aria-hidden="true" />
                 {copy.lang}
               </a>
             </div>
           </details>
-          <a className="nav-lang" href={sitePath(`/${otherLang}`)}>
-            <Languages aria-hidden="true" />
-            {copy.lang}
-          </a>
-          <ThemeToggle toDark={copy.themeToDark} toLight={copy.themeToLight} />
         </div>
       </div>
-    </nav>
+    </header>
   );
 }

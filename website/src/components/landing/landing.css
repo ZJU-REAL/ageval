@@ -1,1431 +1,1535 @@
+/*
+  ageval Landing — Field Notes design system
+  Scoped to `.ageval-landing` so Fumadocs `/docs` pages stay untouched.
+*/
+
 html:has(.ageval-landing) {
   scroll-behavior: smooth;
-  scroll-padding-top: 80px;
+  scroll-padding-top: 84px;
   color-scheme: light;
-  /* Light: cool paper. Accent stays the landing pair (#5B7BFF / #002FA7). */
-  --bg: #f1f3f5;
-  --surface: #e9ebed;
-  --fg: #14161f;
-  --muted: #4a4e5c;
-  --border: #d2d6df;
-  --accent: #5b7bff;
-  --accent-deep: #002fa7;
-  --ink: var(--bg);
-  --ink-2: #e9ebed;
-  --ink-3: #e1e5ed;
-  --ink-deep: #e1e5ed;
-  --cream: var(--fg);
-  --paper: #ffffff;
-  --paper-ink: #14161f;
-  --paper-muted: #4a4e5c;
-  --red: var(--accent);
-  --red-deep: var(--accent-deep);
-  --on-accent: #ffffff;
-  --accent-ink: var(--accent-deep);
-  --comment: #5e6376;
-  --focus: color-mix(in srgb, var(--accent) 70%, transparent);
-  --nav-bg: color-mix(in srgb, var(--bg) 86%, transparent);
-  --grid-line: color-mix(in srgb, var(--fg) 5%, transparent);
-  --stage-bg: #ffffff;
-  --snippet-bg: #e9ebed;
-  --code-bg: #e9ebed;
-  --code-fg: #14161f;
-  --code-string: #4a4e5c;
-  --scrim: rgb(20 22 31 / 36%);
-  --chip-bg: #f1f3f5;
 }
 
 html.dark:has(.ageval-landing) {
   color-scheme: dark;
-  --bg: oklch(15.4% 0.018 264);
-  --surface: oklch(18.8% 0.022 264);
-  --fg: oklch(95.2% 0.012 264);
-  --muted: oklch(68% 0.022 264);
-  --border: oklch(95.2% 0.012 264 / 0.14);
-  --ink: var(--bg);
-  --ink-2: oklch(18.8% 0.022 264);
-  --ink-3: oklch(23.2% 0.026 264);
-  --ink-deep: oklch(11.6% 0.022 264);
-  --cream: var(--fg);
-  --paper: oklch(97.2% 0.006 264);
-  --paper-ink: oklch(18% 0.024 264);
-  --paper-muted: oklch(42% 0.022 264);
-  --comment: oklch(95.2% 0.012 264 / 0.58);
-  --nav-bg: oklch(15.4% 0.018 264 / 0.78);
-  --grid-line: oklch(95.2% 0.012 264 / 0.045);
-  --stage-bg: oklch(11.6% 0.022 264 / 0.42);
-  --snippet-bg: oklch(11.6% 0.022 264 / 0.28);
-  --code-bg: oklch(24% 0.026 264 / 0.58);
-  --code-fg: oklch(95.2% 0.012 264 / 0.86);
-  --code-string: oklch(95.2% 0.012 264 / 0.7);
-  --scrim: oklch(11.6% 0.022 264 / 0.72);
-  --chip-bg: oklch(11.6% 0.022 264 / 0.6);
 }
 
 html:has(.ageval-landing) body {
-  background: var(--bg);
+  background: #f8f6ed;
+}
+
+html.dark:has(.ageval-landing) body {
+  background: #151918;
 }
 
 .ageval-landing {
+  --mono: var(--font-geist-mono), "SFMono-Regular", Menlo, Consolas, monospace;
+  --sans: var(--font-geist-sans), var(--font-noto-sans-sc), -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  --serif: "Songti SC", "STSong", "Iowan Old Style", Georgia, "Times New Roman", serif;
 
-  --font-display: var(--font-anton), "Arial Narrow", sans-serif;
-  --font-body: var(--font-geist-sans), var(--font-noto-sans-sc), -apple-system, BlinkMacSystemFont,
-    "PingFang SC", "Microsoft YaHei", sans-serif;
-  --font-cjk: var(--font-noto-sans-sc), "PingFang SC", "Microsoft YaHei", sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, Menlo, monospace;
+  /* Light Mode — Warm Archival Paper */
+  --page: #f8f6ed;
+  --stage-glow: radial-gradient(ellipse 68% 62% at 50% 40%, #fffef8 0%, #f8f6ed 76%);
+  --color: #243735;
+  --secondary: #4c5c58;
+  --line: #d8d7c9;
+  --line-soft: #e4e3d6;
+  --card: #fffef9;
+  --card-reached: #fffdf1;
+  --card-shadow: 0 2px 1px #4838130a;
+  --accent: #a54728;
+  --accent-alt: #227164;
+  --btn-bg: #fffef499;
+  --btn-hover-shadow: 0 4px 12px #21302c14;
+  --header-bg: color-mix(in srgb, #f8f6ed 84%, transparent);
+  --callout-bg: #fffdf5;
+  --callout-border: #1d403824;
+  --callout-shadow: 0 4px 12px #21463f10, 0 1px 3px #21463f16;
+  --contours: #748e7e;
+  --contours-opacity: 0.22;
+  --noise-opacity: 0.11;
+  --noise-blend: multiply;
+  --scrim: rgb(22 28 26 / 52%);
 
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --t: 200ms;
+  /* Chapter accent tones */
+  --tone-setup: #246e62;
+  --tone-execution: #ac502c;
+  --tone-evidence: #455884;
+  --tone-faq: #7c5c3a;
 
-  font-family: var(--font-body);
-  color: var(--fg);
-  background: var(--bg);
-  font-size: 16px;
-  line-height: 1.65;
+  /* Brand marquee accents */
+  --brand-claude: #d26d4d;
+  --brand-codex: #315ac8;
+  --brand-dsh: #3e77c8;
+  --brand-docker: #1d80ce;
+
+  /* Hand-drawn illustration tokens */
+  --pen: #293935;
+  --outer-pen: #293935;
+  --wash: #fffdf3;
+  --spot-paper: #fffdf3;
+  --shade: #dedfd8;
+  --shade-muted: #e6e5d8;
+  --spot-gold: #ffbf56;
+  --spot-aqua: #78ccbe;
+  --spot-indigo: #6395cc;
+  --spot-red: #fa8763;
+  --sketch-shadow: #34494114;
+
+  /* Copy success pill */
+  --copied-fg: #227164;
+  --copied-bg: color-mix(in srgb, #227164 14%, transparent);
+
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  background: var(--page);
+  color: var(--color);
+  font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
-  color-scheme: inherit;
+  font-synthesis: none;
+}
+
+/* Dark Mode — Nocturnal Field Notes */
+html.dark .ageval-landing {
+  --page: #151918;
+  --stage-glow: radial-gradient(ellipse 68% 62% at 50% 40%, #1f2725 0%, #151918 76%);
+  --color: #e9ece4;
+  --secondary: #9baaa3;
+  --line: #2a3431;
+  --line-soft: #222b28;
+  --card: #1b211f;
+  --card-reached: #222b28;
+  --card-shadow: 0 2px 6px #00000038;
+  --accent: #e07b55;
+  --accent-alt: #54b8a3;
+  --btn-bg: #1e2523cc;
+  --btn-hover-shadow: 0 4px 14px #00000044;
+  --header-bg: color-mix(in srgb, #151918 82%, transparent);
+  --callout-bg: #1d2422;
+  --callout-border: #e9ece41e;
+  --callout-shadow: 0 6px 18px #00000040, 0 1px 3px #00000050;
+  --contours: #6d9485;
+  --contours-opacity: 0.16;
+  --noise-opacity: 0.07;
+  --noise-blend: soft-light;
+  --scrim: rgb(8 11 10 / 72%);
+
+  --tone-setup: #54b8a3;
+  --tone-execution: #e2825b;
+  --tone-evidence: #84a3df;
+  --tone-faq: #d0a97c;
+
+  --brand-claude: #e68969;
+  --brand-codex: #799eff;
+  --brand-dsh: #75aaf5;
+  --brand-docker: #53adf5;
+
+  --pen: #22302d;
+  --outer-pen: #d6ded5;
+  --wash: #1d2422;
+  --spot-paper: #eceae0;
+  --shade: #c2c5ba;
+  --shade-muted: #29322f;
+  --spot-gold: #f2ba56;
+  --spot-aqua: #6ec4b4;
+  --spot-indigo: #72a3df;
+  --spot-red: #ee8562;
+  --sketch-shadow: #00000048;
+
+  --copied-fg: #54b8a3;
+  --copied-bg: color-mix(in srgb, #54b8a3 18%, transparent);
 }
 
 .ageval-landing *,
 .ageval-landing *::before,
 .ageval-landing *::after {
   box-sizing: border-box;
+}
+
+.ageval-landing h1,
+.ageval-landing h2,
+.ageval-landing h3,
+.ageval-landing p {
   margin: 0;
-  padding: 0;
 }
 
-.ageval-landing img {
-  max-width: 100%;
-  display: block;
-}
-
-.ageval-landing a {
-  color: inherit;
-  text-decoration: none;
-}
-
+.ageval-landing a,
 .ageval-landing button {
   font: inherit;
   color: inherit;
-  background: none;
-  border: 0;
   cursor: pointer;
+  border: 0;
+  background: none;
+  text-decoration: none;
+  padding: 0;
+  touch-action: manipulation;
 }
 
-.ageval-landing ul,
-.ageval-landing ol {
-  list-style: none;
+.ageval-landing a:focus-visible,
+.ageval-landing button:focus-visible,
+.ageval-landing summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
 }
 
-.ageval-landing :focus-visible {
-  outline: 3px solid var(--focus);
-  outline-offset: 3px;
+.ageval-landing svg {
+  display: block;
 }
 
-.ageval-landing ::selection {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
-  color: var(--fg);
+.ageval-landing .fn-svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
 }
 
 .ageval-landing .skip {
   position: absolute;
-  left: 12px;
-  top: -48px;
+  left: 14px;
+  top: -56px;
   z-index: 200;
-  background: var(--accent);
-  color: var(--on-accent);
-  padding: 10px 16px;
+  padding: 9px 15px;
+  border-radius: 6px;
+  background: var(--color);
+  color: var(--page);
+  font-size: 14px;
+  font-weight: 550;
 }
 
 .ageval-landing .skip:focus {
-  top: 12px;
+  top: 14px;
 }
 
-.ageval-landing .wrap {
-  width: min(1180px, calc(100% - 48px));
-  margin: 0 auto;
-}
-
-.ageval-landing .wrap-wide {
-  width: min(1280px, calc(100% - 48px));
-  margin: 0 auto;
-}
-
-.ageval-landing nav {
+/* ── Header / Nav ── */
+.ageval-landing .fn-header {
   position: sticky;
   top: 0;
   z-index: 80;
-  height: 64px;
-  overflow: visible;
-  background: var(--nav-bg);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  backdrop-filter: blur(18px) saturate(1.2);
-  border-bottom: 1px solid var(--border);
+  transition:
+    background-color 0.24s ease,
+    border-color 0.24s ease;
+  border-bottom: 1px solid transparent;
 }
 
-.ageval-landing .nav-inner {
-  height: 64px;
-  overflow: visible;
+.ageval-landing .fn-header.is-scrolled {
+  background: var(--header-bg);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  backdrop-filter: blur(14px) saturate(1.15);
+  border-bottom-color: var(--line-soft);
+}
+
+.ageval-landing .fn-header-inner {
+  width: min(92%, 1392px);
+  margin: 0 auto;
+  min-height: 76px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  column-gap: 16px;
+  gap: 16px;
 }
 
-.ageval-landing .logo {
-  font-family: var(--font-display);
-  font-size: 28px;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  color: var(--cream);
+.ageval-landing .fn-brand {
+  justify-self: start;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  font-size: 26px;
+  font-weight: 750;
+  letter-spacing: -0.045em;
+  color: var(--color);
 }
 
-.ageval-landing .logo .nav-owl {
-  width: 24px;
-  height: 24px;
+.ageval-landing .fn-brand-owl {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
 }
 
-/* Outdent the nav logo so its owl aligns with the wider hero .wrap-wide. */
-.ageval-landing nav .logo {
-  margin-left: calc(-1 * clamp(0px, (100vw - 1228px) / 2, 50px));
-}
-
-.ageval-landing .logo span {
-  color: var(--red);
-}
-
-.ageval-landing .nav-inner > .logo {
-  justify-self: start;
-}
-
-.ageval-landing .nav-sections,
-.ageval-landing .nav-actions {
+.ageval-landing .fn-nav {
+  justify-self: center;
   display: flex;
   align-items: center;
-  min-width: max-content;
+  gap: clamp(14px, 2.2vw, 34px);
 }
 
-.ageval-landing .nav-sections {
-  justify-self: center;
-  gap: 22px;
-}
-
-.ageval-landing .nav-actions {
-  justify-self: end;
-  gap: 18px;
-}
-
-.ageval-landing .nav-sections a,
-.ageval-landing .nav-actions > a {
+.ageval-landing .fn-nav a {
+  height: 46px;
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  gap: 6px;
+  white-space: nowrap;
   font-size: 14px;
   font-weight: 500;
-  color: var(--muted);
-  white-space: nowrap;
-  transition: color var(--t) var(--ease);
-}
-
-.ageval-landing .nav-sections a:hover,
-.ageval-landing .nav-actions > a:hover {
-  color: var(--cream);
-}
-
-.ageval-landing .nav-sections a[aria-current="location"] {
-  color: var(--cream);
-}
-
-.ageval-landing .nav-lang {
-  gap: 6px;
-}
-
-.ageval-landing .nav-lang svg,
-.ageval-landing .nav-theme svg {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.ageval-landing .nav-theme {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  margin-left: -8px;
-  color: var(--muted);
-  transition: color var(--t) var(--ease);
-}
-
-.ageval-landing .nav-theme:hover {
-  color: var(--cream);
-}
-
-.ageval-landing .nav-drawer {
-  display: none;
+  color: var(--secondary);
   position: relative;
+  transition: color 0.2s ease;
 }
 
-.ageval-landing .nav-drawer-btn {
-  list-style: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 10px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--cream);
-  cursor: pointer;
-}
-
-.ageval-landing .nav-drawer-btn::-webkit-details-marker {
-  display: none;
-}
-
-.ageval-landing .nav-drawer-btn:hover {
-  color: var(--cream);
-}
-
-.ageval-landing .nav-drawer-panel {
+.ageval-landing .fn-nav a::after {
+  content: "";
   position: absolute;
+  left: 0;
   right: 0;
-  top: calc(100% + 8px);
-  display: flex;
-  flex-direction: column;
-  min-width: 196px;
-  background: var(--ink-2);
-  border: 1px solid var(--border);
-  padding: 8px;
-  z-index: 90;
+  bottom: 4px;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform 0.24s ease;
 }
 
-.ageval-landing .nav-drawer-panel a {
+.ageval-landing .fn-nav a:hover,
+.ageval-landing .fn-nav a[aria-current="location"] {
+  color: var(--color);
+}
+
+.ageval-landing .fn-nav a[aria-current="location"] {
+  font-weight: 640;
+}
+
+.ageval-landing .fn-nav a:hover::after,
+.ageval-landing .fn-nav a[aria-current="location"]::after {
+  transform: scaleX(1);
+}
+
+.ageval-landing .fn-nav b {
+  font: 11px var(--mono);
+  font-weight: 500;
+  opacity: 0.72;
+}
+
+.ageval-landing .fn-tools {
+  justify-self: end;
   display: flex;
   align-items: center;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  font-weight: 500;
-  color: var(--cream);
-  transition: background var(--t) var(--ease);
+  gap: 14px;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--secondary);
 }
 
-.ageval-landing .nav-drawer-panel a:hover,
-.ageval-landing .nav-drawer-panel a[aria-current="location"] {
-  background: var(--ink-3);
-  color: var(--cream);
+.ageval-landing .fn-tool-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  white-space: nowrap;
+  transition: color 0.2s ease;
 }
 
-.ageval-landing .nav-drawer-split {
-  height: 1px;
-  margin: 6px 8px;
-  background: var(--border);
+.ageval-landing .fn-tool-link svg {
+  width: 15px;
+  height: 15px;
 }
 
-.ageval-landing .btn {
+.ageval-landing .fn-tool-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 20px;
+  width: 34px;
+  height: 36px;
   border-radius: 6px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
   transition:
-    background var(--t) var(--ease),
-    color var(--t) var(--ease),
-    box-shadow var(--t) var(--ease),
-    transform 200ms var(--ease);
+    color 0.2s ease,
+    background-color 0.2s ease;
 }
 
-.ageval-landing .hero-ctas .btn svg,
-.ageval-landing .hero-ctas .btn img {
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
+.ageval-landing .fn-tool-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
-/* Tighter chrome than the shared .btn: same type size, less box around it. */
-.ageval-landing .hero-ctas .btn {
-  min-height: 38px;
-  padding: 0 14px;
-  gap: 7px;
-}
-
-.ageval-landing .btn:active {
-  transform: scale(0.97);
-  transition-duration: 80ms;
-  transition-timing-function: ease-out;
-}
-
-.ageval-landing .btn:focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 3px var(--bg),
-    0 0 0 6px var(--focus);
-}
-
-.ageval-landing .btn-pri {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.ageval-landing .btn-pri:hover {
-  background: var(--accent-deep);
-  color: var(--on-accent);
-}
-
-.ageval-landing .btn-ghost {
-  background: transparent;
-  color: var(--cream);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
-.ageval-landing .btn-ghost:hover {
-  box-shadow: inset 0 0 0 1px var(--cream);
-  color: var(--cream);
-}
-
-.ageval-landing .btn-ghost:focus-visible {
-  box-shadow:
-    inset 0 0 0 1px var(--cream),
-    0 0 0 3px var(--bg),
-    0 0 0 6px var(--focus);
-}
-
-/* Ghost by default, fills the accent on hover — hero CTA group style. */
-.ageval-landing .btn-line {
-  background: transparent;
-  color: var(--cream);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-
-.ageval-landing .btn-line:hover {
-  background: var(--accent);
-  color: var(--on-accent);
-  box-shadow: none;
-}
-
-.ageval-landing .btn-line:focus-visible {
-  box-shadow:
-    inset 0 0 0 1px var(--cream),
-    0 0 0 3px var(--bg),
-    0 0 0 6px var(--focus);
-}
-
-.ageval-landing .hero {
-  position: relative;
-  min-height: calc(100dvh - 64px);
-  display: flex;
-  padding: 80px 0 72px;
-  overflow: hidden;
-  background:
-    radial-gradient(ellipse 46% 42% at 78% 46%, color-mix(in srgb, var(--accent) 16%, transparent) 0%, transparent 72%),
-    var(--ink);
-}
-
-.ageval-landing .hero-signal {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  mix-blend-mode: screen;
-  opacity: 0.78;
-}
-
-.ageval-landing .hero-signal canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.ageval-landing .hero-grid {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image:
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: 56px 56px;
-  mask-image: radial-gradient(ellipse 62% 58% at 78% 48%, #000 10%, transparent 72%);
-}
-
-.ageval-landing .hero-stack {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-}
-
-.ageval-landing .hero-center {
-  margin-top: clamp(12px, 7vh, 96px);
-  text-align: center;
-}
-
-.ageval-landing .hero-title {
-  font-family: var(--font-cjk);
-  font-size: clamp(30px, 4.6vw, 58px);
-  font-weight: 700;
-  line-height: 1.22;
-  letter-spacing: -0.02em;
-  color: var(--cream);
-}
-
-.ageval-landing .hero-title-a {
-  display: block;
-}
-
-.ageval-landing .hero-title-b {
-  display: block;
-  margin-top: 6px;
-}
-
-.ageval-landing .hero-title-accent {
+.ageval-landing .fn-tool-link:hover,
+.ageval-landing .fn-tool-btn:hover {
   color: var(--accent);
 }
 
-.ageval-landing .hero-rotate {
-  display: block;
-  max-width: min(100%, 920px);
-  margin: 22px auto 0;
+.ageval-landing .fn-tool-btn:hover {
+  background: color-mix(in srgb, var(--color) 6%, transparent);
+}
+
+/* Mobile drawer */
+.ageval-landing .fn-drawer {
+  display: none;
+  position: relative;
+}
+
+.ageval-landing .fn-drawer > summary {
+  list-style: none;
+}
+
+.ageval-landing .fn-drawer > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ageval-landing .fn-drawer-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 184px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--callout-bg);
+  border: 1px solid var(--line);
+  box-shadow: var(--callout-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 120;
+}
+
+.ageval-landing .fn-drawer-panel a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--secondary);
+}
+
+.ageval-landing .fn-drawer-panel a:hover,
+.ageval-landing .fn-drawer-panel a[aria-current="location"] {
+  background: color-mix(in srgb, var(--color) 6%, transparent);
+  color: var(--color);
+}
+
+.ageval-landing .fn-drawer-panel b {
+  font: 11px var(--mono);
+  opacity: 0.72;
+}
+
+.ageval-landing .fn-drawer-panel svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ageval-landing .fn-drawer-split {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+/* ── Cover + Paper Backdrop ── */
+.ageval-landing .fn-cover {
+  position: relative;
+}
+
+.ageval-landing .fn-stage {
+  position: absolute;
+  z-index: -1;
+  inset: -90px 0 0;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+  pointer-events: none;
+  background: var(--stage-glow);
+  mask-image: linear-gradient(black 0 92%, transparent);
 }
 
-.ageval-landing .hero-rotate-track {
-  display: inline-flex;
-  width: max-content;
-  animation: ageval-rotate-scroll 26s linear infinite;
+.ageval-landing .fn-noise {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  mix-blend-mode: var(--noise-blend);
+  opacity: var(--noise-opacity);
 }
 
-.ageval-landing .hero-rotate-set {
-  display: inline-flex;
-  align-items: center;
-  gap: 28px;
-  padding-right: 28px;
-}
-
-.ageval-landing .hero-rotate-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.ageval-landing .hero-rotate-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-}
-
-.ageval-landing .hero-rotate-mark {
-  display: block;
+.ageval-landing .fn-contours {
+  position: absolute;
+  inset: auto 0 0;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
-  flex-shrink: 0;
+  height: auto;
+  opacity: var(--contours-opacity);
+  mask-image: linear-gradient(transparent, #000 75%);
 }
 
-.ageval-landing .hero-rotate-name {
-  /* Scales with the hero title (clamp(30px, 4.6vw, 58px)); icons stay fixed. */
-  font-size: clamp(14px, 1.5vw, 19px);
-  white-space: nowrap;
-  color: var(--muted);
+/* ── Hero ── */
+.ageval-landing .fn-hero {
+  position: relative;
+  text-align: center;
+  padding: clamp(28px, 5.4vh, 80px) 20px 0;
 }
 
-@keyframes ageval-rotate-scroll {
+.ageval-landing .fn-live {
+  user-select: none;
+  font-family: var(--serif);
+  font-size: min(4.85vw, 78px);
+  font-weight: 850;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  color: var(--color);
+  text-wrap: balance;
+}
+
+.ageval-landing:lang(en) .fn-live {
+  font-size: min(4.35vw, 71px);
+  line-height: 1.14;
+  letter-spacing: -0.038em;
+}
+
+.ageval-landing .fn-live-row {
+  display: block;
+  transform: skewX(-5deg);
+  width: max-content;
+  margin: 0 auto;
+  white-space: pre;
+}
+
+.ageval-landing .fn-live-row + .fn-live-row {
+  margin-top: 0.065em;
+}
+
+.ageval-landing .fn-live .fn-inline {
+  display: inline;
+}
+
+.ageval-landing .fn-live em {
+  font-style: normal;
+}
+
+.ageval-landing .fn-live .fn-em-first {
+  color: var(--accent);
+}
+
+.ageval-landing .fn-live .fn-em-second {
+  color: var(--accent-alt);
+}
+
+.ageval-landing .fn-live i {
+  display: inline-block;
+  position: relative;
+  font-style: normal;
+  cursor: crosshair;
+  transition: transform 0.42s cubic-bezier(0.22, 1.5, 0.42, 1);
+}
+
+.ageval-landing .fn-live .fn-picked {
+  transform: translateY(-0.025em) scale(1.045);
+  z-index: 1;
+}
+
+.ageval-landing .fn-live .fn-letter {
+  font: inherit;
+  transition: opacity 0.18s ease;
+}
+
+.ageval-landing .fn-live .fn-picked .fn-letter {
+  opacity: 0;
+}
+
+.ageval-landing .fn-live canvas,
+.ageval-landing .fn-frame {
+  position: absolute;
+  pointer-events: none;
+}
+
+.ageval-landing .fn-live canvas {
+  left: -0.17em;
+  top: -0.13em;
+}
+
+.ageval-landing .fn-frame {
+  inset: 0.07em -0.014em 0.045em -0.015em;
+  border: 1px solid color-mix(in srgb, currentColor 65%, transparent);
+  transform: skewX(5deg);
+  animation: fnSelectGlyph 0.4s cubic-bezier(0.2, 1.3, 0.23, 1);
+}
+
+.ageval-landing:lang(en) .fn-frame {
+  inset: 0.16em -0.02em 0.045em -0.02em;
+}
+
+.ageval-landing .fn-frame b {
+  position: absolute;
+  background: currentColor;
+  width: 0.072em;
+  min-width: 4px;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  left: 0;
+  top: 0;
+}
+
+.ageval-landing .fn-frame b:nth-child(even) {
+  left: 100%;
+}
+
+.ageval-landing .fn-frame b:nth-child(n + 3) {
+  top: 100%;
+}
+
+@keyframes fnSelectGlyph {
   from {
-    transform: translateX(0);
+    opacity: 0.62;
+    scale: 0.87;
   }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+/* Marquee Tape */
+.ageval-landing .fn-tape {
+  max-width: min(57vw, 823px);
+  margin: clamp(21px, 3vh, 34px) auto 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent);
+  color: var(--secondary);
+}
+
+.ageval-landing .fn-belt {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  animation: fnMarquee 34s linear infinite;
+}
+
+.ageval-landing .fn-tape:hover .fn-belt {
+  animation-play-state: paused;
+}
+
+.ageval-landing .fn-logos {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 34px;
+  padding-right: 34px;
+}
+
+.ageval-landing .fn-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: clamp(14px, 1.22vw, 18px);
+  font-weight: 520;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+
+.ageval-landing .fn-mark svg,
+.ageval-landing .fn-mark .fn-brand-img {
+  width: 23px;
+  height: 23px;
+  flex: none;
+}
+
+.ageval-landing .fn-mark .fn-brand-img {
+  border-radius: 5px;
+}
+
+.ageval-landing .fn-mark[data-brand="Claude Code"] svg {
+  color: var(--brand-claude);
+}
+
+.ageval-landing .fn-mark[data-brand="Codex"] svg {
+  color: var(--brand-codex);
+}
+
+.ageval-landing .fn-mark[data-brand="DSH"] svg {
+  color: var(--brand-dsh);
+}
+
+.ageval-landing .fn-mark[data-brand="Docker"] svg {
+  color: var(--brand-docker);
+}
+
+@keyframes fnMarquee {
   to {
     transform: translateX(-50%);
   }
 }
 
-.ageval-landing .hero-note {
+.ageval-landing .fn-desc {
+  max-width: 36em;
+  text-wrap: balance;
   margin: 22px auto 0;
-  max-width: 34em;
-  font-size: 16.5px;
-  line-height: 1.75;
-  color: var(--muted);
+  color: var(--secondary);
+  font-size: clamp(15px, 1.15vw, 17.5px);
+  line-height: 1.76;
 }
 
-.ageval-landing .hero-center .hero-ctas {
+.ageval-landing:lang(en) .fn-desc {
+  max-width: 43em;
+  line-height: 1.58;
+}
+
+/* Actions Row (4 buttons) */
+.ageval-landing .fn-actions {
+  display: flex;
+  align-items: center;
   justify-content: center;
-}
-
-.ageval-landing .hero-foot {
-  margin-top: auto;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  padding-top: 56px;
-  padding-bottom: 28px;
-}
-
-.ageval-landing .hero-foot .stage {
-  width: min(560px, 100%);
-}
-
-.ageval-landing .hero-tag {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 18px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--muted);
-}
-
-.ageval-landing .hero-tag::before {
-  content: "";
-  width: 18px;
-  height: 1px;
-  background: var(--red);
-}
-
-.ageval-landing .hero-ctas {
-  display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 32px;
+  gap: 11px;
+  margin: 24px auto 0;
 }
 
-.ageval-landing .stage {
-  position: relative;
-  background: var(--stage-bg);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  border: 1px solid var(--border);
-  padding: 22px 22px 20px;
-}
-
-.ageval-landing .cross {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  color: var(--red);
-}
-
-.ageval-landing .cross::before,
-.ageval-landing .cross::after {
-  content: "";
-  position: absolute;
-  background: currentColor;
-}
-
-.ageval-landing .cross::before {
-  width: 12px;
-  height: 1px;
-  top: 5px;
-  left: 0;
-}
-
-.ageval-landing .cross::after {
-  width: 1px;
-  height: 12px;
-  top: 0;
-  left: 5px;
-}
-
-.ageval-landing .cross.tl {
-  top: 8px;
-  left: 8px;
-}
-
-.ageval-landing .cross.br {
-  right: 8px;
-  bottom: 8px;
-}
-
-.ageval-landing .start-code {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.ageval-landing .start-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 4px;
-  flex-wrap: wrap;
-}
-
-.ageval-landing .start-tabs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
-}
-
-.ageval-landing .start-tab {
+.ageval-landing .fn-btn {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 8px;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  color: var(--muted);
-  box-shadow: inset 0 -2px 0 transparent;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 5px;
+  font-size: 14.5px;
+  font-weight: 590;
+  border: 1px solid var(--line);
+  background: var(--btn-bg);
   transition:
-    color var(--t) var(--ease),
-    box-shadow var(--t) var(--ease);
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.ageval-landing .start-tab:hover {
-  color: var(--cream);
+.ageval-landing .fn-btn-primary {
+  background: var(--color);
+  color: var(--page);
+  border-color: transparent;
 }
 
-.ageval-landing .start-tab[aria-selected="true"] {
-  color: var(--cream);
-  box-shadow: inset 0 -2px 0 var(--accent);
+.ageval-landing .fn-btn svg,
+.ageval-landing .fn-btn img {
+  width: 16px;
+  height: 16px;
+  flex: none;
 }
 
-.ageval-landing .start-label {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--muted);
+.ageval-landing .fn-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--btn-hover-shadow);
 }
 
-.ageval-landing .start-copy {
+/* Tabbed 2-line Install Code Block below buttons */
+.ageval-landing .fn-start-code {
+  width: min(608px, 100%);
+  margin: 18px auto 0;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+
+.ageval-landing .fn-start-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px 0 8px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line-soft);
+  background: color-mix(in srgb, var(--page) 56%, var(--card));
+}
+
+.ageval-landing .fn-start-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.ageval-landing .fn-start-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 11px;
+  height: 40px;
+  font-size: 13px;
+  font-weight: 540;
+  color: var(--secondary);
+  transition: color 0.18s ease;
+}
+
+.ageval-landing .fn-start-tab::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform 0.2s ease;
+}
+
+.ageval-landing .fn-start-tab:hover {
+  color: var(--color);
+}
+
+.ageval-landing .fn-start-tab[aria-selected="true"] {
+  color: var(--color);
+  font-weight: 630;
+}
+
+.ageval-landing .fn-start-tab[aria-selected="true"]::after {
+  transform: scaleX(1);
+}
+
+.ageval-landing .fn-start-copy {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
+  height: 28px;
   padding: 0 10px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  transition: color var(--t) var(--ease);
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--secondary);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
 }
 
-.ageval-landing .start-copy svg {
+.ageval-landing .fn-start-copy svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.ageval-landing .fn-start-copy:hover {
+  background: color-mix(in srgb, var(--color) 7%, transparent);
+  color: var(--color);
+}
+
+.ageval-landing .fn-start-copy.is-copied {
+  background: var(--copied-bg);
+  color: var(--copied-fg);
+}
+
+.ageval-landing .fn-start-snippet {
+  margin: 0;
+  padding: 13px 16px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.72;
+  color: var(--color);
+  background: transparent;
+}
+
+.ageval-landing .fn-start-line {
+  display: inline;
+  white-space: pre;
+}
+
+.ageval-landing .fn-start-prompt {
+  color: var(--accent);
+  font-weight: 650;
+  margin-right: 9px;
+  user-select: none;
+}
+
+/* ── Capability Carousel ── */
+.ageval-landing .fn-folio {
+  padding: clamp(26px, 4.6vh, 64px) 0 clamp(46px, 5.6vw, 84px);
+}
+
+.ageval-landing .fn-desk {
+  max-width: 1430px;
+  width: 100%;
+  height: clamp(106px, 10.2vw, 148px);
+  margin: 0 auto;
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+  mask-image: linear-gradient(90deg, transparent 4%, black 11% 89%, transparent 96%);
+}
+
+.ageval-landing .fn-plate {
+  position: absolute;
+  width: min(12.2vw, 166px);
+  height: 100%;
+  left: 50%;
+  top: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transform: translateX(calc(-50% + var(--pos, 0) * min(14.8vw, 206px)));
+  transition: transform 0.65s cubic-bezier(0.22, 0.8, 0.22, 1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ageval-landing .fn-plate:focus,
+.ageval-landing .fn-plate:focus-visible {
+  outline: none;
+}
+
+.ageval-landing .fn-plate.fn-jump,
+.ageval-landing .fn-plate.fn-jump .fn-sketch {
+  transition: none !important;
+}
+
+.ageval-landing .fn-sketch {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  --surface: color-mix(in srgb, var(--spot-paper) var(--pigment, 100%), var(--wash));
+  --gold: color-mix(in srgb, var(--spot-gold) var(--pigment, 100%), var(--wash));
+  --aqua: color-mix(in srgb, var(--spot-aqua) var(--pigment, 100%), var(--wash));
+  --indigo: color-mix(in srgb, var(--spot-indigo) var(--pigment, 100%), var(--wash));
+  --red: color-mix(in srgb, var(--spot-red) var(--pigment, 100%), var(--wash));
+}
+
+.ageval-landing .fn-plate .fn-sketch {
+  width: 85%;
+  max-height: 92%;
+  transform: scale(var(--scale, 1));
+  transition:
+    transform 0.65s cubic-bezier(0.22, 0.8, 0.22, 1),
+    filter 0.45s ease,
+    stroke 0.7s cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.ageval-landing .fn-plate[aria-pressed="true"] .fn-sketch {
+  transform: scale(var(--scale, 1.04));
+  filter: drop-shadow(0 5px 0 var(--sketch-shadow));
+}
+
+html.dark .ageval-landing .fn-plate[aria-pressed="true"] .fn-sketch,
+html.dark .ageval-landing .fn-theatre > .fn-sketch {
+  filter: drop-shadow(0 0 1px rgb(236 234 224 / 28%)) drop-shadow(0 4px 0 var(--sketch-shadow));
+}
+
+.ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
+  --pigment: 0%;
+  --shade: var(--shade-muted);
+}
+
+html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
+  --pen: #ced7ce;
+  --outer-pen: #ced7ce;
+}
+
+@media (hover: hover) {
+  .ageval-landing .fn-plate:hover .fn-sketch {
+    transform: translateY(-4px) scale(calc(var(--scale, 1) * 1.06)) rotate(-2.5deg);
+    transition:
+      transform 0.42s cubic-bezier(0.2, 0.91, 0.31, 1.3),
+      filter 0.38s ease,
+      stroke 0.7s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .ageval-landing .fn-plate:not([aria-pressed="true"]):hover .fn-sketch {
+    --pigment: 40%;
+  }
+
+  html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]):hover .fn-sketch {
+    --pen: #dce4dc;
+    --outer-pen: #dce4dc;
+  }
+}
+
+.ageval-landing .fn-plate .fn-sketch :is(path, ellipse) {
+  transition:
+    fill 1s cubic-bezier(0.19, 1, 0.22, 1),
+    stroke 0.7s cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.ageval-landing .fn-legend {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 17px;
+  margin-top: 14px;
+}
+
+.ageval-landing .fn-legend-arrow {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--color);
+  transition: background-color 0.25s ease;
+}
+
+.ageval-landing .fn-legend-arrow:hover {
+  background: color-mix(in srgb, var(--color) 8%, transparent);
+}
+
+.ageval-landing .fn-legend-arrow svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ageval-landing .fn-legend-prev svg {
+  transform: rotate(180deg);
+}
+
+.ageval-landing .fn-callout {
+  position: relative;
+  width: min(355px, 65vw);
+  min-height: 94px;
+  background: var(--callout-bg);
+  border: 1px solid var(--callout-border);
+  border-radius: 5px;
+  padding: 14px 19px;
+  box-shadow: var(--callout-shadow);
+}
+
+.ageval-landing .fn-callout::before {
+  content: "";
+  position: absolute;
+  left: calc(50% - 6px);
+  top: -7px;
+  width: 12px;
+  height: 12px;
+  border: solid var(--callout-border);
+  border-width: 1px 0 0 1px;
+  background: var(--callout-bg);
+  transform: rotate(45deg);
+}
+
+.ageval-landing .fn-callout-body {
+  animation: fnLabelIn 0.38s ease both;
+}
+
+@keyframes fnLabelIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.ageval-landing .fn-callout h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: clamp(14px, 3.5vw, 17px);
+  font-weight: 660;
+  line-height: 1.4;
+  color: var(--color);
+}
+
+.ageval-landing .fn-callout p {
+  color: var(--secondary);
+  font-size: 14.5px;
+  line-height: 1.54;
+  margin-top: 4px;
+}
+
+.ageval-landing .fn-jump-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 580;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.ageval-landing .fn-jump-link svg {
+  width: 14px;
+  height: 14px;
+  transform: rotate(90deg);
+}
+
+.ageval-landing .fn-jump-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── Grouped Field Notes & Waterfall Cards ── */
+.ageval-landing .fn-notebook {
+  max-width: 1112px;
+  width: 91vw;
+  margin: 0 auto;
+  padding: 20px 0 64px;
+}
+
+.ageval-landing .fn-chapter {
+  --tone: var(--tone-setup);
+  scroll-margin-top: 90px;
+}
+
+.ageval-landing .fn-chapter[data-chapter="execution"] {
+  --tone: var(--tone-execution);
+}
+
+.ageval-landing .fn-chapter[data-chapter="evidence"] {
+  --tone: var(--tone-evidence);
+}
+
+.ageval-landing .fn-chapter[data-chapter="faq"] {
+  --tone: var(--tone-faq);
+}
+
+.ageval-landing .fn-chapter + .fn-chapter {
+  margin-top: clamp(52px, 6vw, 96px);
+}
+
+.ageval-landing .fn-chapter-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 28px;
+  color: var(--tone);
+}
+
+.ageval-landing .fn-chapter-head::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: color-mix(in srgb, var(--tone) 35%, transparent);
+}
+
+.ageval-landing .fn-chapter-head span {
+  font: italic 500 clamp(23px, 2.4vw, 35px) Georgia, serif;
+}
+
+.ageval-landing .fn-chapter h2,
+.ageval-landing .fn-chapter h3 {
+  font-family: var(--serif);
+  color: var(--color);
+  font-weight: 800;
+  line-height: 1.24;
+  letter-spacing: -0.024em;
+}
+
+.ageval-landing .fn-chapter h2 {
+  font-size: clamp(25px, 2.4vw, 36px);
+}
+
+.ageval-landing .fn-waterfall {
+  --gutter: clamp(16px, 1.8vw, 26px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gutter);
+}
+
+.ageval-landing .fn-stream-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gutter);
+}
+
+.ageval-landing .fn-idea {
+  min-width: 0;
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: clamp(18px, 2vw, 30px);
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  scroll-margin-block: 96px;
+  cursor: pointer;
+  transition:
+    transform 0.26s ease,
+    box-shadow 0.45s ease,
+    border-color 0.35s ease,
+    background-color 0.35s ease;
+}
+
+.ageval-landing .fn-idea:hover {
+  border-color: color-mix(in srgb, var(--tone) 55%, var(--line));
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 24px color-mix(in srgb, var(--tone) 9%, transparent),
+    var(--card-shadow);
+}
+
+.ageval-landing .fn-idea:has(.fn-idea-link:focus-visible) {
+  outline: 2px solid var(--tone);
+  outline-offset: 4px;
+}
+
+.ageval-landing .fn-idea-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.ageval-landing .fn-idea-link:focus-visible {
+  outline: none;
+}
+
+.ageval-landing .fn-idea-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 9px;
+}
+
+.ageval-landing .fn-idea-cue {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ageval-landing .fn-doc-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font: 560 12px / 1 var(--sans);
+  color: var(--tone);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 0.22s ease,
+    transform 0.22s ease;
+}
+
+.ageval-landing .fn-doc-hint svg {
   width: 14px;
   height: 14px;
 }
 
-.ageval-landing .start-copy:hover {
-  color: var(--cream);
+.ageval-landing .fn-idea:hover .fn-doc-hint,
+.ageval-landing .fn-idea:focus-within .fn-doc-hint,
+.ageval-landing .fn-idea.is-reached .fn-doc-hint {
+  opacity: 1;
+  transform: translateX(0);
 }
 
-.ageval-landing .start-snippet {
-  margin: 0;
-  padding: 16px 16px 14px;
-  background: var(--snippet-bg);
-  border: 1px solid var(--border);
-  color: var(--cream);
-  font-family: var(--font-mono);
-  font-size: 13.5px;
-  line-height: 1.85;
-  font-weight: 400;
-  white-space: pre;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
+.ageval-landing .fn-idea:hover .fn-serial,
+.ageval-landing .fn-idea:focus-within .fn-serial {
+  display: none;
 }
 
-.ageval-landing .start-snippet .prompt {
-  color: var(--accent);
-  user-select: none;
+.ageval-landing .fn-idea.is-reached {
+  border-color: var(--tone);
+  background: var(--card-reached);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--tone) 22%, transparent),
+    0 10px 32px color-mix(in srgb, var(--tone) 12%, transparent);
+  transition-duration: 0.15s;
 }
 
-.ageval-landing .pact {
-  border-block: 1px solid var(--border);
-  background: var(--ink-2);
+.ageval-landing .fn-idea:focus {
+  outline: none;
 }
 
-.ageval-landing .pact-inner {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  min-height: 88px;
+.ageval-landing .fn-idea:focus-visible {
+  outline: 2px solid var(--tone);
+  outline-offset: 4px;
 }
 
-.ageval-landing .pact article {
-  padding: 22px 28px;
-  border-right: 1px solid var(--border);
-}
-
-.ageval-landing .pact article:last-child {
-  border-right: 0;
-}
-
-.ageval-landing .pact .zh {
-  font-family: var(--font-cjk);
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.ageval-landing .pact p {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--muted);
-  line-height: 1.55;
-}
-
-.ageval-landing section.block {
-  padding: 112px 0;
-  position: relative;
-}
-
-.ageval-landing .sec-head {
+.ageval-landing .fn-idea-head {
   display: flex;
-  align-items: baseline;
-  gap: 14px;
-  margin-bottom: 20px;
-  font-family: var(--font-mono);
+  align-items: center;
+  gap: 11px;
+  min-height: 32px;
 }
 
-.ageval-landing .sec-index {
-  color: var(--red);
-  letter-spacing: 0.08em;
-  font-size: 13px;
-  font-weight: 600;
+.ageval-landing .fn-stamp {
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 5px;
 }
 
-.ageval-landing .sec-name {
-  font-family: var(--font-display);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  font-size: 15px;
-  color: var(--muted);
-}
-
-.ageval-landing .sec-head::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  align-self: center;
-  background: currentColor;
-  opacity: 0.14;
-}
-
-.ageval-landing .block h2 {
-  font-family: var(--font-cjk);
-  font-size: clamp(28px, 3.8vw, 46px);
-  font-weight: 700;
-  line-height: 1.18;
-  letter-spacing: -0.02em;
-  max-width: 16em;
-}
-
-.ageval-landing .lead {
-  margin-top: 16px;
-  max-width: 40em;
-  font-size: 16px;
-  line-height: 1.75;
-  color: var(--muted);
-}
-
-.ageval-landing .skill-table {
+.ageval-landing .fn-stamp svg {
   width: 100%;
-  margin-top: 40px;
-  border-collapse: collapse;
+  shape-rendering: crispEdges;
 }
 
-.ageval-landing .skill-table caption {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+.ageval-landing .fn-idea h3 {
+  font-size: clamp(20px, 1.75vw, 27px);
 }
 
-.ageval-landing .skill-table th,
-.ageval-landing .skill-table td {
-  text-align: left;
-  vertical-align: top;
-  padding: 14px 20px 14px 0;
-  border-bottom: 1px solid var(--border);
+.ageval-landing .fn-serial {
+  font: 12px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--tone);
+  opacity: 0.85;
 }
 
-.ageval-landing .skill-table thead th {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--comment);
-}
-
-.ageval-landing .skill-table tbody th {
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--cream);
-  white-space: nowrap;
-  padding-right: 32px;
-}
-
-.ageval-landing .skill-table tbody th code {
-  font-family: inherit;
-  font-size: inherit;
-  color: inherit;
-}
-
-.ageval-landing .skill-table td {
-  color: var(--muted);
-  font-size: 14.5px;
+.ageval-landing .fn-idea > p {
+  font-size: clamp(15px, 1.1vw, 16.5px);
   line-height: 1.65;
+  color: var(--secondary);
 }
 
-.ageval-landing .skill-steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0;
-  margin-top: 28px;
-  padding: 0;
-}
-
-.ageval-landing .skill-steps > div {
-  padding: 28px 26px;
-  border-right: 1px solid var(--border);
-}
-
-.ageval-landing .skill-steps > div:last-child {
-  border-right: 0;
-}
-
-.ageval-landing .skill-steps dt {
-  margin-top: 0;
-}
-
-.ageval-landing .problem-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0;
-  margin-top: 56px;
-  border-top: 1px solid var(--border);
-}
-
-.ageval-landing .problem-grid article {
-  padding: 32px 28px 28px 0;
-  border-right: 1px solid var(--border);
-}
-
-.ageval-landing .problem-grid article + article {
-  padding-left: 24px;
-}
-
-.ageval-landing .problem-grid article:last-child {
-  border-right: 0;
-  padding-right: 0;
-}
-
-.ageval-landing .k {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  color: var(--red);
-  margin-bottom: 14px;
-}
-
-.ageval-landing .problem-grid h3 {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin-bottom: 10px;
-}
-
-.ageval-landing .problem-grid p {
-  font-size: 14px;
-  line-height: 1.7;
-  color: var(--muted);
-  max-width: 28em;
-}
-
-.ageval-landing .sol {
-  margin-top: 32px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
-.ageval-landing .sol b {
-  color: var(--cream);
-  font-weight: 500;
-}
-
-.ageval-landing .split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border: 1px solid var(--border);
-  margin-top: 40px;
-}
-
-.ageval-landing .split > div {
-  padding: 40px 36px;
-}
-
-.ageval-landing .split .owned {
-  background: var(--ink-2);
-}
-
-.ageval-landing .split .not {
-  background: var(--ink-3);
-}
-
-.ageval-landing .split h3 {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.16em;
-  margin-bottom: 14px;
-}
-
-.ageval-landing .split .owned h3 {
-  color: var(--red);
-}
-
-.ageval-landing .split .not h3 {
-  color: var(--muted);
-}
-
-.ageval-landing .split p {
-  font-size: 16px;
-  line-height: 1.7;
-  color: var(--cream);
-  max-width: 32em;
-}
-
-.ageval-landing .split small {
-  display: block;
-  margin-top: 22px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
-.ageval-landing .core-flow-block {
-  margin-top: 40px;
-}
-
-.ageval-landing .core-flow {
-  --flow-bg: var(--paper);
-  --flow-ink: var(--paper-ink);
-  --flow-mute: var(--paper-muted);
-  --flow-card: color-mix(in srgb, var(--paper) 28%, white);
-  --flow-line: color-mix(in srgb, var(--paper-ink) 22%, transparent);
-  --flow-accent: var(--accent);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--flow-bg);
-  color: var(--flow-ink);
-  overflow: hidden;
-}
-
-.ageval-landing .core-flow-scroll {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
-.ageval-landing .core-flow-canvas {
+.ageval-landing .fn-theatre {
   position: relative;
-  min-width: 920px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 6px;
+  padding: 12px 0;
+  margin: 4px 0;
+  background:
+    radial-gradient(color-mix(in srgb, var(--tone) 14%, transparent) 0.72px, transparent 0.92px)
+      0 0 / 14px 14px,
+    color-mix(in srgb, var(--tone) 5%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--tone) 14%, var(--line-soft));
+  container-type: inline-size;
 }
 
-.ageval-landing .core-flow-svg {
-  display: block;
-  width: 100%;
+.ageval-landing .fn-theatre > .fn-sketch {
+  width: 35%;
+  max-width: 168px;
   height: auto;
+  transform: rotate(-2deg);
+  transition: transform 0.48s cubic-bezier(0.2, 0.8, 0.25, 1.3);
+  filter: drop-shadow(0 4px 0 var(--sketch-shadow));
 }
 
-.ageval-landing .core-flow-bg {
-  fill: var(--flow-bg);
+.ageval-landing .fn-idea:is(:hover, .is-reached) .fn-theatre > .fn-sketch {
+  transform: translateY(-3px) rotate(2deg) scale(1.035);
 }
 
-.ageval-landing .core-flow-dot {
-  fill: color-mix(in srgb, var(--flow-ink) 12%, transparent);
-}
-
-.ageval-landing .core-flow-zone {
-  fill: color-mix(in srgb, var(--flow-ink) 2%, transparent);
-  stroke: var(--flow-line);
-  stroke-width: 1.2;
-}
-
-.ageval-landing .core-flow-zone.is-dash {
-  stroke-width: 0.8;
-  stroke-dasharray: 6 3;
-}
-
-.ageval-landing .core-flow-zone-t {
-  fill: var(--flow-mute);
-  font-family: var(--font-mono);
-  font-size: 7px;
-  letter-spacing: 0.14em;
-  text-anchor: middle;
-}
-
-.ageval-landing .core-flow-bar {
-  fill: color-mix(in srgb, var(--flow-ink) 5%, transparent);
-  stroke: var(--flow-line);
-  stroke-width: 0.8;
-}
-
-.ageval-landing .core-flow-beam {
-  fill: color-mix(in srgb, var(--accent) 16%, transparent);
-  pointer-events: none;
-  transform-box: fill-box;
-  transform-origin: 0 0;
-  transition: transform var(--t) var(--ease);
-}
-
-.ageval-landing .core-flow-hit {
-  fill: transparent;
-  cursor: pointer;
-}
-
-.ageval-landing .core-flow-chevron {
-  fill: var(--flow-ink);
-  transition: fill var(--t) var(--ease);
-}
-
-.ageval-landing .core-flow-chevron.is-alt {
-  fill: color-mix(in srgb, var(--flow-ink) 78%, var(--flow-mute));
-}
-
-.ageval-landing .core-flow-col.is-active .core-flow-chevron {
-  fill: var(--flow-accent);
-}
-
-.ageval-landing .core-flow-chevron-t {
-  fill: var(--paper);
-  font-family: var(--font-mono);
-  font-size: 7px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-anchor: middle;
-}
-
-.ageval-landing .core-flow-col,
-.ageval-landing .core-flow-span,
-.ageval-landing .core-flow-edge {
-  transition: opacity var(--t) var(--ease);
-}
-
-.ageval-landing .core-flow-col.is-upcoming {
-  opacity: 0.34;
-}
-
-.ageval-landing .core-flow-col.is-passed {
-  opacity: 0.72;
-}
-
-.ageval-landing .core-flow-col.is-active {
-  opacity: 1;
-}
-
-.ageval-landing .core-flow-span {
-  opacity: 0.4;
-}
-
-.ageval-landing .core-flow-span.is-on {
-  opacity: 1;
-}
-
-.ageval-landing .core-flow-card {
-  fill: var(--flow-card);
-  stroke: color-mix(in srgb, var(--flow-ink) 25%, transparent);
-  stroke-width: 1;
-  transition:
-    stroke var(--t) var(--ease),
-    fill var(--t) var(--ease),
-    stroke-width var(--t) var(--ease);
-}
-
-.ageval-landing .core-flow-card.is-focal {
-  fill: color-mix(in srgb, var(--flow-accent) 8%, var(--flow-card));
-  stroke: var(--flow-accent);
-  stroke-width: 1.2;
-}
-
-.ageval-landing .core-flow-col.is-active .core-flow-card {
-  stroke: var(--accent);
-  stroke-width: 1.4;
-  fill: color-mix(in srgb, var(--accent) 10%, var(--flow-card));
-}
-
-.ageval-landing .core-flow-col.is-active .core-flow-card.is-focal {
-  stroke: var(--flow-accent);
-  fill: color-mix(in srgb, var(--flow-accent) 12%, var(--flow-card));
-}
-
-.ageval-landing .core-flow-plugin {
-  fill: color-mix(in srgb, var(--flow-ink) 2%, transparent);
-  stroke: color-mix(in srgb, var(--flow-ink) 20%, transparent);
-  stroke-width: 1;
-  stroke-dasharray: 4 3;
-  transition: stroke var(--t) var(--ease);
-}
-
-.ageval-landing .core-flow-col.is-active .core-flow-plugin {
-  stroke: var(--accent);
-}
-
-.ageval-landing .core-flow-badge {
-  fill: transparent;
-  stroke: color-mix(in srgb, var(--flow-ink) 28%, transparent);
-  stroke-width: 0.8;
-}
-
-.ageval-landing .core-flow-badge.is-accent {
-  stroke: color-mix(in srgb, var(--flow-accent) 50%, transparent);
-}
-
-.ageval-landing .core-flow-badge-t {
-  fill: color-mix(in srgb, var(--flow-ink) 55%, transparent);
-  font-family: var(--font-mono);
-  font-size: 7px;
-  letter-spacing: 0.08em;
-  text-anchor: middle;
-}
-
-.ageval-landing .core-flow-badge.is-accent + .core-flow-badge-t {
-  fill: color-mix(in srgb, var(--flow-accent) 80%, transparent);
-}
-
-.ageval-landing .core-flow-icon {
-  color: var(--flow-ink);
-}
-
-.ageval-landing .core-flow-icon.is-accent {
-  color: var(--flow-accent);
-}
-
-.ageval-landing .core-flow-chip {
-  color: var(--flow-mute);
-}
-
-.ageval-landing .core-flow-name,
-.ageval-landing .core-flow-plugin-t {
-  fill: var(--flow-ink);
-  font-family: var(--font-body);
-  font-size: 13px;
-  font-weight: 400;
-  text-anchor: middle;
-}
-
-.ageval-landing .core-flow-plugin-t {
-  font-size: 10px;
-}
-
-.ageval-landing .core-flow-name.is-accent {
-  fill: var(--flow-accent);
-  font-size: 14px;
-}
-
-.ageval-landing .core-flow-meta {
-  fill: var(--flow-mute);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  text-anchor: middle;
-}
-
-.ageval-landing .core-flow-meta.is-accent {
-  fill: var(--flow-accent);
-  opacity: 0.75;
-}
-
-.ageval-landing .core-flow-note {
-  color: var(--flow-mute);
-}
-
-.ageval-landing .core-flow-note-t {
-  fill: var(--flow-mute);
-  font-family: var(--font-body);
-  font-size: 8px;
-  font-weight: 500;
-}
-
-.ageval-landing .core-flow-edge {
-  fill: none;
-  stroke: var(--flow-mute);
-  stroke-width: 1;
-  opacity: 0.22;
-}
-
-.ageval-landing .core-flow-edge.is-dash {
-  stroke-dasharray: 4 3;
-}
-
-.ageval-landing .core-flow-edge.is-accent {
-  stroke: var(--flow-accent);
-  stroke-width: 1.2;
-}
-
-.ageval-landing .core-flow-edge.is-live {
-  opacity: 1;
-  stroke: var(--accent);
-  stroke-width: 1.35;
-}
-
-.ageval-landing .core-flow-edge.is-accent.is-live {
-  stroke: var(--flow-accent);
-}
-
-.ageval-landing .core-flow-caption {
-  margin-top: 16px;
-  font-family: var(--font-body);
-  font-size: 16px;
-  line-height: 1.75;
-  color: var(--muted);
-  max-width: 48em;
-  min-height: 3.5em;
-}
-
-.ageval-landing .core-flow-caption-k {
-  font-family: var(--font-mono);
-  color: var(--accent);
-  margin-right: 10px;
-}
-
-.ageval-landing .core-flow-legend-rule {
-  stroke: color-mix(in srgb, var(--flow-ink) 10%, transparent);
-  stroke-width: 0.8;
-}
-
-.ageval-landing .core-flow-legend-k {
-  fill: var(--flow-mute);
-  font-family: var(--font-mono);
-  font-size: 8px;
-  letter-spacing: 0.18em;
-}
-
-.ageval-landing .core-flow-legend-t {
-  fill: var(--flow-mute);
-  font-family: var(--font-body);
-  font-size: 8.5px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ageval-landing .slots article:hover {
-    transform: translateY(-1px);
-  }
-}
-
-.ageval-landing .tiers {
+.ageval-landing .fn-annotation {
+  width: 29%;
+  text-align: center;
+  color: var(--tone);
+  font: 500 clamp(10px, 2.9cqw, 14px) / 1.4 var(--mono);
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr 1.12fr 1fr;
-  gap: 16px;
-  margin-top: 48px;
+  justify-items: center;
+  gap: 7px;
 }
 
-.ageval-landing .tiers article {
-  border: 1px solid var(--border);
-  background: var(--ink-2);
-  padding: 26px 24px 24px;
-  min-height: 268px;
+.ageval-landing .fn-annotation > svg {
+  width: 60%;
+  max-width: 83px;
+}
+
+.ageval-landing .fn-annotation:first-child {
+  margin-top: -9%;
+}
+
+.ageval-landing .fn-annotation:last-child {
+  margin-top: 10%;
+  align-self: center;
+}
+
+.ageval-landing .fn-annotation:last-child > svg {
+  order: -1;
+  transform: scaleY(-1);
+}
+
+.ageval-landing .fn-brands {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6cqw;
+}
+
+.ageval-landing .fn-brands svg {
+  width: 5.4cqw;
+  height: 5.4cqw;
+}
+
+.ageval-landing .fn-idea ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  font-size: clamp(14px, 1.02vw, 15.5px);
+  line-height: 1.65;
+  color: var(--secondary);
+}
+
+.ageval-landing .fn-idea li {
+  position: relative;
+  padding-left: 14px;
+}
+
+.ageval-landing .fn-idea li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+
+.ageval-landing .fn-idea strong {
+  font-weight: 620;
+  color: var(--color);
+  margin-right: 4px;
+}
+
+/* ── FAQ Section (Chapter 04, Field Notes Style) ── */
+.ageval-landing .fn-faq-list {
   display: flex;
   flex-direction: column;
+  gap: 12px;
 }
 
-.ageval-landing .tiers article.hot {
-  background: color-mix(in srgb, var(--accent) 10%, var(--ink-2));
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+.ageval-landing .fn-faq-item {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: var(--card-shadow);
+  transition:
+    border-color 0.24s ease,
+    background-color 0.24s ease;
 }
 
-.ageval-landing .tiers .st {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.14em;
-  color: var(--muted);
-  margin-bottom: 28px;
+.ageval-landing .fn-faq-item:hover,
+.ageval-landing .fn-faq-item[open] {
+  border-color: color-mix(in srgb, var(--tone) 52%, var(--line));
 }
 
-.ageval-landing .tiers .hot .st {
-  color: var(--red);
+.ageval-landing .fn-faq-item[open] {
+  background: var(--card-reached);
 }
 
-.ageval-landing .tiers h3 {
-  font-size: 24px;
-  font-weight: 700;
+.ageval-landing .fn-faq-q {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: clamp(16px, 1.6vw, 22px) clamp(18px, 2vw, 26px);
+  cursor: pointer;
+  user-select: none;
+  font-family: var(--serif);
+  font-size: clamp(17px, 1.35vw, 20px);
+  font-weight: 760;
+  line-height: 1.4;
+  color: var(--color);
+}
+
+.ageval-landing .fn-faq-q::-webkit-details-marker {
+  display: none;
+}
+
+.ageval-landing .fn-faq-num {
+  flex: none;
+  font: 600 12px / 1 var(--mono);
+  letter-spacing: 0.06em;
+  color: var(--tone);
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tone) 11%, transparent);
+}
+
+.ageval-landing .fn-faq-text {
+  flex: 1;
+}
+
+.ageval-landing .fn-faq-plus {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  color: var(--tone);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ageval-landing .fn-faq-item[open] .fn-faq-plus {
+  transform: rotate(45deg);
+}
+
+.ageval-landing .fn-faq-a {
+  padding: 0 clamp(18px, 2vw, 26px) clamp(18px, 1.8vw, 24px)
+    calc(clamp(18px, 2vw, 26px) + 46px);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--secondary);
+  font-size: clamp(14.5px, 1.05vw, 16px);
+  line-height: 1.72;
+}
+
+/* ── Return to top + Footer ── */
+.ageval-landing .fn-return {
+  border-top: 1px solid var(--line);
+  margin-top: 44px;
+  padding-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.ageval-landing .fn-return button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--secondary);
+  transition: color 0.2s ease;
+}
+
+.ageval-landing .fn-return button:hover {
+  color: var(--accent);
+}
+
+.ageval-landing .fn-return svg {
+  width: 16px;
+  height: 16px;
+}
+
+.ageval-landing .fn-footer {
+  border-top: 1px solid var(--line-soft);
+  padding: 28px 0 36px;
+}
+
+.ageval-landing .fn-footer-inner {
+  max-width: 1112px;
+  width: 91vw;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.ageval-landing .fn-foot-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 14px;
+  color: var(--secondary);
+}
+
+.ageval-landing .fn-foot-brand a {
+  font-weight: 750;
+  font-size: 17px;
   letter-spacing: -0.03em;
+  color: var(--color);
 }
 
-.ageval-landing .tiers p {
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 14.5px;
-  line-height: 1.7;
+.ageval-landing .fn-foot-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
 }
 
-.ageval-landing .tiers .tag {
-  margin-top: auto;
-  padding-top: 22px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.12em;
-  color: var(--cream);
+.ageval-landing .fn-foot-copy svg {
+  width: 13px;
+  height: 13px;
 }
 
-.ageval-landing .barrier-note {
-  background: var(--ink-2);
-  border: 1px solid var(--border);
-  padding: 28px 26px;
+.ageval-landing .fn-foot-links {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-size: 13.5px;
+  color: var(--secondary);
 }
 
-.ageval-landing .barrier-note dt {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.1em;
-  color: var(--red);
-  margin-top: 18px;
+.ageval-landing .fn-foot-links a:hover {
+  color: var(--accent);
 }
 
-.ageval-landing .barrier-note dt:first-child {
-  margin-top: 0;
-}
-
-.ageval-landing .barrier-note dd {
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 14.5px;
-  line-height: 1.7;
-}
-
-
-
-/* Portaled to <body> with the scope class carried on the overlay itself. */
+/* ── DemoVideo Lightbox (portaled to <body>) ── */
 .ageval-landing.demo-lightbox {
   position: fixed;
   inset: 0;
   z-index: 300;
+  min-height: 0;
   display: grid;
   place-items: center;
   padding: 24px;
@@ -1436,11 +1540,13 @@ html:has(.ageval-landing) body {
 
 .ageval-landing .demo-lightbox-panel {
   position: relative;
-  /* 16:9 that never grows taller than the space left for the close row. */
   width: min(1024px, 100%, calc((100dvh - 128px) * 16 / 9));
   aspect-ratio: 16 / 9;
-  background: var(--ink-2);
-  border: 1px solid var(--border);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: visible;
+  box-shadow: 0 24px 64px #00000048;
 }
 
 .ageval-landing .demo-lightbox-panel iframe {
@@ -1449,6 +1555,7 @@ html:has(.ageval-landing) body {
   width: 100%;
   height: 100%;
   border: 0;
+  border-radius: 9px;
 }
 
 .ageval-landing .demo-lightbox-close {
@@ -1458,16 +1565,14 @@ html:has(.ageval-landing) body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 36px;
-  padding: 0 10px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  color: var(--cream);
-  background: var(--chip-bg);
-  border: 1px solid var(--border);
-  transition: border-color var(--t) var(--ease);
+  padding: 7px 13px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--color);
+  background: var(--callout-bg);
+  border: 1px solid var(--line);
+  transition: border-color 0.2s ease;
 }
 
 .ageval-landing .demo-lightbox-close svg {
@@ -1476,536 +1581,187 @@ html:has(.ageval-landing) body {
 }
 
 .ageval-landing .demo-lightbox-close:hover {
-  border-color: var(--cream);
+  border-color: var(--accent);
 }
 
-.ageval-landing .slots {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  margin-top: 48px;
-  background: var(--border);
-  border: 1px solid var(--border);
-}
-
-.ageval-landing .slots article {
-  background: var(--ink-2);
-  padding: 22px 20px 20px;
-  min-height: 176px;
-  transition:
-    background var(--t) var(--ease),
-    transform var(--t) var(--ease);
-}
-
-.ageval-landing .slots article:hover {
-  background: var(--ink-3);
-}
-
-.ageval-landing .slots .lv {
-  font-family: var(--font-display);
-  font-size: 28px;
-  color: var(--red);
-  letter-spacing: 0.04em;
-}
-
-.ageval-landing .slots h3 {
-  margin-top: 18px;
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.ageval-landing .slots p {
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--muted);
-  line-height: 1.6;
-}
-
-.ageval-landing .plugin-example {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 36px;
-  align-items: center;
-  margin-top: 48px;
-  padding-top: 40px;
-  border-top: 1px solid var(--border);
-}
-
-.ageval-landing .plugin-example .duo-tag {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--red);
-}
-
-.ageval-landing .plugin-example h3 {
-  margin-top: 16px;
-  font-family: var(--font-cjk);
-  font-size: clamp(20px, 2.2vw, 26px);
-  font-weight: 700;
-  line-height: 1.35;
-  letter-spacing: -0.01em;
-  max-width: 22em;
-}
-
-.ageval-landing .plugin-example h3 + p {
-  margin-top: 14px;
-  font-size: 14.5px;
-  line-height: 1.8;
-  color: var(--muted);
-  max-width: 34em;
-}
-
-.ageval-landing .code-panel {
-  position: relative;
-  z-index: 1;
-  background: var(--code-bg);
-  border: 1px solid var(--border);
-  color: var(--code-fg);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  line-height: 1.65;
-  font-weight: 400;
-  padding: 18px 18px 16px;
-  overflow-x: auto;
-  white-space: pre;
-  tab-size: 4;
-}
-
-.ageval-landing .code-panel .ck {
-  color: var(--accent);
-}
-
-.ageval-landing .code-panel .cc {
-  color: var(--comment);
-}
-
-.ageval-landing .code-panel .cs {
-  color: var(--code-string);
-}
-
-.ageval-landing .cta-band {
-  padding: 104px 0;
-  background: var(--ink-deep);
-}
-
-.ageval-landing .cta-band h2 {
-  max-width: 10em;
-  font-family: var(--font-cjk);
-  font-size: clamp(28px, 3.8vw, 46px);
-  font-weight: 700;
-  line-height: 1.18;
-  letter-spacing: -0.02em;
-}
-
-.ageval-landing .cta-band .hero-ctas {
-  margin-top: 28px;
-}
-
-.ageval-landing .faq-list {
-  margin-top: 32px;
-  border-top: 1px solid var(--border);
-}
-
-.ageval-landing .faq-item {
-  border-bottom: 1px solid var(--border);
-}
-
-.ageval-landing .faq-q {
-  width: 100%;
-  min-height: 64px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  font-family: var(--font-cjk);
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--cream);
-  text-align: left;
-  padding: 18px 8px;
-  cursor: pointer;
-  list-style: none;
-  transition: background var(--t) var(--ease);
-}
-
-.ageval-landing .faq-q::-webkit-details-marker {
-  display: none;
-}
-
-.ageval-landing .faq-item:hover .faq-q,
-.ageval-landing .faq-item:focus-within .faq-q,
-.ageval-landing .faq-item[open] .faq-q {
-  background: var(--ink-2);
-  color: var(--cream);
-}
-
-.ageval-landing .faq-q::after {
-  content: "+";
-  font-family: var(--font-display);
-  font-size: 22px;
-  color: var(--muted);
-  flex-shrink: 0;
-  transition:
-    transform var(--t) var(--ease),
-    color var(--t) var(--ease);
-}
-
-.ageval-landing .faq-item[open] .faq-q::after {
-  transform: rotate(45deg);
-  color: var(--red);
-}
-
-.ageval-landing .faq-panel {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--t) var(--ease);
-}
-
-.ageval-landing .faq-item[open] .faq-panel {
-  grid-template-rows: 1fr;
-}
-
-.ageval-landing .faq-a {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 14.5px;
-  line-height: 1.75;
-  padding: 0 8px 20px;
-}
-
-.ageval-landing .faq-a p + p {
-  margin-top: 12px;
-}
-
-.ageval-landing .owl-wash {
-  position: absolute;
-  right: 2%;
-  bottom: 4%;
-  z-index: 1;
-  width: min(420px, 38vw);
-  aspect-ratio: 806 / 721;
-  height: auto;
-  color: var(--cream);
-  opacity: 0.72;
-  mix-blend-mode: screen;
-  pointer-events: none;
-  user-select: none;
-}
-
-.ageval-landing .owl-wash canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-html:not(.dark) .ageval-landing .hero-signal {
-  mix-blend-mode: multiply;
-  opacity: 0.32;
-}
-
-html:not(.dark) .ageval-landing .owl-wash {
-  mix-blend-mode: multiply;
-  opacity: 0.4;
-}
-
-html:not(.dark) .ageval-landing .hero-rotate-mark[data-mark="pi"],
-html:not(.dark) .ageval-landing .hero-rotate-mark[data-mark="opencode"],
-html:not(.dark) .ageval-landing .hero-rotate-mark[data-mark="e2b"],
-html:not(.dark) .ageval-landing .hero-rotate-mark[data-mark="daytona"] {
-  filter: brightness(0);
-}
-
-.ageval-landing footer {
-  border-top: 1px solid var(--border);
-  padding: 36px 0 40px;
-}
-
-.ageval-landing .foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 24px;
-}
-
-.ageval-landing .foot .logo {
-  font-size: 24px;
-}
-
-.ageval-landing .foot-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-
-.ageval-landing .foot-copy svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
-
-@media (max-width: 1024px) {
-  .ageval-landing .split,
-  .ageval-landing .plugin-example,
-  .ageval-landing .skill-steps {
-    grid-template-columns: 1fr;
-  }
-
-  .ageval-landing .skill-steps > div {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .ageval-landing .skill-steps > div:last-child {
-    border-bottom: 0;
-  }
-
-  .ageval-landing .problem-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .ageval-landing .problem-grid article {
-    padding-left: 24px;
-  }
-
-  .ageval-landing .problem-grid article:nth-child(odd) {
-    padding-left: 0;
-  }
-}
-
-@media (max-width: 900px) {
-  .ageval-landing .nav-inner {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-  }
-
-  .ageval-landing .logo {
-    flex-shrink: 0;
-  }
-
-  .ageval-landing .nav-sections {
+/* ── Responsive Breakpoints ── */
+@media (max-width: 1040px) {
+  .ageval-landing .fn-nav {
     display: none;
   }
 
-  .ageval-landing .nav-drawer {
+  .ageval-landing .fn-header-inner {
+    grid-template-columns: auto 1fr;
+  }
+
+  .ageval-landing .fn-drawer {
     display: block;
   }
 }
 
-@media (max-width: 720px) {
-  .ageval-landing .nav-actions > a:not(.nav-lang) {
+@media (max-width: 800px) {
+  .ageval-landing .fn-plate {
+    width: 24vw;
+    transform: translateX(calc(-50% + var(--pos, 0) * 27vw));
+  }
+
+  .ageval-landing .fn-desk {
+    height: clamp(94px, 24.5vw, 134px);
+  }
+
+  .ageval-landing .fn-legend {
+    gap: 6px;
+    margin-top: 15px;
+  }
+
+  .ageval-landing .fn-callout {
+    padding: 11px 13px;
+    width: min(330px, 72vw);
+  }
+
+  .ageval-landing .fn-callout h2 {
+    font-size: 15px;
+  }
+
+  .ageval-landing .fn-callout p {
+    font-size: 13px;
+  }
+
+  .ageval-landing .fn-folio {
+    padding-top: 30px;
+  }
+}
+
+@media (max-width: 760px) {
+  .ageval-landing .fn-hero {
+    padding-top: clamp(28px, 5vh, 56px);
+  }
+
+  .ageval-landing .fn-live {
+    font-size: 8vw;
+  }
+
+  .ageval-landing:lang(en) .fn-live {
+    font-size: 6.75vw;
+  }
+
+  .ageval-landing .fn-tape {
+    max-width: 91vw;
+    margin-top: 24px;
+  }
+
+  .ageval-landing .fn-logos {
+    gap: 22px;
+    padding-right: 22px;
+  }
+
+  .ageval-landing .fn-mark svg,
+  .ageval-landing .fn-mark .fn-brand-img {
+    width: 20px;
+    height: 20px;
+  }
+
+  .ageval-landing .fn-desc {
+    max-width: min(90vw, 30em);
+  }
+
+  .ageval-landing .fn-waterfall {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ageval-landing .fn-stream-column {
+    display: contents;
+  }
+
+  .ageval-landing .fn-chapter-head {
+    gap: 11px;
+    margin-bottom: 18px;
+  }
+
+  .ageval-landing .fn-notebook {
+    padding-top: 10px;
+  }
+
+  .ageval-landing .fn-idea {
+    gap: 11px;
+  }
+
+  .ageval-landing .fn-theatre > .fn-sketch {
+    max-width: 142px;
+  }
+
+  .ageval-landing .fn-faq-a {
+    padding-left: clamp(18px, 2vw, 26px);
+  }
+}
+
+@media (max-width: 640px) {
+  .ageval-landing .fn-tool-link,
+  .ageval-landing .fn-repo-btn {
     display: none;
   }
-}
 
-@media (max-width: 1100px) {
-  .ageval-landing .pact-inner {
-    grid-template-columns: 1fr 1fr;
+  .ageval-landing .fn-header-inner {
+    min-height: 62px;
   }
 
-  .ageval-landing .pact article:nth-child(2n) {
-    border-right: 0;
+  .ageval-landing .fn-brand {
+    font-size: 22px;
   }
 
-  .ageval-landing .pact article:nth-child(-n + 2) {
-    border-bottom: 1px solid var(--border);
-  }
-}
-
-@media (max-width: 860px) {
-  .ageval-landing .pact-inner,
-  .ageval-landing .tiers {
-    grid-template-columns: 1fr;
+  .ageval-landing .fn-brand-owl {
+    width: 29px;
+    height: 29px;
   }
 
-  .ageval-landing .pact article {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .ageval-landing .pact article:last-child {
-    border-bottom: 0;
-  }
-}
-
-@media (max-width: 768px) {
-  .ageval-landing .wrap,
-  .ageval-landing .wrap-wide {
-    width: min(100% - 32px, 1180px);
-  }
-
-  .ageval-landing .hero {
-    padding: 56px 0 48px;
-    min-height: 0;
-  }
-
-  .ageval-landing .hero-foot {
-    padding-bottom: 8px;
-  }
-
-  .ageval-landing .hero-title {
-    font-size: 28px;
-  }
-
-  .ageval-landing .hero-note {
-    font-size: 15.5px;
-  }
-
-  .ageval-landing .stage {
-    min-height: 0;
-  }
-
-  .ageval-landing .problem-grid,
-  .ageval-landing .slots {
-    grid-template-columns: 1fr;
-  }
-
-  .ageval-landing .problem-grid article {
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-    padding: 24px 0;
-  }
-
-  .ageval-landing .split > div {
-    padding: 28px 22px;
-  }
-
-  .ageval-landing .foot {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .ageval-landing section.block {
-    padding: 80px 0;
-  }
-
-  .ageval-landing .owl-wash {
-    right: 2%;
-    bottom: 4%;
-    width: min(240px, 52vw);
-    opacity: 0.4;
-  }
-
-  .ageval-landing .code-panel {
+  .ageval-landing .fn-start-snippet {
     font-size: 12px;
+    padding: 11px 13px;
   }
 }
 
 @media (max-width: 480px) {
-  .ageval-landing .hero-title {
-    font-size: clamp(20px, 6.4vw, 26px);
+  .ageval-landing .fn-jump-link {
+    font-size: 11px;
+  }
+
+  .ageval-landing .fn-jump-link svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  .ageval-landing .fn-idea-head {
+    gap: 8px;
+  }
+
+  .ageval-landing .fn-stamp {
+    width: 30px;
+    height: 30px;
+    padding: 3px;
+  }
+
+  .ageval-landing .fn-annotation {
+    font-size: clamp(9px, 3.25cqw, 12px);
+  }
+
+  .ageval-landing .fn-legend {
+    gap: 2px;
   }
 }
 
-@media (max-width: 560px) {
-  .ageval-landing .hero-ctas {
-    width: 100%;
-  }
-
-  .ageval-landing .hero-ctas .btn {
-    flex: 1 1 auto;
-  }
-}
-
-@keyframes ageval-land-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ageval-landing .hero-title,
-  .ageval-landing .hero-title-b,
-  .ageval-landing .hero-note,
-  .ageval-landing .hero-ctas,
-  .ageval-landing .hero-foot {
-    animation: ageval-land-in 400ms var(--ease) both;
-  }
-
-  .ageval-landing .hero-title-b {
-    animation-delay: 40ms;
-  }
-
-  .ageval-landing .hero-note {
-    animation-delay: 80ms;
-  }
-
-  .ageval-landing .hero-ctas,
-  .ageval-landing .hero-foot {
-    animation-delay: 120ms;
-  }
-}
-
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .ageval-landing .pact,
-    .ageval-landing .block,
-    .ageval-landing .cta-band {
-      animation: ageval-land-in 400ms var(--ease) both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 28%;
-    }
-  }
-}
-
+/* ── Reduced Motion ── */
 @media (prefers-reduced-motion: reduce) {
-  html:has(.ageval-landing) {
-    scroll-behavior: auto;
-  }
-
-  .ageval-landing .btn,
-  .ageval-landing .faq-q,
-  .ageval-landing .faq-panel,
-  .ageval-landing .faq-q::after,
-  .ageval-landing .nav-sections a,
-  .ageval-landing .nav-actions a,
-  .ageval-landing .slots article,
-  .ageval-landing .nav-drawer-panel a {
-    transition: none;
-  }
-
-  .ageval-landing .btn,
-  .ageval-landing .btn:active,
-  .ageval-landing .slots article:hover,
-  .ageval-landing .faq-item[open] .faq-q::after {
-    transform: none;
-    transition: none;
-  }
-
-  .ageval-landing .hero-title,
-  .ageval-landing .hero-title-b,
-  .ageval-landing .hero-note,
-  .ageval-landing .hero-rotate-track,
-  .ageval-landing .hero-ctas,
-  .ageval-landing .hero-foot,
-  .ageval-landing .pact,
-  .ageval-landing .block,
-  .ageval-landing .cta-band {
+  .ageval-landing .fn-belt,
+  .ageval-landing .fn-callout-body,
+  .ageval-landing .fn-frame {
     animation: none;
   }
 
-  .ageval-landing .core-flow-beam,
-  .ageval-landing .core-flow-col,
-  .ageval-landing .core-flow-span,
-  .ageval-landing .core-flow-edge,
-  .ageval-landing .core-flow-card,
-  .ageval-landing .core-flow-plugin,
-  .ageval-landing .core-flow-chevron {
+  .ageval-landing .fn-plate,
+  .ageval-landing .fn-plate .fn-sketch,
+  .ageval-landing .fn-plate .fn-sketch :is(path, ellipse),
+  .ageval-landing .fn-theatre > .fn-sketch {
     transition: none;
   }
 }

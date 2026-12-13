@@ -1,0 +1,168 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { useTheme } from "next-themes";
+import type { SiteLocale } from "@/lib/i18n";
+
+type KineticTitleProps = {
+  lang: SiteLocale;
+  lines: readonly [string, string];
+  highlights: readonly [string, string];
+};
+
+function renderGlyphs(text: string, prefix: string) {
+  return Array.from(text).map((ch, idx) =>
+    ch === " " ? (
+      " "
+    ) : (
+      <i key={`${prefix}-${idx}`}>
+        <strong className="fn-letter">{ch}</strong>
+      </i>
+    ),
+  );
+}
+
+function renderLine(text: string, highlights: readonly [string, string], rowIndex: number) {
+  if (rowIndex !== 0) return renderGlyphs(text, `r${rowIndex}`);
+  const [first, second] = highlights;
+  const escaped = [first, second].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const parts = text.split(new RegExp(`(${escaped.join("|")})`));
+  return parts.map((part, idx) => {
+    if (!part) return null;
+    if (part === first) {
+      return (
+        <em key={`em-${idx}`} className="fn-em-first">
+          {renderGlyphs(part, `p${idx}`)}
+        </em>
+      );
+    }
+    if (part === second) {
+      return (
+        <em key={`em-${idx}`} className="fn-em-second">
+          {renderGlyphs(part, `p${idx}`)}
+        </em>
+      );
+    }
+    return <span key={`tx-${idx}`} className="fn-inline">{renderGlyphs(part, `p${idx}`)}</span>;
+  });
+}
+
+export function KineticTitle({ lang, lines, highlights }: KineticTitleProps) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const { resolvedTheme } = useTheme();
+  const isZh = lang === "zh-CN";
+
+  useEffect(() => {
+    const heading = headingRef.current;
+    if (!heading) return;
+
+    const letters = Array.from(heading.querySelectorAll<HTMLElement>("i"));
+    if (letters.length === 0) return;
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let current = Math.min(isZh ? 3 : 18, letters.length - 1);
+    let pointerOver = false;
+
+    function select(index: number) {
+      const el = letters[index];
+      if (!el) return;
+      current = index;
+
+      const prev = heading?.querySelector<HTMLElement>(".fn-picked");
+      prev?.classList.remove("fn-picked");
+      prev?.querySelector("canvas")?.remove();
+      prev?.querySelector(".fn-frame")?.remove();
+
+      const css = getComputedStyle(el);
+      const size = parseFloat(css.fontSize);
+      const h = el.offsetHeight;
+      const w = el.offsetWidth;
+      if (!size || !h || !w) return;
+
+      const cv = document.createElement("canvas");
+      const ctx = cv.getContext("2d");
+      if (!ctx) return;
+
+      const ratio = Math.max(2, window.devicePixelRatio || 1);
+      const px = 0.17 * size;
+      const py = 0.13 * size;
+      cv.width = Math.round((w + px * 2) * ratio);
+      cv.height = Math.round((h + py * 2) * ratio);
+      cv.style.width = `${w + px * 2}px`;
+      cv.style.height = `${h + py * 2}px`;
+
+      ctx.scale(ratio, ratio);
+      ctx.font = `${css.fontWeight} ${size}px ${css.fontFamily}`;
+      const text = el.textContent ?? "";
+      const m = ctx.measureText(text);
+      const y = py + (h + m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
+      ctx.lineWidth = Math.max(0.95, size * 0.019);
+      ctx.setLineDash([0.04 * size, 0.025 * size]);
+      ctx.strokeStyle = css.color;
+      ctx.fillStyle = css.color;
+      ctx.globalAlpha = 0.09;
+      ctx.fillText(text, px, y);
+      ctx.globalAlpha = 1;
+      ctx.strokeText(text, px, y);
+
+      el.classList.add("fn-picked");
+      el.append(cv);
+      el.insertAdjacentHTML("beforeend", '<div class="fn-frame"><b></b><b></b><b></b><b></b></div>');
+    }
+
+    // Initial selection on next frame so webfonts & layout are measured accurately
+    const raf = requestAnimationFrame(() => select(current));
+
+    function onPointerMove(e: PointerEvent) {
+      const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("i");
+      const idx = target ? letters.indexOf(target) : -1;
+      if (idx >= 0) {
+        pointerOver = true;
+        if (idx !== current) select(idx);
+      }
+    }
+
+    function onPointerLeave() {
+      pointerOver = false;
+    }
+
+    heading.addEventListener("pointermove", onPointerMove);
+    heading.addEventListener("pointerleave", onPointerLeave);
+
+    const ro = new ResizeObserver(() => select(current));
+    ro.observe(heading);
+
+    // Re-render canvas ink color when html.dark toggles before React finishes or independently
+    const mo = new MutationObserver(() => requestAnimationFrame(() => select(current)));
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+
+    const timer = window.setInterval(() => {
+      if (!pointerOver && !reducedMotion.matches && !document.hidden) {
+        select((current + 1) % letters.length);
+      }
+    }, 1170);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearInterval(timer);
+      ro.disconnect();
+      mo.disconnect();
+      heading.removeEventListener("pointermove", onPointerMove);
+      heading.removeEventListener("pointerleave", onPointerLeave);
+    };
+  }, [isZh, resolvedTheme]);
+
+  return (
+    <h1
+      ref={headingRef}
+      className="fn-live"
+      aria-label={lines.join(isZh ? "" : " ")}
+    >
+      {lines.map((row, rowIndex) => (
+        <span key={rowIndex} className="fn-live-row" aria-hidden="true">
+          {renderLine(row, highlights, rowIndex)}
+        </span>
+      ))}
+    </h1>
+  );
+}
