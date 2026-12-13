@@ -40,7 +40,7 @@ html.dark:has(.ageval-landing) body {
   --accent-alt: #227164;
   --btn-bg: #fffef499;
   --btn-hover-shadow: 0 4px 12px #21302c14;
-  --header-bg: color-mix(in srgb, #f8f6ed 84%, transparent);
+  --header-h: 77px;
   --callout-bg: #fffdf5;
   --callout-border: #1d403824;
   --callout-shadow: 0 4px 12px #21463f10, 0 1px 3px #21463f16;
@@ -80,13 +80,16 @@ html.dark:has(.ageval-landing) body {
   --copied-bg: color-mix(in srgb, #227164 14%, transparent);
 
   position: relative;
-  isolation: isolate;
   min-height: 100svh;
   background: var(--page);
   color: var(--color);
   font-family: var(--sans);
   -webkit-font-smoothing: antialiased;
   font-synthesis: none;
+}
+
+.ageval-landing:not(.demo-lightbox) {
+  padding-top: var(--header-h);
 }
 
 /* Dark Mode — Nocturnal Field Notes */
@@ -104,7 +107,6 @@ html.dark .ageval-landing {
   --accent-alt: #54b8a3;
   --btn-bg: #1e2523cc;
   --btn-hover-shadow: 0 4px 14px #00000044;
-  --header-bg: color-mix(in srgb, #151918 82%, transparent);
   --callout-bg: #1d2422;
   --callout-border: #e9ece41e;
   --callout-shadow: 0 6px 18px #00000040, 0 1px 3px #00000050;
@@ -202,29 +204,36 @@ html.dark .ageval-landing {
 
 /* ── Header / Nav ── */
 .ageval-landing .fn-header {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  right: 0;
   z-index: 80;
-  isolation: isolate;
-  transform: translateZ(0);
-  backface-visibility: hidden;
-  transition:
-    background-color 0.24s ease,
-    border-color 0.24s ease;
-  border-bottom: 1px solid transparent;
+  height: var(--header-h);
+  contain: layout style;
 }
 
-.ageval-landing .fn-header.is-scrolled {
-  background: var(--header-bg);
-  -webkit-backdrop-filter: blur(14px) saturate(1.15);
-  backdrop-filter: blur(14px) saturate(1.15);
-  border-bottom-color: var(--line-soft);
+.ageval-landing .fn-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--page);
+  border-bottom: 1px solid var(--line-soft);
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 0.2s ease;
+}
+
+.ageval-landing .fn-header.is-scrolled::before {
+  opacity: 1;
 }
 
 .ageval-landing .fn-header-inner {
   width: min(92%, 1392px);
   margin: 0 auto;
-  min-height: 76px;
+  height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -286,7 +295,7 @@ html.dark .ageval-landing {
 }
 
 .ageval-landing .fn-nav a[aria-current="location"] {
-  font-weight: 640;
+  text-shadow: 0 0 0.35px currentColor;
 }
 
 .ageval-landing .fn-nav a:hover::after,
@@ -415,6 +424,7 @@ html.dark .ageval-landing {
 /* ── Cover + Paper Backdrop ── */
 .ageval-landing .fn-cover {
   position: relative;
+  isolation: isolate;
 }
 
 .ageval-landing .fn-stage {
@@ -423,6 +433,7 @@ html.dark .ageval-landing {
   inset: -90px 0 0;
   overflow: hidden;
   pointer-events: none;
+  contain: layout paint style;
   background: var(--stage-glow);
   mask-image: linear-gradient(black 0 92%, transparent);
 }
@@ -856,7 +867,8 @@ html.dark .ageval-landing {
   cursor: grabbing;
 }
 
-.ageval-landing .fn-desk.is-moving .fn-sketch * {
+.ageval-landing .fn-desk.is-moving .fn-sketch *,
+.ageval-landing .fn-folio.is-offscreen .fn-sketch * {
   animation-play-state: paused;
 }
 
@@ -1001,24 +1013,12 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 
 .ageval-landing .fn-callout-body {
   opacity: 1;
-  will-change: opacity;
   transition: opacity 0.22s ease;
-  animation: fnLabelIn 0.24s ease backwards;
 }
 
 .ageval-landing .fn-folio.is-gliding .fn-callout-body {
-  animation: none;
   opacity: 0.42;
   transition: opacity 0.16s ease;
-}
-
-@keyframes fnLabelIn {
-  from {
-    opacity: 0.42;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 .ageval-landing .fn-callout h2 {
@@ -1686,13 +1686,13 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 }
 
 @media (max-width: 640px) {
+  .ageval-landing {
+    --header-h: 63px;
+  }
+
   .ageval-landing .fn-tool-link,
   .ageval-landing .fn-repo-btn {
     display: none;
-  }
-
-  .ageval-landing .fn-header-inner {
-    min-height: 62px;
   }
 
   .ageval-landing .fn-brand {
@@ -1776,14 +1776,23 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
   }
 }
 
+/* ── Offscreen Animation Gating ── */
+.ageval-landing [data-offscreen],
+.ageval-landing [data-offscreen] *,
+.ageval-landing [data-offscreen] *::before,
+.ageval-landing [data-offscreen] *::after {
+  animation-play-state: paused !important;
+}
+
 /* ── Reduced Motion ── */
 @media (prefers-reduced-motion: reduce) {
   .ageval-landing .fn-belt,
-  .ageval-landing .fn-callout-body,
   .ageval-landing .fn-frame {
     animation: none;
   }
 
+  .ageval-landing .fn-header::before,
+  .ageval-landing .fn-callout-body,
   .ageval-landing .fn-plate,
   .ageval-landing .fn-plate .fn-sketch,
   .ageval-landing .fn-plate .fn-sketch :is(path, ellipse) {

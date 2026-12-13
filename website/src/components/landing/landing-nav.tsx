@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { Languages, Menu, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -34,10 +34,15 @@ function GitHubIcon() {
   );
 }
 
+const emptySubscribe = () => () => {};
+
 function ThemeToggle({ toDark, toLight }: { toDark: string; toLight: string }) {
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
   const dark = mounted && resolvedTheme === "dark";
   return (
     <button
@@ -53,6 +58,7 @@ function ThemeToggle({ toDark, toLight }: { toDark: string; toLight: string }) {
 }
 
 export function LandingNav({ lang, copy, navAria, repoUrl, hubUrl }: LandingNavProps) {
+  const headerRef = useRef<HTMLElement>(null);
   const drawerRef = useRef<HTMLDetailsElement>(null);
   const otherLang = lang === "zh-CN" ? "en" : "zh-CN";
   const [active, setActive] = useState<string | null>(null);
@@ -87,11 +93,38 @@ export function LandingNav({ lang, copy, navAria, repoUrl, hubUrl }: LandingNavP
 
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
     window.addEventListener("hashchange", update);
     return () => {
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
       window.removeEventListener("hashchange", update);
       if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  useEffect(() => {
+    const root = headerRef.current?.closest(".ageval-landing");
+    if (!root || typeof IntersectionObserver === "undefined") return;
+
+    const targets = Array.from(
+      root.querySelectorAll<HTMLElement>(".fn-tape, .fn-stage-card"),
+    );
+    if (targets.length === 0) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          entry.target.toggleAttribute("data-offscreen", !entry.isIntersecting);
+        }
+      },
+      { rootMargin: "200px 0px" },
+    );
+
+    for (const target of targets) io.observe(target);
+    return () => {
+      io.disconnect();
+      for (const target of targets) target.removeAttribute("data-offscreen");
     };
   }, []);
 
@@ -100,7 +133,7 @@ export function LandingNav({ lang, copy, navAria, repoUrl, hubUrl }: LandingNavP
   }
 
   return (
-    <header className={scrolled ? "fn-header is-scrolled" : "fn-header"}>
+    <header ref={headerRef} className={scrolled ? "fn-header is-scrolled" : "fn-header"}>
       <div className="fn-header-inner">
         <a className="fn-brand" href="#top">
           <OwlFlatIcon className="fn-brand-owl" />

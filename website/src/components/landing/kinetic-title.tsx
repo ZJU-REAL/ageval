@@ -72,22 +72,26 @@ export function KineticTitle({ lang, lines, highlights }: KineticTitleProps) {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let current = Math.min(isZh ? 3 : 18, letters.length - 1);
     let pointerOver = false;
+    let inView = true;
 
     function select(index: number) {
       const el = letters[index];
       if (!el) return;
       current = index;
 
-      const prev = heading?.querySelector<HTMLElement>(".fn-picked");
-      prev?.classList.remove("fn-picked");
-      prev?.querySelector("canvas")?.remove();
-      prev?.querySelector(".fn-frame")?.remove();
-
       const css = getComputedStyle(el);
       const size = parseFloat(css.fontSize);
       const h = el.offsetHeight;
       const w = el.offsetWidth;
+      const fontWeight = css.fontWeight;
+      const fontFamily = css.fontFamily;
+      const inkColor = css.color;
       if (!size || !h || !w) return;
+
+      const prev = heading?.querySelector<HTMLElement>(".fn-picked");
+      prev?.classList.remove("fn-picked");
+      prev?.querySelector("canvas")?.remove();
+      prev?.querySelector(".fn-frame")?.remove();
 
       const cv = document.createElement("canvas");
       const ctx = cv.getContext("2d");
@@ -102,14 +106,14 @@ export function KineticTitle({ lang, lines, highlights }: KineticTitleProps) {
       cv.style.height = `${h + py * 2}px`;
 
       ctx.scale(ratio, ratio);
-      ctx.font = `${css.fontWeight} ${size}px ${css.fontFamily}`;
+      ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
       const text = el.textContent ?? "";
       const m = ctx.measureText(text);
       const y = py + (h + m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
       ctx.lineWidth = Math.max(0.95, size * 0.019);
       ctx.setLineDash([0.04 * size, 0.025 * size]);
-      ctx.strokeStyle = css.color;
-      ctx.fillStyle = css.color;
+      ctx.strokeStyle = inkColor;
+      ctx.fillStyle = inkColor;
       ctx.globalAlpha = 0.09;
       ctx.fillText(text, px, y);
       ctx.globalAlpha = 1;
@@ -146,8 +150,21 @@ export function KineticTitle({ lang, lines, highlights }: KineticTitleProps) {
     const mo = new MutationObserver(() => requestAnimationFrame(() => select(current)));
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
+    const io =
+      typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                inView = entry.isIntersecting;
+              }
+            },
+            { rootMargin: "80px 0px" },
+          )
+        : null;
+    io?.observe(heading);
+
     const timer = window.setInterval(() => {
-      if (!pointerOver && !reducedMotion.matches && !document.hidden) {
+      if (inView && !pointerOver && !reducedMotion.matches && !document.hidden) {
         select((current + 1) % letters.length);
       }
     }, 1170);
@@ -155,6 +172,7 @@ export function KineticTitle({ lang, lines, highlights }: KineticTitleProps) {
     return () => {
       cancelAnimationFrame(raf);
       window.clearInterval(timer);
+      io?.disconnect();
       ro.disconnect();
       mo.disconnect();
       heading.removeEventListener("pointermove", onPointerMove);

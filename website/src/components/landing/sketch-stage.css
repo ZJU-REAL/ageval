@@ -29,6 +29,7 @@
   transition:
     border-color 0.28s ease,
     box-shadow 0.34s ease;
+  contain: layout paint;
   container-type: inline-size;
   font-family: var(--stage-mono);
   color: var(--tone);

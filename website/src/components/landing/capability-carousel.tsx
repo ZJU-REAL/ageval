@@ -72,6 +72,7 @@ export function CapabilityCarousel({
 
   // Auto-rotation state (disabled during interaction + cooled down for AUTO_COOLDOWN_MS after settle)
   const holdRef = useRef(false);
+  const inViewRef = useRef(true);
   const cooldownUntilRef = useRef(0);
   const autoTimerRef = useRef<number | null>(null);
   const stepByRef = useRef<(delta: number, manual?: boolean) => void>(() => {});
@@ -115,29 +116,34 @@ export function CapabilityCarousel({
 
   const scheduleAutoRotate = useCallback(
     (delayMs?: number) => {
-      cancelAutoRotate();
-      if (typeof window === "undefined") return;
-      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      function arm(nextDelayMs?: number) {
+        cancelAutoRotate();
+        if (typeof window === "undefined") return;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-      const remainingCooldown = Math.max(0, cooldownUntilRef.current - Date.now());
-      const wait = Math.max(delayMs ?? AUTO_INTERVAL_MS, remainingCooldown);
+        const remainingCooldown = Math.max(0, cooldownUntilRef.current - Date.now());
+        const wait = Math.max(nextDelayMs ?? AUTO_INTERVAL_MS, remainingCooldown);
 
-      autoTimerRef.current = window.setTimeout(() => {
-        autoTimerRef.current = null;
-        if (
-          document.hidden ||
-          holdRef.current ||
-          dragActiveRef.current ||
-          wheelActiveRef.current ||
-          rafRef.current !== null ||
-          (folioRef.current && folioRef.current.contains(document.activeElement)) ||
-          Date.now() < cooldownUntilRef.current
-        ) {
-          scheduleAutoRotate(AUTO_INTERVAL_MS);
-          return;
-        }
-        stepByRef.current(1, false);
-      }, wait);
+        autoTimerRef.current = window.setTimeout(() => {
+          autoTimerRef.current = null;
+          if (!inViewRef.current) return;
+          if (
+            document.hidden ||
+            holdRef.current ||
+            dragActiveRef.current ||
+            wheelActiveRef.current ||
+            rafRef.current !== null ||
+            (folioRef.current && folioRef.current.contains(document.activeElement)) ||
+            Date.now() < cooldownUntilRef.current
+          ) {
+            arm(AUTO_INTERVAL_MS);
+            return;
+          }
+          stepByRef.current(1, false);
+        }, wait);
+      }
+
+      arm(delayMs);
     },
     [cancelAutoRotate],
   );
@@ -314,10 +320,38 @@ export function CapabilityCarousel({
     return () => window.removeEventListener("resize", onResize);
   }, [applyLayout]);
 
-  // Start auto-rotation scheduler & clean up on unmount
+  // Start auto-rotation scheduler, pause offscreen animations, & clean up on unmount
   useEffect(() => {
+    const folio = folioRef.current;
+    const io =
+      folio && typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              for (const entry of entries) {
+                const visible = entry.isIntersecting;
+                inViewRef.current = visible;
+                folio.classList.toggle("is-offscreen", !visible);
+                if (!visible) {
+                  cancelAutoRotate();
+                } else if (
+                  !holdRef.current &&
+                  !dragActiveRef.current &&
+                  !wheelActiveRef.current &&
+                  rafRef.current === null
+                ) {
+                  scheduleAutoRotate(AUTO_INTERVAL_MS);
+                }
+              }
+            },
+            { rootMargin: "120px 0px" },
+          )
+        : null;
+    if (folio && io) io.observe(folio);
+
     scheduleAutoRotate(AUTO_INTERVAL_MS);
     return () => {
+      io?.disconnect();
+      folio?.classList.remove("is-offscreen");
       stopSpring();
       cancelAutoRotate();
       window.clearTimeout(wheelSettleTimerRef.current);
@@ -607,7 +641,7 @@ export function CapabilityCarousel({
         </button>
 
         <div className="fn-callout" id="fn-plate-caption" aria-live="polite">
-          <div key={current.id} className="fn-callout-body">
+          <div className="fn-callout-body">
             <h2>
               <span>{current.name}</span>
               <button
