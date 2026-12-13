@@ -233,6 +233,7 @@ async def run_attempt(
         layout=layout,
         on_phase=on_phase,
         fork=fork,
+        replay=replay,
         resume_attempt_id=resume_attempt_id,
         recover_unsealed=recover_unsealed,
         suite_run_id=suite_run_id,
@@ -336,6 +337,7 @@ def _lock_attempt(
     layout: str,
     on_phase: PhaseObserver | None,
     fork: Any,
+    replay: Any,
     resume_attempt_id: str | None,
     recover_unsealed: bool,
     suite_run_id: str | None,
@@ -347,6 +349,7 @@ def _lock_attempt(
         solver_role_from_source,
         source_profiles_file,
     )
+    from ageval.config.errors import ConfigError
 
     if fork is not None and (resume_attempt_id or recover_unsealed or suite_run_id):
         return None, refused_plain(
@@ -377,6 +380,7 @@ def _lock_attempt(
     # directly so the live label covers the whole Attempt, not just the phases.
     if on_phase is not None:
         on_phase("started", "lock")
+    mcp_overrides = getattr(replay, "mcp_overrides", None) if replay is not None else None
     try:
         locked = build_lock_command().lock(
             dataset,
@@ -384,10 +388,20 @@ def _lock_attempt(
             profile=profile,
             profiles_path=profiles_path,
             overrides=fork_overrides or None,
+            mcp_overrides=mcp_overrides,
             force_build=force_build,
             allow_prepare=allow_prepare,
             layout=layout,
         )
+    except ConfigError as exc:
+        if replay is not None:
+            return None, refused_plain(
+                kind="",
+                evidence_path="",
+                title=exc.error_code,
+                message=exc.message,
+            )
+        raise
     finally:
         if fork is not None and profiles_path is not None:
             Path(profiles_path).unlink(missing_ok=True)
@@ -638,6 +652,8 @@ async def _build_and_wire_context(
         replay_source_id="" if replay is None else str(replay.source_attempt_id),
         replay_source_dir=plans.replay_source,
         replay_evaluate=bool(getattr(replay, "evaluate", False)),
+        replay_comparator=getattr(replay, "comparator", None) if replay is not None else None,
+        replay_overrides=_replay_overrides_summary(replay, lock) if replay is not None else None,
         suite_run_id=suite_run_id,
     )
     bind_evaluate_session_target(ctx, runtime.agent_service)
@@ -771,6 +787,28 @@ def _resolve_attempt_identity(
     return run_ident.value, trial_ident.value, attempt_ident.value
 
 
+def _replay_overrides_summary(replay: Any, lock: LockedTaskConfig) -> dict[str, object] | None:
+    """Secret-free summary of explicit diagnostic overrides applied to a replay."""
+    out: dict[str, object] = {}
+    profiles_path = getattr(replay, "profiles_path", None)
+    if profiles_path is not None:
+        out["profiles"] = Path(profiles_path).name
+        out["environment"] = str(lock.environment)
+        overlay = thaw(lock.job_overlay) if lock.job_overlay else {}
+        env_opts = overlay.get("environment_options") if isinstance(overlay, dict) else {}
+        if isinstance(env_opts, dict):
+            image = env_opts.get("image") or env_opts.get("docker_image")
+            if isinstance(image, str) and image.strip():
+                out["image"] = image.strip()
+    mcp_overrides = getattr(replay, "mcp_overrides", None)
+    if isinstance(mcp_overrides, Mapping) and mcp_overrides:
+        out["mcp_overrides"] = {
+            str(name): dict(patch) if isinstance(patch, Mapping) else {}
+            for name, patch in sorted(mcp_overrides.items())
+        }
+    return out or None
+
+
 def _persist_replay_input(
     attempt_dir: Path, activity: Any, lock_doc: Mapping[str, object], graph: Any
 ) -> None:
@@ -789,7 +827,18 @@ def _persist_replay_input(
     winner = graph.winners.get(EXECUTOR) if graph is not None else None
     impl = getattr(winner, "impl", None) or BaseExecutor
     classify = getattr(impl, "classify_replay_actions", BaseExecutor.classify_replay_actions)
+    raw_mcp = lock_doc.get("mcp_servers")
+    mcp_servers = (
+        [item for item in raw_mcp if isinstance(item, Mapping)]
+        if isinstance(raw_mcp, list | tuple)
+        else None
+    )
     write_replay_input(
         attempt_dir,
-        build_replay_input(records, identities_from_lock(lock_doc), classify),
+        build_replay_input(
+            records,
+            identities_from_lock(lock_doc),
+            classify,
+            mcp_servers=mcp_servers,
+        ),
     )

@@ -21,7 +21,7 @@ ageval run     <dataset> --max-concurrent-tasks 2 --max-tasks 5 -k 5
 ageval run         <dataset> --task <id> --resume <attempt_id>
 ageval checkpoints <dataset> --run <attempt_id>
 ageval run         <dataset> --task <id> --fork <attempt_id> --checkpoint <seq> --model <model_id>
-ageval replay      <dataset> --run <attempt_id> [--evaluate]
+ageval replay      <dataset> --run <attempt_id> [--profiles <path>] [--mcp-overrides <spec>] [--comparator <id>] [--ignore-field <path>] [--evaluate]
 ageval run         <dataset> --resume-suite <suite_run_id> [--max-tasks 5] [--retry-errors]
 ageval results regrade <dataset> --run <attempt_id>
 
@@ -91,6 +91,19 @@ ageval results revoke-snapshot <token-or-url>
 | `--keep-vendor-raw` | Keep raw invocation responses and intermediate events after sealing (pruned by default; `task-artifacts/` is always kept) |
 | `--dir <path>` | With a Hub reference, checkout under `<path>/<dataset_id>/` |
 | `--json` | Force full JSON document output on stdout |
+
+## `ageval replay` options
+
+| Option | Meaning |
+| --- | --- |
+| `--run <attempt_id>` | Source Attempt ID whose retained terminal or MCP actions to re-execute |
+| `--profiles <path>` | Override environment or profile settings with an `ageval.profiles/1` file |
+| `--mcp-overrides <spec>` | Override declared MCP server settings (YAML/JSON file path or inline JSON object; rejects unknown targets and plaintext secrets) |
+| `--comparator <id>` | Semantic comparator for MCP replay: `mcp_semantic_json` (default) or `exact_json` |
+| `--ignore-field <path>` | Volatile JSON field or path to ignore during semantic comparison (repeatable; supports bare keys, dotted paths, wildcards like `items[*].id`, and `output:` / `artifact:<id>:` prefixes) |
+| `--evaluate` | Grade harvested artifacts with `evaluator.py`; omit to leave the replay unevaluated |
+| `--keep-recovery-state` / `--no-keep-recovery-state` | Keep or prune recovery files on the new Attempt |
+| `--json` | Write the replay report as JSON |
 
 ## `status`, `cancel`, and `preempt`
 

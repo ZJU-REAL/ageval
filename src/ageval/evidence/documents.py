@@ -75,10 +75,21 @@ class ReplayDivergence:
 
     ordinal: int | None = _null()
     tool_call_id: str
-    field: Literal["exit_code", "output", "artifact"]
+    field: Literal[
+        "exit_code",
+        "output",
+        "artifact",
+        "is_error",
+        "semantic_output",
+        "semantic_artifact",
+    ]
     recorded_exit_code: int | None = _null()
     observed_exit_code: int | None = _null()
     artifact_id: str | None = _omit()
+    server: str | None = _omit()
+    tool_name: str | None = _omit()
+    path: str | None = _omit()
+    diff_summary: str | None = _omit()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -98,6 +109,11 @@ class ReplayProvenance:
     evaluated: bool
     reproduced_failure: bool
     first_divergence: ReplayDivergence | None = _omit()
+    comparator_options: dict[str, object] | None = _omit()
+    source_mcp_servers: dict[str, str] | None = _omit()
+    target_mcp_servers: dict[str, str] | None = _omit()
+    applied_overrides: dict[str, object] | None = _omit()
+    state_diff_summary: str | None = _omit()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

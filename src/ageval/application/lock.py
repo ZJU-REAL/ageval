@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -57,6 +57,7 @@ class LockCommand:
         profiles_path: Path | str | None = None,
         set_overrides: Sequence[str] = (),
         overrides: dict[str, Any] | None = None,
+        mcp_overrides: Mapping[str, Mapping[str, object]] | None = None,
         force_build: bool = False,
         allow_prepare: bool = False,
         on_prepare_script: Callable[[str, str], None] | None = None,
@@ -125,6 +126,7 @@ class LockCommand:
             job=job,
             selected_profile=profile,
             overrides=merged_overrides or None,
+            mcp_overrides=mcp_overrides or None,
             capabilities=self._capabilities,
             dataset_provenance=manifest.provenance,
             force_build=force_build,

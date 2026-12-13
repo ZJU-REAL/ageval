@@ -362,3 +362,52 @@ def test_package_replace_conflict_and_owner(
     assert again["visibility"] == "public"
     meta = boot.get_metadata(dataset_id=first["dataset_id"], version=first["version"])
     assert meta.visibility == "public"
+
+
+def test_registry_preserves_extended_mcp_replay_provenance(
+    registry_server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    url = registry_server["url"]
+    alice_tok = _user_token(registry_server["state"], user="alice")
+    _env_as(monkeypatch, tmp_path, url=url, token=alice_tok)
+
+    run_id = "sha256_mcp_replay_rt"
+    db = _seed_attempt(tmp_path, run_id=run_id)
+    replay_doc = {
+        "format": "ageval.replay/1",
+        "parent_attempt_id": "sha256_parent",
+        "source_locked_config_digest": "sha256:src",
+        "child_locked_config_digest": "sha256:child",
+        "tool_semantics": "mcp",
+        "tool_semantics_version": "mcp.tools_call/1",
+        "status": "diverged",
+        "comparator": "mcp_semantic_json",
+        "comparator_options": {"ignore_fields": ["trace_id"]},
+        "actions_executed": 4,
+        "actions_planned": 5,
+        "evaluated": False,
+        "reproduced_failure": False,
+        "source_mcp_servers": {"retail": "1.0.0"},
+        "target_mcp_servers": {"retail": "2.0.0"},
+        "applied_overrides": {"mcp_overrides": {"retail": {"version": "2.0.0"}}},
+        "state_diff_summary": "expected 'delivered', got 'cancelled'",
+        "first_divergence": {
+            "ordinal": 4,
+            "tool_call_id": "mcp_4",
+            "field": "semantic_output",
+            "recorded_exit_code": None,
+            "observed_exit_code": None,
+            "server": "retail",
+            "tool_name": "request_exchange",
+            "path": "$.exchange.to_item_ids[0]",
+            "diff_summary": "expected 'item_headphones_black', got 'item_WRONG'",
+        },
+    }
+    (db / ".ageval" / "runs" / run_id / "result.json").write_text(
+        json.dumps({"task_id": "hello", "status": "ERROR", "replay": replay_doc}),
+        encoding="utf-8",
+    )
+    uploaded = upload_attempt_result(db, run_id=run_id, public=True)
+    assert uploaded["ok"] is True
+    fetched = RegistryClient(url, token=alice_tok).get_attempt(run_id)
+    assert fetched["replay"] == replay_doc

@@ -48,7 +48,40 @@ function replayFromDocs(
   const ordinal = doc.ordinal ?? point?.ordinal;
   return {
     parent_attempt_id: parent,
+    format: doc.format === "ageval.replay/1" ? "ageval.replay/1" : undefined,
+    source_locked_config_digest:
+      typeof doc.source_locked_config_digest === "string"
+        ? doc.source_locked_config_digest
+        : undefined,
+    child_locked_config_digest:
+      typeof doc.child_locked_config_digest === "string"
+        ? doc.child_locked_config_digest
+        : undefined,
+    tool_semantics:
+      typeof doc.tool_semantics === "string" ? doc.tool_semantics : undefined,
+    tool_semantics_version:
+      typeof doc.tool_semantics_version === "string"
+        ? doc.tool_semantics_version
+        : undefined,
     status: typeof doc.status === "string" ? doc.status : null,
+    comparator: typeof doc.comparator === "string" ? doc.comparator : undefined,
+    comparator_options: asRecord(doc.comparator_options) ?? undefined,
+    actions_executed:
+      typeof doc.actions_executed === "number" ? doc.actions_executed : undefined,
+    actions_planned:
+      typeof doc.actions_planned === "number" ? doc.actions_planned : undefined,
+    evaluated: typeof doc.evaluated === "boolean" ? doc.evaluated : undefined,
+    reproduced_failure:
+      typeof doc.reproduced_failure === "boolean"
+        ? doc.reproduced_failure
+        : undefined,
+    source_mcp_servers: asRecord(doc.source_mcp_servers) ?? undefined,
+    target_mcp_servers: asRecord(doc.target_mcp_servers) ?? undefined,
+    applied_overrides: asRecord(doc.applied_overrides) ?? undefined,
+    state_diff_summary:
+      typeof doc.state_diff_summary === "string"
+        ? doc.state_diff_summary
+        : undefined,
     field:
       typeof doc.field === "string"
         ? doc.field
@@ -66,8 +99,20 @@ function replayFromDocs(
       ? {
           field: typeof point.field === "string" ? point.field : null,
           ordinal: typeof point.ordinal === "number" ? point.ordinal : null,
+          tool_call_id:
+            typeof point.tool_call_id === "string"
+              ? point.tool_call_id
+              : undefined,
           artifact_id:
-            typeof point.artifact_id === "string" ? point.artifact_id : null,
+            typeof point.artifact_id === "string" ? point.artifact_id : undefined,
+          server: typeof point.server === "string" ? point.server : undefined,
+          tool_name:
+            typeof point.tool_name === "string" ? point.tool_name : undefined,
+          path: typeof point.path === "string" ? point.path : undefined,
+          diff_summary:
+            typeof point.diff_summary === "string"
+              ? point.diff_summary
+              : undefined,
         }
       : null,
   };

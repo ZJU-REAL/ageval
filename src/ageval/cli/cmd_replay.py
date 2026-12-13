@@ -1,4 +1,4 @@
-"""CLI for re-executing retained terminal actions in a fresh environment."""
+"""CLI for re-executing retained terminal or MCP actions in a fresh environment."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def replay_command(
     ],
     run: Annotated[
         str,
-        typer.Option("--run", help="Source attempt id whose retained terminal actions to execute."),
+        typer.Option("--run", help="Source attempt id whose retained actions to execute."),
     ],
     evaluate: Annotated[
         bool,
@@ -31,6 +31,34 @@ def replay_command(
             help="Grade new artifacts with evaluator.py. Omit leaves the replay unevaluated.",
         ),
     ] = False,
+    profiles: Annotated[
+        Path | None,
+        typer.Option(
+            "--profiles",
+            help="Explicit ageval.profiles/1 override for environment or profile changes.",
+        ),
+    ] = None,
+    mcp_overrides: Annotated[
+        str | None,
+        typer.Option(
+            "--mcp-overrides",
+            help="Explicit MCP server overrides (YAML/JSON file path or inline JSON mapping).",
+        ),
+    ] = None,
+    comparator: Annotated[
+        str | None,
+        typer.Option(
+            "--comparator",
+            help="Comparator id for MCP replay (mcp_semantic_json or exact_json).",
+        ),
+    ] = None,
+    ignore_field: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--ignore-field",
+            help="Volatile JSON field or path to ignore during semantic comparison (repeatable).",
+        ),
+    ] = None,
     keep_recovery_state: Annotated[
         bool | None,
         typer.Option(
@@ -43,7 +71,7 @@ def replay_command(
         typer.Option("--json", help="Write the replay report as JSON."),
     ] = False,
 ) -> None:
-    """Execute a retained terminal action sequence in a new environment."""
+    """Execute a retained terminal or MCP action sequence in a new environment."""
     retain = resolve_keep_recovery_state(keep_recovery_state)
     code, report = asyncio.run(
         build_replay_attempt()(
@@ -51,6 +79,10 @@ def replay_command(
             run,
             evaluate=evaluate,
             keep_recovery_state=retain,
+            profiles_path=profiles,
+            mcp_overrides=mcp_overrides,
+            comparator=comparator,
+            ignore_fields=ignore_field,
         )
     )
     emit(report, json_out=json_out)

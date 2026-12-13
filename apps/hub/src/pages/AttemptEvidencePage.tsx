@@ -9,6 +9,7 @@ import { harnessHref, modelCatalogHref } from "@/lib/links";
 import { EvidenceTabs } from "@ageval/shared/components/trial/evidence-tabs";
 import { OutcomeStrip } from "@ageval/shared/components/trial/outcome-strip";
 import { PhaseTimingBar } from "@ageval/shared/components/trial/phase-timing-bar";
+import { ReplayPanel } from "@ageval/shared/components/trial/replay-panel";
 import { TrialHeader } from "@ageval/shared/components/trial/trial-header";
 import { useAttemptEvidence } from "@/hooks/use-attempt-evidence";
 import { ResultOwnerOps } from "@/components/result-owner-ops";
@@ -244,6 +245,12 @@ export function AttemptEvidencePage() {
         {!loading && !error && trial ? (
           <>
             <OutcomeStrip trial={trial} />
+
+            <ReplayPanel
+              replay={trial.replay}
+              trialStatus={trial.status}
+              trialScore={trial.score}
+            />
 
             <PhaseTimingBar
               phaseTiming={trial.phase_timing}

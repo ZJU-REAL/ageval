@@ -205,6 +205,7 @@ class McpServerDict(TypedDict):
     headers: NotRequired[dict[str, str]]
     version: NotRequired[str]
     digest: NotRequired[str]
+    image: NotRequired[str]
     direct: NotRequired[bool]
 
 
@@ -439,6 +440,7 @@ class McpServerSpec:
     headers: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     version: str | None = None
     digest: str | None = None
+    image: str | None = None
     direct: bool = False
 
 

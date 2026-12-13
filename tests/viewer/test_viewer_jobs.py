@@ -636,3 +636,87 @@ def test_compose_suite_keeps_sqlite_index_warm(
     assert listed["items"][0]["job_id"] == "suite_composed_001"
     assert listed["items"][0]["metrics"]["n_pass"] == 1
     assert listed["items"][0]["metrics"]["n_fail"] == 1
+
+
+def test_diagnostic_replay_marker_preserved_and_excluded_from_aggregates(
+    tmp_path: Path,
+) -> None:
+    from ageval.application.suite.compose import compose_suite_from_attempts
+    from ageval.evidence.attempt_record import write_attempt_result
+    from ageval.evidence.store import AttemptEvidenceStore
+
+    db = _clean_db(tmp_path)
+    # 1. Fresh failing attempt + 2. Diagnostic evaluated PASS replay attempt
+    for rid, status, score, replay_doc in (
+        ("run_fresh_fail", "FAIL", 0.0, None),
+        (
+            "run_mcp_replay",
+            "PASS",
+            1.0,
+            {
+                "format": "ageval.replay/1",
+                "parent_attempt_id": "run_fresh_fail",
+                "source_locked_config_digest": "sha256:src",
+                "child_locked_config_digest": "sha256:child",
+                "tool_semantics": "mcp",
+                "tool_semantics_version": "mcp.tools_call/1",
+                "status": "diverged",
+                "comparator": "mcp_semantic_json",
+                "comparator_options": {"ignore_fields": ["trace_id"]},
+                "actions_executed": 4,
+                "actions_planned": 5,
+                "evaluated": True,
+                "reproduced_failure": False,
+                "source_mcp_servers": {"retail": "1.0.0"},
+                "target_mcp_servers": {"retail": "2.0.0"},
+                "applied_overrides": {"mcp_overrides": {"retail": {"version": "2.0.0"}}},
+                "first_divergence": {
+                    "ordinal": 4,
+                    "tool_call_id": "mcp_4",
+                    "field": "semantic_output",
+                    "server": "retail",
+                    "tool_name": "request_exchange",
+                    "path": "$.exchange.to_item_ids[0]",
+                    "diff_summary": "expected 'a', got 'b'",
+                },
+            },
+        ),
+    ):
+        run_dir = db / ".ageval" / "runs" / rid
+        store = AttemptEvidenceStore(root=run_dir, attempt_id=rid, run_id=rid, dataset_root=db)
+        store.write_lock_summary(
+            {
+                "task_id": "alpha",
+                "dataset_id": "test/suite-min",
+                "dataset_version": "0.1.0",
+                "environment": "local",
+                "job_overlay": {
+                    "environment": "local",
+                    "agent_profiles": {"solver": {"executor": "openai-http", "model": "gpt-test"}},
+                },
+            }
+        )
+        payload: dict[str, object] = {"task_id": "alpha", "status": status, "score": score}
+        if replay_doc is not None:
+            payload["replay"] = replay_doc
+        write_attempt_result(run_dir, payload)
+
+    listed = jobs.list_jobs(db)
+    by_id = {item["job_id"]: item for item in listed["items"]}
+    replay_job = by_id["run_mcp_replay"]
+    assert replay_job["pass_rate"] is None
+    assert replay_job["mean_score"] is None
+    assert replay_job["replay"]["comparator"] == "mcp_semantic_json"
+    assert replay_job["replay"]["target_mcp_servers"] == {"retail": "2.0.0"}
+    assert replay_job["replay"]["first_divergence"]["path"] == "$.exchange.to_item_ids[0]"
+
+    composed = compose_suite_from_attempts(
+        db,
+        run_ids=["run_fresh_fail", "run_mcp_replay"],
+        suite_run_id="suite_replay_excl",
+    )
+    # Only the fresh attempt contributes to pass@1 / pass_rate (0.0), not the PASS replay.
+    assert composed["metrics"]["pass_at_k"]["1"]["value"] == 0.0
+    per_task = {row["task_id"]: row for row in composed["metrics"]["per_task"]}
+    assert per_task["alpha"]["n"] == 1
+    assert per_task["alpha"]["c"] == 0

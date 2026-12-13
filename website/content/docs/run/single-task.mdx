@@ -89,9 +89,9 @@ ageval run <dataset> --task <task_id> --fork <attempt_id> --checkpoint <seq> --m
 2. `--fork` restores a completed run-phase checkpoint into a fresh environment using the source harness and the model passed to `--model`.
 3. The parent Attempt remains untouched, and forked child Attempts are excluded from default `pass@k` calculations.
 
-## Replay recorded terminal actions (`ageval replay`)
+## Replay recorded terminal or MCP actions (`ageval replay`)
 
-To reproduce behavior or verify regressions without calling the solver model, replay the terminal actions recorded during an earlier run in a fresh environment:
+To reproduce behavior or run semantic regression checks without calling the solver model, replay recorded terminal actions or MCP `tools/call` sequences in a fresh environment:
 
 <DocFeatureCard id="replay" lang="en" />
 
@@ -99,11 +99,20 @@ To reproduce behavior or verify regressions without calling the solver model, re
 ageval run <dataset> --task <task_id> --keep-recovery-state
 ageval replay <dataset> --run <attempt_id>
 ageval replay <dataset> --run <attempt_id> --evaluate
+
+# Semantic regression check with an MCP server override and volatile field rules
+ageval replay <dataset> --run <attempt_id> \
+  --mcp-overrides '{"retail":{"args":["retail_v2.py"],"version":"2.0.0"}}' \
+  --ignore-field trace_id --ignore-field artifact:final-state:generated_at \
+  --evaluate
 ```
 
-- `ageval replay` starts a new Attempt from the task's initial setup, re-executes recorded terminal actions in order, and reports the source Attempt, replay status, first divergence, and new evidence path.
-- By default, replay checks execution divergence only and does not assign `PASS` or `FAIL`; pass `--evaluate` to grade the resulting artifacts with `evaluator.py`.
-- The source Attempt remains untouched, and replayed child Attempts are excluded from default `pass@k` calculations.
+- `ageval replay` starts a fresh environment and fresh MCP server instance(s) from the task's initial state, re-executes recorded actions in order with zero solver calls, and reports source provenance, comparator options, first divergence, and the new archive path.
+- Use `--profiles <path>` to test a different environment or profile file, and `--mcp-overrides <path-or-json>` to override declared MCP server fields (command, args, version, digest, image, url, env, headers) while keeping task inputs, action sequence, and `evaluator.py` fixed. Plaintext secrets in `--mcp-overrides` are rejected.
+- For MCP replays, `--comparator` defaults to `mcp_semantic_json` (key-order independent structured JSON comparison with repeatable `--ignore-field` rules for volatile output or artifact paths; pass `--comparator exact_json` for strict comparison with no ignored fields).
+- Preflight runs before starting any environment and exits `2` on legacy `record_observation`-only traces, missing or redacted arguments, concurrent calls, unknown server or override targets, or servers marked `resettable: false`.
+- By default, replay checks divergence only and does not assign `PASS` or `FAIL`; pass `--evaluate` to grade harvested artifacts through `evaluator.py`.
+- The source Attempt remains untouched, and diagnostic replay Attempts are excluded from fresh benchmark `pass@k` aggregates.
 
 ## Common failures
 

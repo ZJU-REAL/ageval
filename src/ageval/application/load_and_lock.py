@@ -47,7 +47,7 @@ from ageval.config.profiles import (
 from ageval.config.provenance import merge_provenance, validate_provenance
 from ageval.config.shared import infer_dataset_root_from_task, validate_shared_layout
 from ageval.config.validate_common import validate_top_level_layout
-from ageval.config.validate_mcp import normalize_mcp_servers
+from ageval.config.validate_mcp import apply_mcp_overrides, normalize_mcp_servers
 from ageval.config.validate_task import (
     collect_resolved_references,
 )
@@ -88,6 +88,7 @@ class ConfigCore:
         job: JobDocument,
         selected_profile: str | None = None,
         overrides: Mapping[str, object] | None = None,
+        mcp_overrides: Mapping[str, Mapping[str, object]] | None = None,
         capabilities: CapabilityCatalog,
         dataset_provenance: Mapping[str, object] | None = None,
         force_build: bool = False,
@@ -143,6 +144,17 @@ class ConfigCore:
             resolution.append(
                 ResolutionEntry(source="cli-override", pointer=pointer, note="explicit override")
             )
+
+        if mcp_overrides:
+            merged["mcp_servers"] = apply_mcp_overrides(merged.get("mcp_servers"), mcp_overrides)
+            for server_name in sorted(mcp_overrides):
+                resolution.append(
+                    ResolutionEntry(
+                        source="mcp-override",
+                        pointer=f"/mcp_servers/{server_name}",
+                        note="explicit MCP server override",
+                    )
+                )
 
         task_spec = validate_document(
             self._reader,

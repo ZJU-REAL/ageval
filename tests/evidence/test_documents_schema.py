@@ -399,3 +399,52 @@ def test_generated_typescript_matches_schema() -> None:
     text = (ROOT / "apps/shared/lib/evidence.gen.ts").read_text(encoding="utf-8")
     assert "export type TerminalUsage" in text
     assert "Do not edit." in text
+
+
+def test_extended_mcp_replay_provenance_validates_against_schema() -> None:
+    doc = {
+        "agent_invocations": 0,
+        "capabilities_used": ["exec"],
+        "cleanup_warning": None,
+        "error": {"phase": "replay", "title": "not_evaluated", "message": "not evaluated"},
+        "evidence_path": "runs/att_child",
+        "gold_materialized_at": "evaluate",
+        "kind": "local",
+        "limit": None,
+        "logs": "runs/att_child",
+        "metrics": {},
+        "score": None,
+        "status": "ERROR",
+        "replay": {
+            "format": "ageval.replay/1",
+            "parent_attempt_id": "att_src",
+            "source_locked_config_digest": "sha256:src",
+            "child_locked_config_digest": "sha256:child",
+            "tool_semantics": "mcp",
+            "tool_semantics_version": "mcp.tools_call/1",
+            "status": "diverged",
+            "comparator": "mcp_semantic_json",
+            "comparator_options": {"ignore_fields": ["trace_id"]},
+            "actions_executed": 2,
+            "actions_planned": 5,
+            "evaluated": False,
+            "reproduced_failure": False,
+            "source_mcp_servers": {"retail": "1.0.0"},
+            "target_mcp_servers": {"retail": "2.0.0"},
+            "applied_overrides": {"mcp_overrides": {"retail": {"version": "2.0.0"}}},
+            "state_diff_summary": "expected 'delivered', got 'cancelled'",
+            "first_divergence": {
+                "ordinal": 2,
+                "tool_call_id": "mcp_2",
+                "field": "semantic_output",
+                "recorded_exit_code": None,
+                "observed_exit_code": None,
+                "server": "retail",
+                "tool_name": "request_exchange",
+                "path": "$.exchange.to_item_ids[0]",
+                "diff_summary": "expected 'item_headphones_black', got 'item_WRONG'",
+            },
+        },
+    }
+    defs = _defs()
+    _check(defs["AttemptResultDocument"], doc, defs)

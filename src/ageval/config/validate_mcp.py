@@ -2,14 +2,23 @@
 
 from __future__ import annotations
 
+import copy
 import ipaddress
+import json
 import re
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from types import MappingProxyType
 from urllib.parse import urlsplit
 
+import yaml
+
 from ageval.config.env_refs import extract_env_refs, is_http_url, is_locator_name
-from ageval.config.errors import ERROR_INVALID_SCHEMA, ConfigError
+from ageval.config.errors import (
+    ERROR_INVALID_OVERRIDE,
+    ERROR_INVALID_SCHEMA,
+    ConfigError,
+)
 from ageval.config.schema_types import McpServerDict, McpServerSpec
 
 ALLOWED_MCP_KEYS = frozenset(
@@ -23,6 +32,7 @@ ALLOWED_MCP_KEYS = frozenset(
         "headers",
         "version",
         "digest",
+        "image",
         "resettable",
         "direct",
     }
@@ -364,6 +374,24 @@ def _validate_one(item: object, *, index: int, seen: set[str]) -> McpServerSpec:
             )
         digest = d_raw.strip()
 
+    image: str | None = None
+    if item.get("image") is not None:
+        img_raw = item.get("image")
+        if not isinstance(img_raw, str) or not img_raw.strip():
+            raise ConfigError(
+                ERROR_INVALID_SCHEMA,
+                "mcp_servers.image must be a non-empty string",
+                location=f"{loc}/image",
+            )
+        if "${" in img_raw:
+            raise ConfigError(
+                ERROR_INVALID_SCHEMA,
+                "mcp_servers.image must not use ${ENV_NAME} interpolation",
+                location=f"{loc}/image",
+            )
+        _reject_plaintext_secret(img_raw, key=None, location=f"{loc}/image")
+        image = img_raw.strip()
+
     default_resettable = transport == "stdio" or bool(url and is_box_local_mcp_url(url))
     resettable_raw = item.get("resettable")
     if resettable_raw is None:
@@ -388,6 +416,7 @@ def _validate_one(item: object, *, index: int, seen: set[str]) -> McpServerSpec:
         headers=headers,
         version=version,
         digest=digest,
+        image=image,
         direct=direct,
     )
 
@@ -429,18 +458,162 @@ def normalize_mcp_servers(specs: Sequence[McpServerSpec]) -> list[McpServerDict]
             row["version"] = spec.version
         if spec.digest is not None:
             row["digest"] = spec.digest
+        if spec.image is not None:
+            row["image"] = spec.image
         if spec.direct:
             row["direct"] = True
         out.append(row)
     return out
 
 
+_ALLOWED_MCP_OVERRIDE_KEYS = ALLOWED_MCP_KEYS - {"name"}
+
+
+def parse_mcp_overrides(
+    raw: str | Path | Mapping[str, object],
+) -> dict[str, dict[str, object]]:
+    """Parse ``--mcp-overrides`` from a YAML/JSON file path, inline JSON, or mapping."""
+    loaded: object
+    location = "--mcp-overrides"
+    if isinstance(raw, Mapping):
+        loaded = dict(raw)
+    elif isinstance(raw, Path):
+        loaded = _load_override_file(raw)
+        location = str(raw)
+    else:
+        text = str(raw).strip()
+        if not text:
+            raise ConfigError(
+                ERROR_INVALID_OVERRIDE,
+                "mcp_overrides must not be empty",
+                location=location,
+            )
+        candidate = Path(text).expanduser()
+        if candidate.is_file():
+            loaded = _load_override_file(candidate)
+            location = str(candidate)
+        elif text.startswith("{"):
+            try:
+                loaded = json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise ConfigError(
+                    ERROR_INVALID_OVERRIDE,
+                    f"invalid JSON in --mcp-overrides: {exc}",
+                    location=location,
+                ) from exc
+        else:
+            raise ConfigError(
+                ERROR_INVALID_OVERRIDE,
+                f"mcp_overrides file not found (or invalid JSON object): {text}",
+                location=location,
+            )
+
+    if not isinstance(loaded, Mapping):
+        raise ConfigError(
+            ERROR_INVALID_OVERRIDE,
+            "mcp_overrides must be a mapping of server_name -> override fields",
+            location=location,
+        )
+    if len(loaded) == 1 and "mcp_servers" in loaded and isinstance(loaded["mcp_servers"], Mapping):
+        loaded = loaded["mcp_servers"]
+
+    assert isinstance(loaded, Mapping)
+    if not loaded:
+        raise ConfigError(
+            ERROR_INVALID_OVERRIDE,
+            "mcp_overrides must specify at least one server",
+            location=location,
+        )
+    out: dict[str, dict[str, object]] = {}
+    for raw_name, raw_patch in loaded.items():
+        if not isinstance(raw_name, str) or not _SERVER_NAME_RE.fullmatch(raw_name.strip()):
+            raise ConfigError(
+                ERROR_INVALID_OVERRIDE,
+                f"invalid mcp_overrides server name: {raw_name!r}",
+                location=location,
+            )
+        name = raw_name.strip()
+        if not isinstance(raw_patch, Mapping) or not raw_patch:
+            raise ConfigError(
+                ERROR_INVALID_OVERRIDE,
+                f"mcp_overrides entry for {name!r} must be a non-empty mapping",
+                location=f"{location}:/{name}",
+            )
+        unknown = sorted(str(k) for k in raw_patch if str(k) not in _ALLOWED_MCP_OVERRIDE_KEYS)
+        if unknown:
+            raise ConfigError(
+                ERROR_INVALID_OVERRIDE,
+                f"unknown mcp_overrides keys for {name!r}: {unknown}",
+                location=f"{location}:/{name}",
+            )
+        out[name] = {str(k): copy.deepcopy(v) for k, v in raw_patch.items()}
+    return out
+
+
+def _load_override_file(path: Path) -> object:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ConfigError(
+            ERROR_INVALID_OVERRIDE,
+            f"cannot read mcp_overrides file: {exc}",
+            location=str(path),
+        ) from exc
+    try:
+        return yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ConfigError(
+            ERROR_INVALID_OVERRIDE,
+            f"invalid YAML/JSON in mcp_overrides file: {exc}",
+            location=str(path),
+        ) from exc
+
+
+def apply_mcp_overrides(
+    raw_servers: object,
+    overrides: Mapping[str, Mapping[str, object]],
+) -> list[dict[str, object]]:
+    """Merge validated-target MCP server overrides onto task ``mcp_servers`` rows."""
+    if not isinstance(raw_servers, list):
+        raw_list: list[object] = []
+    else:
+        raw_list = list(raw_servers)
+    by_name: dict[str, int] = {}
+    merged: list[dict[str, object]] = []
+    for item in raw_list:
+        if isinstance(item, Mapping):
+            row = copy.deepcopy({str(k): v for k, v in item.items()})
+            name = str(row.get("name") or "").strip()
+            if name:
+                by_name[name] = len(merged)
+            merged.append(row)
+    for target_name, patch in overrides.items():
+        if target_name not in by_name:
+            raise ConfigError(
+                "unknown_mcp_override_target",
+                f"mcp_overrides targets undeclared server {target_name!r}",
+                location=f"/mcp_servers/{target_name}",
+            )
+        row = merged[by_name[target_name]]
+        for key, value in patch.items():
+            if key in {"env", "headers"} and isinstance(value, Mapping):
+                existing = row.get(key)
+                base_map = dict(existing) if isinstance(existing, Mapping) else {}
+                base_map.update({str(k): v for k, v in value.items()})
+                row[key] = base_map
+            else:
+                row[key] = copy.deepcopy(value)
+    return merged
+
+
 __all__ = [
     "ALLOWED_MCP_KEYS",
     "MCP_TRANSPORTS",
+    "apply_mcp_overrides",
     "is_box_local_mcp_url",
     "is_compose_internal_host",
     "is_loopback_host",
     "normalize_mcp_servers",
+    "parse_mcp_overrides",
     "validate_mcp_servers",
 ]

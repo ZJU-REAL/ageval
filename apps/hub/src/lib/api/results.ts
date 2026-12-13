@@ -1,5 +1,6 @@
 /** Suites, attempts, result shares, anonymous snapshot shares, and suite plugin resolution. */
 
+import type { ReplayMarkData } from "@ageval/shared/components/trial/replay-mark";
 import type { AgentRefLink } from "./agents";
 import {
   encodeFilePath,
@@ -109,18 +110,7 @@ export type AttemptMeta = {
     source_model?: string;
     continuation_model?: string;
   } | null;
-  replay?: {
-    parent_attempt_id: string;
-    status?: string | null;
-    field?: string | null;
-    ordinal?: number | null;
-    artifact_id?: string | null;
-    first_divergence?: {
-      field?: string | null;
-      ordinal?: number | null;
-      artifact_id?: string | null;
-    } | null;
-  } | null;
+  replay?: ReplayMarkData | null;
 };
 
 export type SnapshotShare = {
