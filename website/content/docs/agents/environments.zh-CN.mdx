@@ -5,6 +5,8 @@ description: 对比 local、docker、e2b、ssh 与 daytona 五种环境后端的
 
 执行环境在 `profiles.yaml` 中通过 `environment:` 指定。ACP 仅依赖环境提供的 `attach_stdio` 能力，因此在 `local`、`docker`、`e2b`、`daytona` 之间切换时无需修改 ACP 配置，也不应在配置中硬编码 `plugin_id: docker`。
 
+<DocFeatureCard id="environments" lang="zh-CN" />
+
 ## 支持的环境后端
 
 | 环境 | 运行形态 | 前置条件 |

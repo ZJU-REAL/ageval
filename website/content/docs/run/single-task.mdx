@@ -40,6 +40,8 @@ Each single Attempt writes its archive under `<dataset>/.ageval/runs/<run_id>/`,
 
 ## Resume from a checkpoint (`--resume`)
 
+<DocFeatureCard id="recovery" lang="en" />
+
 ```bash
 ageval run <dataset> --task <task_id> --resume <attempt_id>
 ```
@@ -75,6 +77,8 @@ Explicit `--resume` validates the current configuration and accepts differences 
 
 To compare another model starting from an intermediate step of a previous run, fork a retained checkpoint into a new Attempt:
 
+<DocFeatureCard id="branching" lang="en" />
+
 ```bash
 ageval run <dataset> --task <task_id> --keep-recovery-state
 ageval checkpoints <dataset> --run <attempt_id>
@@ -88,6 +92,8 @@ ageval run <dataset> --task <task_id> --fork <attempt_id> --checkpoint <seq> --m
 ## Replay recorded terminal actions (`ageval replay`)
 
 To reproduce behavior or verify regressions without calling the solver model, replay the terminal actions recorded during an earlier run in a fresh environment:
+
+<DocFeatureCard id="replay" lang="en" />
 
 ```bash
 ageval run <dataset> --task <task_id> --keep-recovery-state

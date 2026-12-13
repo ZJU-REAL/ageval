@@ -5,6 +5,8 @@ description: Compare local, docker, e2b, ssh, and daytona backends, readiness re
 
 Select the execution backend with `environment:` in `profiles.yaml`. ACP relies only on the environment's `attach_stdio` capability, so switching between `local`, `docker`, `e2b`, and `daytona` requires no ACP changes — never hardcode `plugin_id: docker` in executor config.
 
+<DocFeatureCard id="environments" lang="en" />
+
 ## Supported backends
 
 | Environment | Execution model | Prerequisites |

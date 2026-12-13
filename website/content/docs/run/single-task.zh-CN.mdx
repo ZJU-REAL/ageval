@@ -40,6 +40,8 @@ ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg -k 5
 
 ## 断点恢复（`--resume`）
 
+<DocFeatureCard id="recovery" lang="zh-CN" />
+
 ```bash
 ageval run <dataset> --task <task_id> --resume <attempt_id>
 ```
@@ -75,6 +77,8 @@ ageval run <dataset> --task <task_id> --resume <attempt_id>
 
 当需要从同一次执行的中间状态切换模型对比表现时，可基于保留的检查点创建新的 Attempt：
 
+<DocFeatureCard id="branching" lang="zh-CN" />
+
 ```bash
 ageval run <dataset> --task <task_id> --keep-recovery-state
 ageval checkpoints <dataset> --run <attempt_id>
@@ -88,6 +92,8 @@ ageval run <dataset> --task <task_id> --fork <attempt_id> --checkpoint <seq> --m
 ## 重放终端动作（`ageval replay`）
 
 在不调用求解模型的前提下，可在干净环境中按序重放一次运行记录下来的终端命令，用于复现问题或回归验证：
+
+<DocFeatureCard id="replay" lang="zh-CN" />
 
 ```bash
 ageval run <dataset> --task <task_id> --keep-recovery-state

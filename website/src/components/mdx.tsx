@@ -3,6 +3,7 @@ import type { ImgHTMLAttributes } from "react";
 import type { MDXComponents } from "mdx/types";
 import { assetPath } from "@/lib/shared";
 import { Mermaid } from "./mermaid";
+import { DocFeatureCard } from "./doc-feature-card";
 
 function DocImage({ src, alt, ...rest }: ImgHTMLAttributes<HTMLImageElement>) {
   const resolved =
@@ -26,6 +27,7 @@ export function getMDXComponents(components?: MDXComponents) {
     ...defaultMdxComponents,
     img: DocImage,
     DocFigure,
+    DocFeatureCard,
     Mermaid,
     ...components,
   } satisfies MDXComponents;

@@ -5,6 +5,8 @@ description: 编写独立的评分脚本或 LLM-as-judge，配置参考答案隔
 
 `evaluator.py` 专责评分逻辑与真值比对，不启动待测 Agent，也不持有宿主凭据。单次运行的 `PASS` / `FAIL` 结论只能来自 `evaluator.py` 的返回值。
 
+<DocFeatureCard id="grading" lang="zh-CN" />
+
 <Callout type="idea" title="使用配套 Skills 辅助编写">
 
 ```bash
