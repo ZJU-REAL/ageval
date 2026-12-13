@@ -205,6 +205,9 @@ html.dark .ageval-landing {
   position: sticky;
   top: 0;
   z-index: 80;
+  isolation: isolate;
+  transform: translateZ(0);
+  backface-visibility: hidden;
   transition:
     background-color 0.24s ease,
     border-color 0.24s ease;
@@ -823,6 +826,7 @@ html.dark .ageval-landing {
 
 /* ── Capability Carousel ── */
 .ageval-landing .fn-folio {
+  isolation: isolate;
   padding: clamp(26px, 4.6vh, 64px) 0 clamp(46px, 5.6vw, 84px);
 }
 
@@ -833,6 +837,8 @@ html.dark .ageval-landing {
   margin: 0 auto;
   position: relative;
   overflow: hidden;
+  isolation: isolate;
+  contain: layout paint style;
   touch-action: pan-y;
   overscroll-behavior-x: contain;
   user-select: none;
@@ -862,6 +868,7 @@ html.dark .ageval-landing {
   place-items: center;
   cursor: pointer;
   transform: translate3d(calc(var(--init-pos, 0) * var(--step)), 0, 0) scale(var(--init-scale, 1));
+  backface-visibility: hidden;
   will-change: transform;
   contain: layout style;
   -webkit-tap-highlight-color: transparent;
@@ -964,6 +971,7 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 
 .ageval-landing .fn-callout {
   position: relative;
+  isolation: isolate;
   width: min(355px, 65vw);
   min-height: 94px;
   background: var(--callout-bg);
@@ -988,6 +996,7 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 
 .ageval-landing .fn-callout-body {
   opacity: 1;
+  will-change: opacity;
   transition: opacity 0.22s ease;
   animation: fnLabelIn 0.24s ease backwards;
 }

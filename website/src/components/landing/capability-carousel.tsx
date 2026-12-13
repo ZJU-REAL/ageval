@@ -325,6 +325,44 @@ export function CapabilityCarousel({
     };
   }, [cancelAutoRotate, scheduleAutoRotate, stopSpring]);
 
+  // Keyboard ArrowLeft / ArrowRight works whenever the carousel is in view (no prior click required)
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable ||
+          target.closest('[role="tablist"], [role="dialog"]'))
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]')) return;
+
+      const folio = folioRef.current;
+      if (!folio) return;
+      const rect = folio.getBoundingClientRect();
+      if (rect.bottom <= 60 || rect.top >= window.innerHeight - 40) return;
+
+      e.preventDefault();
+      const dir = e.key === "ArrowRight" ? 1 : -1;
+      stepBy(dir, true);
+
+      if (deskRef.current && target && deskRef.current.contains(target)) {
+        const next = mod(Math.round(targetRef.current), n);
+        plateRefs.current[next]?.focus({ preventScroll: true });
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [n, stepBy]);
+
   // Continuous 1:1 horizontal trackpad / wheel swipe (zero React re-renders mid-scroll)
   useEffect(() => {
     const folio = folioRef.current;
@@ -467,15 +505,6 @@ export function CapabilityCarousel({
         holdRef.current = false;
         if (!dragActiveRef.current && !wheelActiveRef.current && rafRef.current === null) {
           scheduleAutoRotate(AUTO_INTERVAL_MS);
-        }
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-          e.preventDefault();
-          const dir = e.key === "ArrowRight" ? 1 : -1;
-          stepBy(dir, true);
-          const next = mod(Math.round(targetRef.current), n);
-          plateRefs.current[next]?.focus({ preventScroll: true });
         }
       }}
     >
