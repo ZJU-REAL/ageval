@@ -1,6 +1,10 @@
 <div align="center"><a name="readme-top"></a>
 
-<img src="assets/hero.png" alt="Ageval: A Composable and Durable Framework for Evaluating Long-Running Agents" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/hero.png">
+  <img src="assets/hero.png" alt="Ageval: A Composable &amp; Durable Framework for Long-Running Agent Eval" width="100%">
+</picture>
 
 # ageval
 
