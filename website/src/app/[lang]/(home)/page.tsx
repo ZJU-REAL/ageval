@@ -15,12 +15,10 @@ import { KineticTitle } from "@/components/landing/kinetic-title";
 import { LandingNav } from "@/components/landing/landing-nav";
 import {
   BrandMark,
-  CardAnnotation,
   ContourBackdrop,
-  FEATURE_META,
+  FeatureTheatre,
   MARQUEE_BRANDS,
   PixelStamp,
-  SketchIllustration,
   SketchSvgDefs,
 } from "@/components/landing/sketches";
 import { StartCode } from "@/components/landing/start-code";
@@ -70,7 +68,6 @@ function FeatureCard({
   href: string;
   readDocLabel: string;
 }) {
-  const meta = FEATURE_META[item.id];
   return (
     <article
       id={item.id}
@@ -94,11 +91,7 @@ function FeatureCard({
         </span>
       </div>
       <p>{item.description}</p>
-      <div className="fn-theatre" aria-hidden="true">
-        <CardAnnotation label={meta.left} />
-        <SketchIllustration index={meta.sketchIndex} />
-        <CardAnnotation label={meta.right} />
-      </div>
+      <FeatureTheatre id={item.id} />
       <ul>
         {item.details.map(([lead, body]) => (
           <li key={lead}>

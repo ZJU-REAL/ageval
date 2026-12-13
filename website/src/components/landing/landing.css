@@ -834,31 +834,42 @@ html.dark .ageval-landing {
   position: relative;
   overflow: hidden;
   touch-action: pan-y;
+  overscroll-behavior-x: contain;
+  user-select: none;
+  cursor: grab;
   mask-image: linear-gradient(90deg, transparent 4%, black 11% 89%, transparent 96%);
 }
 
+.ageval-landing .fn-desk.is-dragging,
+.ageval-landing .fn-desk.is-dragging .fn-plate {
+  cursor: grabbing;
+}
+
+.ageval-landing .fn-desk.is-moving .fn-sketch * {
+  animation-play-state: paused;
+}
+
 .ageval-landing .fn-plate {
+  --step: min(14.8vw, 206px);
   position: absolute;
   width: min(12.2vw, 166px);
   height: 100%;
   left: 50%;
+  margin-left: calc(min(12.2vw, 166px) / -2);
   top: 0;
+  z-index: var(--init-z, 1);
   display: grid;
   place-items: center;
   cursor: pointer;
-  transform: translateX(calc(-50% + var(--pos, 0) * min(14.8vw, 206px)));
-  transition: transform 0.65s cubic-bezier(0.22, 0.8, 0.22, 1);
+  transform: translate3d(calc(var(--init-pos, 0) * var(--step)), 0, 0) scale(var(--init-scale, 1));
+  will-change: transform;
+  contain: layout style;
   -webkit-tap-highlight-color: transparent;
 }
 
 .ageval-landing .fn-plate:focus,
 .ageval-landing .fn-plate:focus-visible {
   outline: none;
-}
-
-.ageval-landing .fn-plate.fn-jump,
-.ageval-landing .fn-plate.fn-jump .fn-sketch {
-  transition: none !important;
 }
 
 .ageval-landing .fn-sketch {
@@ -875,20 +886,17 @@ html.dark .ageval-landing {
 .ageval-landing .fn-plate .fn-sketch {
   width: 85%;
   max-height: 92%;
-  transform: scale(var(--scale, 1));
   transition:
-    transform 0.65s cubic-bezier(0.22, 0.8, 0.22, 1),
-    filter 0.45s ease,
-    stroke 0.7s cubic-bezier(0.19, 1, 0.22, 1);
+    transform 0.28s cubic-bezier(0.2, 0.91, 0.31, 1.3),
+    filter 0.32s ease,
+    stroke 0.42s cubic-bezier(0.19, 1, 0.22, 1);
 }
 
 .ageval-landing .fn-plate[aria-pressed="true"] .fn-sketch {
-  transform: scale(var(--scale, 1.04));
   filter: drop-shadow(0 5px 0 var(--sketch-shadow));
 }
 
-html.dark .ageval-landing .fn-plate[aria-pressed="true"] .fn-sketch,
-html.dark .ageval-landing .fn-theatre > .fn-sketch {
+html.dark .ageval-landing .fn-plate[aria-pressed="true"] .fn-sketch {
   filter: drop-shadow(0 0 1px rgb(236 234 224 / 28%)) drop-shadow(0 4px 0 var(--sketch-shadow));
 }
 
@@ -903,19 +911,15 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 }
 
 @media (hover: hover) {
-  .ageval-landing .fn-plate:hover .fn-sketch {
-    transform: translateY(-4px) scale(calc(var(--scale, 1) * 1.06)) rotate(-2.5deg);
-    transition:
-      transform 0.42s cubic-bezier(0.2, 0.91, 0.31, 1.3),
-      filter 0.38s ease,
-      stroke 0.7s cubic-bezier(0.19, 1, 0.22, 1);
+  .ageval-landing .fn-desk:not(.is-moving) .fn-plate:hover .fn-sketch {
+    transform: translateY(-4px) scale(1.06) rotate(-2.5deg);
   }
 
-  .ageval-landing .fn-plate:not([aria-pressed="true"]):hover .fn-sketch {
+  .ageval-landing .fn-desk:not(.is-moving) .fn-plate:not([aria-pressed="true"]):hover .fn-sketch {
     --pigment: 40%;
   }
 
-  html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]):hover .fn-sketch {
+  html.dark .ageval-landing .fn-desk:not(.is-moving) .fn-plate:not([aria-pressed="true"]):hover .fn-sketch {
     --pen: #dce4dc;
     --outer-pen: #dce4dc;
   }
@@ -923,8 +927,8 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 
 .ageval-landing .fn-plate .fn-sketch :is(path, ellipse) {
   transition:
-    fill 1s cubic-bezier(0.19, 1, 0.22, 1),
-    stroke 0.7s cubic-bezier(0.19, 1, 0.22, 1);
+    fill 0.42s cubic-bezier(0.19, 1, 0.22, 1),
+    stroke 0.38s cubic-bezier(0.19, 1, 0.22, 1);
 }
 
 .ageval-landing .fn-legend {
@@ -983,13 +987,23 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 }
 
 .ageval-landing .fn-callout-body {
-  animation: fnLabelIn 0.38s ease both;
+  opacity: 1;
+  transition: opacity 0.22s ease;
+  animation: fnLabelIn 0.24s ease backwards;
+}
+
+.ageval-landing .fn-folio.is-gliding .fn-callout-body {
+  animation: none;
+  opacity: 0.42;
+  transition: opacity 0.16s ease;
 }
 
 @keyframes fnLabelIn {
   from {
-    opacity: 0;
-    transform: translateY(4px);
+    opacity: 0.42;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -1160,15 +1174,21 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 
 .ageval-landing .fn-idea-cue {
   margin-left: auto;
-  display: inline-flex;
+  flex-shrink: 0;
+  display: inline-grid;
   align-items: center;
-  gap: 8px;
+  justify-items: end;
+}
+
+.ageval-landing .fn-idea-cue > * {
+  grid-area: 1 / 1;
 }
 
 .ageval-landing .fn-doc-hint {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  white-space: nowrap;
   font: 560 12px / 1 var(--sans);
   color: var(--tone);
   opacity: 0;
@@ -1191,8 +1211,9 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 }
 
 .ageval-landing .fn-idea:hover .fn-serial,
-.ageval-landing .fn-idea:focus-within .fn-serial {
-  display: none;
+.ageval-landing .fn-idea:focus-within .fn-serial,
+.ageval-landing .fn-idea.is-reached .fn-serial {
+  opacity: 0;
 }
 
 .ageval-landing .fn-idea.is-reached {
@@ -1244,84 +1265,13 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
   letter-spacing: 0.08em;
   color: var(--tone);
   opacity: 0.85;
+  transition: opacity 0.18s ease;
 }
 
 .ageval-landing .fn-idea > p {
   font-size: clamp(15px, 1.1vw, 16.5px);
   line-height: 1.65;
   color: var(--secondary);
-}
-
-.ageval-landing .fn-theatre {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 6px;
-  padding: 12px 0;
-  margin: 4px 0;
-  background:
-    radial-gradient(color-mix(in srgb, var(--tone) 14%, transparent) 0.72px, transparent 0.92px)
-      0 0 / 14px 14px,
-    color-mix(in srgb, var(--tone) 5%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--tone) 14%, var(--line-soft));
-  container-type: inline-size;
-}
-
-.ageval-landing .fn-theatre > .fn-sketch {
-  width: 35%;
-  max-width: 168px;
-  height: auto;
-  transform: rotate(-2deg);
-  transition: transform 0.48s cubic-bezier(0.2, 0.8, 0.25, 1.3);
-  filter: drop-shadow(0 4px 0 var(--sketch-shadow));
-}
-
-.ageval-landing .fn-idea:is(:hover, .is-reached) .fn-theatre > .fn-sketch {
-  transform: translateY(-3px) rotate(2deg) scale(1.035);
-}
-
-.ageval-landing .fn-annotation {
-  width: 29%;
-  text-align: center;
-  color: var(--tone);
-  font: 500 clamp(10px, 2.9cqw, 14px) / 1.4 var(--mono);
-  position: relative;
-  display: grid;
-  justify-items: center;
-  gap: 7px;
-}
-
-.ageval-landing .fn-annotation > svg {
-  width: 60%;
-  max-width: 83px;
-}
-
-.ageval-landing .fn-annotation:first-child {
-  margin-top: -9%;
-}
-
-.ageval-landing .fn-annotation:last-child {
-  margin-top: 10%;
-  align-self: center;
-}
-
-.ageval-landing .fn-annotation:last-child > svg {
-  order: -1;
-  transform: scaleY(-1);
-}
-
-.ageval-landing .fn-brands {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.6cqw;
-}
-
-.ageval-landing .fn-brands svg {
-  width: 5.4cqw;
-  height: 5.4cqw;
 }
 
 .ageval-landing .fn-idea ul {
@@ -1601,8 +1551,9 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 
 @media (max-width: 800px) {
   .ageval-landing .fn-plate {
+    --step: 27vw;
     width: 24vw;
-    transform: translateX(calc(-50% + var(--pos, 0) * 27vw));
+    margin-left: -12vw;
   }
 
   .ageval-landing .fn-desk {
@@ -1687,10 +1638,6 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
     gap: 11px;
   }
 
-  .ageval-landing .fn-theatre > .fn-sketch {
-    max-width: 142px;
-  }
-
   .ageval-landing .fn-faq-a {
     padding-left: clamp(18px, 2vw, 26px);
   }
@@ -1741,10 +1688,6 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
     padding: 3px;
   }
 
-  .ageval-landing .fn-annotation {
-    font-size: clamp(9px, 3.25cqw, 12px);
-  }
-
   .ageval-landing .fn-legend {
     gap: 2px;
   }
@@ -1760,8 +1703,7 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
 
   .ageval-landing .fn-plate,
   .ageval-landing .fn-plate .fn-sketch,
-  .ageval-landing .fn-plate .fn-sketch :is(path, ellipse),
-  .ageval-landing .fn-theatre > .fn-sketch {
+  .ageval-landing .fn-plate .fn-sketch :is(path, ellipse) {
     transition: none;
   }
 }

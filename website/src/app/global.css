@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
+@import "../components/landing/sketch-stage.css";
 
 /*
   Site chrome shares landing's Field Notes warm archival palette.
@@ -178,6 +179,11 @@ html > body[data-scroll-locked] {
 /* ── Embedded Illustrated Feature Cards inside Docs ── */
 .doc-feature-card {
   --tone: #246e62;
+  --card: #fffef9;
+  --line-soft: #e4e3d6;
+  --color: #243735;
+  --secondary: #4c5c58;
+  --mono: var(--font-geist-mono), "SFMono-Regular", Menlo, Consolas, monospace;
   --pen: #293935;
   --outer-pen: #293935;
   --wash: #fffdf3;
@@ -211,6 +217,10 @@ html > body[data-scroll-locked] {
 
 .dark .doc-feature-card {
   --tone: #54b8a3;
+  --card: #1b211f;
+  --line-soft: #2a3431;
+  --color: #e9ece4;
+  --secondary: #9baaa3;
   --pen: #22302d;
   --outer-pen: #d6ded5;
   --wash: #1d2422;
@@ -291,98 +301,6 @@ html > body[data-scroll-locked] {
 
 .dark .doc-fc-desc {
   color: #9baaa3;
-}
-
-.doc-fc-theatre {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 7px;
-  padding: 12px 0;
-  margin: 2px 0;
-  background:
-    radial-gradient(color-mix(in srgb, var(--tone) 14%, transparent) 0.72px, transparent 0.92px)
-      0 0 / 14px 14px,
-    color-mix(in srgb, var(--tone) 5%, #fffef9);
-  border: 1px solid color-mix(in srgb, var(--tone) 15%, #e4e3d6);
-  container-type: inline-size;
-}
-
-.dark .doc-fc-theatre {
-  background:
-    radial-gradient(color-mix(in srgb, var(--tone) 14%, transparent) 0.72px, transparent 0.92px)
-      0 0 / 14px 14px,
-    color-mix(in srgb, var(--tone) 6%, #1b211f);
-  border-color: color-mix(in srgb, var(--tone) 18%, #2a3431);
-}
-
-.doc-fc-theatre > .fn-sketch {
-  width: 32%;
-  max-width: 156px;
-  height: auto;
-  overflow: visible;
-  display: block;
-  transform: rotate(-2deg);
-  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.25, 1.3);
-  filter: drop-shadow(0 4px 0 var(--sketch-shadow));
-  --gold: var(--spot-gold);
-  --aqua: var(--spot-aqua);
-  --indigo: var(--spot-indigo);
-  --red: var(--spot-red);
-}
-
-.dark .doc-fc-theatre > .fn-sketch {
-  filter: drop-shadow(0 0 1px rgb(236 234 224 / 28%)) drop-shadow(0 4px 0 var(--sketch-shadow));
-}
-
-.doc-feature-card:hover .doc-fc-theatre > .fn-sketch {
-  transform: translateY(-2px) rotate(2deg) scale(1.03);
-}
-
-.doc-feature-card .fn-annotation {
-  width: 29%;
-  text-align: center;
-  color: var(--tone);
-  font: 500 clamp(10px, 2.5cqw, 13.5px) / 1.4 var(--font-geist-mono), monospace;
-  display: grid;
-  justify-items: center;
-  gap: 7px;
-}
-
-.doc-feature-card .fn-annotation > svg {
-  width: 58%;
-  max-width: 80px;
-  display: block;
-}
-
-.doc-feature-card .fn-annotation:first-child {
-  margin-top: -6%;
-}
-
-.doc-feature-card .fn-annotation:last-child {
-  margin-top: 8%;
-  align-self: center;
-}
-
-.doc-feature-card .fn-annotation:last-child > svg {
-  order: -1;
-  transform: scaleY(-1);
-}
-
-.doc-feature-card .fn-brands {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1.5cqw;
-}
-
-.doc-feature-card .fn-brands svg {
-  width: 4.8cqw;
-  height: 4.8cqw;
-  max-width: 24px;
-  max-height: 24px;
-  display: block;
 }
 
 .doc-fc-list {

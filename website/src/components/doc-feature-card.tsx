@@ -4,12 +4,7 @@ import {
   landingCopy,
   type FeatureId,
 } from "@/components/landing/copy";
-import {
-  CardAnnotation,
-  FEATURE_META,
-  PixelStamp,
-  SketchIllustration,
-} from "@/components/landing/sketches";
+import { FeatureTheatre, PixelStamp } from "@/components/landing/sketches";
 
 type DocFeatureCardProps = {
   id: FeatureId;
@@ -22,7 +17,6 @@ type DocFeatureCardProps = {
  */
 export function DocFeatureCard({ id, lang = "en" }: DocFeatureCardProps) {
   const item = landingCopy[lang].features[id];
-  const meta = FEATURE_META[id];
   const target = FEATURE_DOC_TARGETS[id];
 
   return (
@@ -36,15 +30,7 @@ export function DocFeatureCard({ id, lang = "en" }: DocFeatureCardProps) {
         <div className="doc-fc-title">{item.title}</div>
       </div>
       <p className="doc-fc-desc">{item.description}</p>
-      <div className="doc-fc-theatre" aria-hidden="true">
-        <CardAnnotation label={meta.left} />
-        <SketchIllustration
-          index={meta.sketchIndex}
-          defsPrefix={`doc-${id}`}
-          inlineDefs
-        />
-        <CardAnnotation label={meta.right} />
-      </div>
+      <FeatureTheatre id={id} defsPrefix={`doc-${id}`} inlineDefs />
       <ul className="doc-fc-list">
         {item.details.map(([lead, body]) => (
           <li key={lead}>

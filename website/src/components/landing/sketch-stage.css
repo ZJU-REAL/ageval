@@ -1,0 +1,2131 @@
+/*
+  Per-feature illustration card stages (.fn-stage-card).
+  Shared by landing page FeatureCard and docs DocFeatureCard.
+  Relies on host tokens (--tone, --card, --line-soft, --color, --secondary,
+  --mono, --pen, --outer-pen, --spot-*, --sketch-shadow) with safe fallbacks.
+*/
+
+.fn-stage-card {
+  --stage-surface: var(--card, #fffef9);
+  --stage-ink: var(--color, #243735);
+  --stage-muted: var(--secondary, #4c5c58);
+  --stage-line: var(--line-soft, #e4e3d6);
+  --stage-mono: var(--mono, var(--font-geist-mono), "SFMono-Regular", Menlo, Consolas, monospace);
+  --stage-bg: color-mix(in srgb, var(--tone) 5%, var(--stage-surface));
+  --stage-border: color-mix(in srgb, var(--tone) 16%, var(--stage-line));
+  --stage-chip-bg: color-mix(in srgb, var(--stage-surface) 90%, var(--tone) 5%);
+  --stage-chip-border: color-mix(in srgb, var(--tone) 26%, var(--stage-line));
+  --stage-hairline: color-mix(in srgb, var(--tone) 18%, transparent);
+  --stage-dashed: color-mix(in srgb, var(--tone) 36%, transparent);
+
+  position: relative;
+  overflow: hidden;
+  border-radius: 7px;
+  margin: 4px 0;
+  padding: clamp(13px, 3.2cqw, 19px) clamp(14px, 3.6cqw, 22px);
+  min-height: clamp(168px, 38cqw, 206px);
+  background-color: var(--stage-bg);
+  border: 1px solid var(--stage-border);
+  container-type: inline-size;
+  font-family: var(--stage-mono);
+  color: var(--tone);
+  user-select: none;
+}
+
+.dark .fn-stage-card {
+  --stage-surface: var(--card, #1b211f);
+  --stage-ink: var(--color, #e9ece4);
+  --stage-muted: var(--secondary, #9baaa3);
+  --stage-line: var(--line-soft, #2a3431);
+  --stage-bg: color-mix(in srgb, var(--tone) 7%, var(--stage-surface));
+  --stage-border: color-mix(in srgb, var(--tone) 22%, var(--stage-line));
+  --stage-chip-bg: color-mix(in srgb, var(--stage-surface) 84%, var(--tone) 10%);
+  --stage-chip-border: color-mix(in srgb, var(--tone) 34%, var(--stage-line));
+  --stage-hairline: color-mix(in srgb, var(--tone) 22%, transparent);
+  --stage-dashed: color-mix(in srgb, var(--tone) 42%, transparent);
+}
+
+/* Shared sketch styling inside every stage */
+.fn-stage-card .fn-sketch {
+  display: block;
+  height: auto;
+  overflow: visible;
+  flex-shrink: 0;
+  filter: drop-shadow(0 4px 0 var(--sketch-shadow));
+  transition: transform 0.46s cubic-bezier(0.2, 0.8, 0.25, 1.28);
+  --gold: var(--spot-gold);
+  --aqua: var(--spot-aqua);
+  --indigo: var(--spot-indigo);
+  --red: var(--spot-red);
+}
+
+.dark .fn-stage-card .fn-sketch {
+  filter: drop-shadow(0 0 1px rgb(236 234 224 / 28%)) drop-shadow(0 4px 0 var(--sketch-shadow));
+}
+
+.fn-idea:is(:hover, .is-reached) .fn-stage-card .fn-sketch,
+.doc-feature-card:hover .fn-stage-card .fn-sketch {
+  transform: translateY(-3px) scale(1.03);
+}
+
+/* Shared tiny pill / chip primitive */
+.fn-sc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--stage-chip-bg);
+  border: 1px solid var(--stage-chip-border);
+  font-size: clamp(9.5px, 2.35cqw, 11.5px);
+  font-weight: 560;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  color: var(--stage-ink);
+  white-space: nowrap;
+}
+
+.fn-sc-chip-tone {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, var(--stage-surface));
+  border-color: color-mix(in srgb, var(--tone) 38%, transparent);
+}
+
+.fn-sc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--tone);
+}
+
+.fn-sc-caption {
+  font-size: clamp(9px, 2.1cqw, 10.5px);
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: var(--stage-muted);
+  white-space: nowrap;
+}
+
+/* ── 1. config-lock: Left clipboard+padlock + Right preflight ledger & lock seal ── */
+.fn-stage-card[data-variant="config-lock"] {
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  align-items: center;
+  gap: clamp(10px, 3cqw, 18px);
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 18px,
+    color-mix(in srgb, var(--tone) 8%, transparent) 18px 19px
+  );
+}
+
+.fn-stage-card[data-variant="config-lock"] .fn-sc-art {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.fn-stage-card[data-variant="config-lock"] .fn-sketch {
+  width: clamp(108px, 31cqw, 148px);
+}
+
+.fn-sc-ledger {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--stage-surface) 92%, transparent);
+  border: 1px solid var(--stage-chip-border);
+  overflow: hidden;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--tone) 7%, transparent);
+}
+
+.fn-sc-ledger-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px dashed var(--stage-dashed);
+  font-size: clamp(9.5px, 2.25cqw, 11px);
+  font-weight: 600;
+  color: var(--stage-ink);
+}
+
+.fn-sc-ledger-head span:last-child {
+  font-size: clamp(8.5px, 1.9cqw, 9.5px);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--stage-muted);
+}
+
+.fn-sc-ledger-rows {
+  display: grid;
+  padding: 5px 10px;
+  gap: 4px;
+}
+
+.fn-sc-ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: clamp(9.5px, 2.2cqw, 11px);
+  line-height: 1.35;
+  color: var(--stage-muted);
+}
+
+.fn-sc-ledger-row > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--stage-ink);
+}
+
+.fn-sc-ledger-check {
+  color: var(--tone);
+  font-weight: 700;
+}
+
+.fn-sc-ledger-ok {
+  font-size: clamp(8.5px, 1.95cqw, 10px);
+  color: var(--tone);
+  opacity: 0.85;
+}
+
+.fn-sc-ledger-seal {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  background: color-mix(in srgb, var(--tone) 12%, var(--stage-surface));
+  border-top: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
+  font-size: clamp(9px, 2.1cqw, 10.5px);
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  color: var(--tone);
+}
+
+.fn-sc-ledger-seal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    color-mix(in srgb, var(--tone) 24%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translateX(-110%);
+  animation: fnScLockSheen 7.2s ease-in-out infinite;
+}
+
+.fn-sc-ledger-hash {
+  font-weight: 500;
+  opacity: 0.78;
+  letter-spacing: 0.02em;
+}
+
+/* ── 2. plugins: Top-center robot + antenna/port callouts + Bottom swappable brand dock ── */
+.fn-stage-card[data-variant="plugins"] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: clamp(8px, 2.4cqw, 12px);
+  padding-bottom: clamp(11px, 2.8cqw, 15px);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--tone) 15%, transparent) 0.8px,
+    transparent 0.95px
+  );
+  background-size: 14px 14px;
+}
+
+.fn-sc-plugin-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(6px, 2cqw, 12px);
+}
+
+.fn-stage-card[data-variant="plugins"] .fn-sketch {
+  width: clamp(92px, 24cqw, 114px);
+}
+
+.fn-sc-plugin-call {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: clamp(9px, 2.15cqw, 10.5px);
+  color: var(--stage-muted);
+}
+
+.fn-sc-plugin-call--left {
+  justify-content: flex-end;
+  align-self: center;
+  margin-top: 10px;
+}
+
+.fn-sc-plugin-call--right {
+  justify-content: flex-start;
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.fn-sc-wire {
+  width: clamp(14px, 4.5cqw, 28px);
+  height: 1px;
+  border-top: 1.5px dashed var(--stage-dashed);
+  flex-shrink: 0;
+}
+
+.fn-sc-plugin-dock {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(5px, 1.5cqw, 8px);
+  padding-top: 10px;
+  border-top: 1px dashed var(--stage-dashed);
+}
+
+.fn-sc-plugin-dock::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 26px;
+  height: 7px;
+  border-left: 1.5px dashed var(--stage-dashed);
+  border-right: 1.5px dashed var(--stage-dashed);
+}
+
+.fn-sc-brand-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  background: var(--stage-chip-bg);
+  border: 1px solid var(--stage-chip-border);
+  font-size: clamp(8.5px, 2cqw, 10.5px);
+  font-weight: 560;
+  color: var(--stage-ink);
+  min-width: 0;
+  --slot-accent: var(--tone);
+}
+
+.fn-sc-brand-slot[data-slot="0"] {
+  --slot-accent: #d26d4d;
+}
+
+.fn-sc-brand-slot[data-slot="1"] {
+  --slot-accent: #315ac8;
+}
+
+.fn-sc-brand-slot[data-slot="2"] {
+  --slot-accent: #246e62;
+}
+
+.dark .fn-sc-brand-slot[data-slot="2"] {
+  --slot-accent: #78ccbe;
+}
+
+.fn-sc-brand-slot[data-slot="3"] {
+  --slot-accent: #c98617;
+}
+
+.dark .fn-sc-brand-slot[data-slot="3"] {
+  --slot-accent: #ffbf56;
+}
+
+.fn-sc-brand-slot > svg,
+.fn-sc-brand-slot > img {
+  width: clamp(12px, 3.1cqw, 15px);
+  height: clamp(12px, 3.1cqw, 15px);
+  flex-shrink: 0;
+  color: var(--tone);
+}
+
+.fn-sc-brand-slot > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 3. environments: Left 2×2 backend targets + Orthogonal bus + Right isometric container ── */
+.fn-stage-card[data-variant="environments"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) auto minmax(0, 0.85fr);
+  align-items: center;
+  gap: clamp(4px, 1.6cqw, 10px);
+  background-image:
+    repeating-linear-gradient(
+      -30deg,
+      transparent 0 22px,
+      color-mix(in srgb, var(--tone) 5.5%, transparent) 22px 23px
+    ),
+    repeating-linear-gradient(
+      30deg,
+      transparent 0 22px,
+      color-mix(in srgb, var(--tone) 5.5%, transparent) 22px 23px
+    );
+}
+
+.fn-sc-env-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fn-sc-env-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(5px, 1.5cqw, 8px);
+}
+
+.fn-sc-env-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  background: var(--stage-chip-bg);
+  border: 1px solid var(--stage-chip-border);
+  font-size: clamp(9.5px, 2.25cqw, 11px);
+  font-weight: 560;
+  color: var(--stage-ink);
+  min-width: 0;
+}
+
+.fn-sc-env-item > svg {
+  width: clamp(13px, 3.2cqw, 16px);
+  height: clamp(13px, 3.2cqw, 16px);
+  flex-shrink: 0;
+  color: var(--tone);
+}
+
+.fn-sc-env-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fn-sc-env-bus {
+  width: clamp(18px, 5cqw, 30px);
+  height: 76px;
+  color: var(--tone);
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.fn-sc-env-art {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.fn-stage-card[data-variant="environments"] .fn-sketch {
+  width: clamp(104px, 30cqw, 142px);
+}
+
+/* ── 4. grading: Top-left isolated inputs + Center-bottom clipboard + Right tilted verdict stamp ── */
+.fn-stage-card[data-variant="grading"] {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) auto minmax(0, 0.95fr);
+  align-items: center;
+  gap: clamp(6px, 2cqw, 12px);
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--tone) 10%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--tone) 8%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 28px 28px;
+}
+
+.fn-stage-card[data-variant="grading"]::before,
+.fn-stage-card[data-variant="grading"]::after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  border-color: color-mix(in srgb, var(--tone) 34%, transparent);
+  border-style: solid;
+}
+
+.fn-stage-card[data-variant="grading"]::before {
+  top: 7px;
+  left: 7px;
+  border-width: 1.5px 0 0 1.5px;
+}
+
+.fn-stage-card[data-variant="grading"]::after {
+  bottom: 7px;
+  right: 7px;
+  border-width: 0 1.5px 1.5px 0;
+}
+
+.fn-sc-grade-inputs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  align-self: flex-start;
+  padding-top: 4px;
+}
+
+.fn-sc-grade-plus {
+  font-size: 10px;
+  color: var(--stage-muted);
+  padding-left: 10px;
+  line-height: 1;
+}
+
+.fn-sc-grade-elbow {
+  width: clamp(28px, 7.5cqw, 44px);
+  height: 22px;
+  margin-left: 16px;
+  color: var(--tone);
+  opacity: 0.72;
+}
+
+.fn-stage-card[data-variant="grading"] .fn-sketch {
+  width: clamp(104px, 29cqw, 136px);
+}
+
+.fn-sc-verdict-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding-left: clamp(8px, 2.2cqw, 14px);
+}
+
+.fn-sc-verdict-wrap::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 56%;
+  width: clamp(10px, 3cqw, 16px);
+  border-top: 1.5px dashed var(--stage-dashed);
+}
+
+.fn-sc-stamp-box {
+  position: relative;
+  padding: 7px 11px;
+  border-radius: 5px;
+  border: 2px solid color-mix(in srgb, var(--tone) 78%, transparent);
+  background: color-mix(in srgb, var(--tone) 8%, var(--stage-surface));
+  transform: rotate(-6deg);
+  text-align: center;
+  box-shadow: inset 0 0 0 2px var(--stage-surface), inset 0 0 0 3px color-mix(in srgb, var(--tone) 32%, transparent);
+}
+
+.fn-sc-stamp-main {
+  display: block;
+  font-size: clamp(10px, 2.5cqw, 12.5px);
+  font-weight: 760;
+  letter-spacing: 0.08em;
+  color: var(--tone);
+  white-space: nowrap;
+}
+
+.fn-sc-stamp-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: clamp(8px, 1.85cqw, 9.5px);
+  letter-spacing: 0.05em;
+  color: var(--stage-muted);
+}
+
+/* ── 5. automation: Left owl (scarf flowing right) + Right open multi-step activity log ── */
+.fn-stage-card[data-variant="automation"] {
+  display: grid;
+  grid-template-columns: minmax(0, 0.88fr) minmax(0, 1.12fr);
+  align-items: center;
+  gap: clamp(10px, 3cqw, 18px);
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--tone) 13%, transparent) 0.75px,
+    transparent 0.95px
+  );
+  background-size: 16px 16px;
+}
+
+.fn-sc-auto-art {
+  display: flex;
+  justify-content: center;
+}
+
+.fn-stage-card[data-variant="automation"] .fn-sketch {
+  width: clamp(114px, 32cqw, 150px);
+}
+
+.fn-sc-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fn-sc-stream-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fn-sc-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 15px;
+}
+
+.fn-sc-timeline::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 7px;
+  bottom: 7px;
+  width: 1px;
+  border-left: 1.5px dashed var(--stage-dashed);
+}
+
+.fn-sc-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: var(--stage-chip-bg);
+  border: 1px solid var(--stage-chip-border);
+  font-size: clamp(9.5px, 2.2cqw, 11px);
+  color: var(--stage-ink);
+}
+
+.fn-sc-step::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+  border: 1.5px solid var(--stage-surface);
+}
+
+.fn-sc-step[data-state="active"]::before {
+  background: var(--stage-surface);
+  border: 2px solid var(--tone);
+}
+
+.fn-sc-step-num {
+  font-size: clamp(8.5px, 1.95cqw, 10px);
+  color: var(--tone);
+  font-weight: 650;
+}
+
+.fn-sc-step-tag {
+  margin-left: auto;
+  font-size: clamp(8px, 1.85cqw, 9.5px);
+  color: var(--stage-muted);
+}
+
+/* ── 6. recovery: Grounded mountain + horizontal topographic elevation bands + stepped markers ── */
+.fn-stage-card[data-variant="recovery"] {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) auto minmax(0, 0.85fr);
+  align-items: stretch;
+  gap: clamp(4px, 1.4cqw, 10px);
+  padding-bottom: clamp(8px, 2cqw, 12px);
+}
+
+.fn-sc-topo-bands {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  padding: 16px 0 18px;
+}
+
+.fn-sc-topo-band {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.fn-sc-topo-band span {
+  font-size: 9px;
+  color: var(--tone);
+  opacity: 0.48;
+  letter-spacing: 0.04em;
+}
+
+.fn-sc-topo-band i {
+  flex: 1;
+  height: 1px;
+  border-top: 1px dashed color-mix(in srgb, var(--tone) 22%, transparent);
+}
+
+.fn-sc-rec-left {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  padding-left: clamp(16px, 4.6cqw, 24px);
+  padding-bottom: clamp(10px, 3cqw, 18px);
+  gap: 4px;
+}
+
+.fn-sc-rec-art {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.fn-stage-card[data-variant="recovery"] .fn-sketch {
+  width: clamp(124px, 36cqw, 162px);
+}
+
+.fn-sc-rec-right {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-end;
+  padding-top: clamp(6px, 2cqw, 12px);
+  gap: 4px;
+}
+
+.fn-sc-elev-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: clamp(8.5px, 1.95cqw, 10px);
+  color: var(--stage-muted);
+}
+
+/* ── 7. branching: Upright signpost + True diagonal Model A (top-right) & Model B (bottom-left) ── */
+.fn-stage-card[data-variant="branching"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: clamp(4px, 1.5cqw, 10px);
+  background-image: linear-gradient(
+    -24deg,
+    color-mix(in srgb, var(--spot-red) 7%, transparent) 0%,
+    transparent 42%,
+    transparent 58%,
+    color-mix(in srgb, var(--spot-aqua) 8%, transparent) 100%
+  );
+}
+
+.fn-sc-fork-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding-bottom: clamp(26px, 6.8cqw, 40px);
+  gap: 4px;
+}
+
+.fn-sc-fork-center {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.fn-stage-card[data-variant="branching"] .fn-sketch {
+  width: clamp(112px, 32cqw, 146px);
+}
+
+.fn-sc-fork-base {
+  margin-top: -6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--stage-chip-bg);
+  border: 1px dashed var(--stage-dashed);
+  font-size: clamp(8.5px, 1.95cqw, 10px);
+  color: var(--stage-muted);
+  white-space: nowrap;
+}
+
+.fn-sc-fork-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  padding-top: clamp(18px, 4.8cqw, 28px);
+  gap: 4px;
+}
+
+.fn-sc-branch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--stage-chip-bg);
+  border: 1.5px solid var(--stage-chip-border);
+  font-size: clamp(9.5px, 2.35cqw, 11.5px);
+  font-weight: 600;
+  color: var(--stage-ink);
+  white-space: nowrap;
+}
+
+.fn-sc-branch-pill--a {
+  border-color: color-mix(in srgb, var(--spot-aqua) 65%, var(--stage-line));
+}
+
+.fn-sc-branch-pill--b {
+  border-color: color-mix(in srgb, var(--spot-red) 62%, var(--stage-line));
+}
+
+.fn-sc-branch-dot--a {
+  background: var(--spot-aqua);
+}
+
+.fn-sc-branch-dot--b {
+  background: var(--spot-red);
+}
+
+/* ── 8. replay: Tape deck frame — Top REC bar + Unobstructed cassette + Bottom transport strip ── */
+.fn-stage-card[data-variant="replay"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 11px,
+    color-mix(in srgb, var(--tone) 4.5%, transparent) 11px 12px
+  );
+}
+
+.fn-sc-deck-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 13px;
+  border-bottom: 1px dashed var(--stage-dashed);
+  background: color-mix(in srgb, var(--stage-surface) 60%, transparent);
+  font-size: clamp(9px, 2.1cqw, 10.5px);
+  color: var(--stage-muted);
+}
+
+.fn-sc-rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  color: var(--tone);
+}
+
+.fn-sc-rec-badge i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--spot-red);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--spot-red) 28%, transparent);
+}
+
+.fn-sc-deck-mid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px 2px;
+}
+
+.fn-stage-card[data-variant="replay"] .fn-sketch {
+  width: clamp(106px, 29cqw, 134px);
+}
+
+.fn-sc-deck-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(5px, 1.8cqw, 10px);
+  padding: 7px 12px;
+  border-top: 1px dashed var(--stage-dashed);
+  background: color-mix(in srgb, var(--tone) 7%, var(--stage-surface));
+  font-size: clamp(9px, 2.15cqw, 10.5px);
+  color: var(--stage-muted);
+  overflow: hidden;
+}
+
+.fn-sc-cmd {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--stage-surface);
+  border: 1px solid var(--stage-chip-border);
+  color: var(--stage-ink);
+  white-space: nowrap;
+}
+
+.fn-sc-cmd--play {
+  background: color-mix(in srgb, var(--tone) 15%, var(--stage-surface));
+  border-color: color-mix(in srgb, var(--tone) 44%, transparent);
+  color: var(--tone);
+  font-weight: 650;
+}
+
+.fn-sc-deck-sep {
+  opacity: 0.55;
+}
+
+/* ── 9. archive: Left filing box with folder tabs + Right magnified Viewer inspection loupe ── */
+.fn-stage-card[data-variant="archive"] {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  align-items: center;
+  gap: clamp(8px, 2.5cqw, 16px);
+  background-image:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--tone) 7%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--tone) 7%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 20px 20px;
+}
+
+.fn-sc-archive-art {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.fn-sc-folder-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fn-sc-folder-tabs span {
+  padding: 2px 6px;
+  border-radius: 4px 4px 0 0;
+  background: var(--stage-chip-bg);
+  border: 1px solid var(--stage-chip-border);
+  border-bottom: 0;
+  font-size: clamp(8px, 1.85cqw, 9.5px);
+  color: var(--stage-muted);
+}
+
+.fn-stage-card[data-variant="archive"] .fn-sketch {
+  width: clamp(108px, 31cqw, 144px);
+  margin-top: -6px;
+}
+
+.fn-sc-loupe {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--stage-surface) 94%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--tone) 36%, var(--stage-line));
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--tone) 9%, transparent);
+}
+
+.fn-sc-loupe::before {
+  content: "";
+  position: absolute;
+  left: -18px;
+  top: 58%;
+  width: 17px;
+  border-top: 1.5px dashed var(--stage-dashed);
+}
+
+.fn-sc-loupe-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: clamp(9.5px, 2.25cqw, 11px);
+  font-weight: 650;
+  color: var(--stage-ink);
+}
+
+.fn-sc-loupe-pass {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--spot-aqua) 24%, var(--stage-surface));
+  border: 1px solid color-mix(in srgb, var(--spot-aqua) 60%, transparent);
+  font-size: clamp(8px, 1.85cqw, 9.5px);
+  font-weight: 700;
+  color: var(--stage-ink);
+}
+
+.fn-sc-sparkline {
+  width: 100%;
+  height: 30px;
+  display: block;
+  color: var(--tone);
+}
+
+.fn-sc-loupe-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--stage-dashed);
+  font-size: clamp(8.5px, 1.95cqw, 10px);
+  color: var(--stage-muted);
+}
+
+/* ── 10. sharing: Bottom-left dataset box → rising orbit arc → Top-right Hub destination ── */
+.fn-stage-card[data-variant="sharing"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 0.92fr);
+  align-items: stretch;
+  gap: clamp(2px, 1cqw, 8px);
+}
+
+.fn-sc-orbit-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--tone);
+  opacity: 0.24;
+}
+
+.fn-sc-share-left {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+}
+
+.fn-stage-card[data-variant="sharing"] .fn-sketch {
+  width: clamp(104px, 30cqw, 138px);
+}
+
+.fn-sc-share-mid {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: clamp(18px, 5cqw, 30px);
+}
+
+.fn-sc-share-arc {
+  width: clamp(46px, 14cqw, 78px);
+  height: clamp(40px, 12cqw, 64px);
+  color: var(--tone);
+  opacity: 0.82;
+}
+
+.fn-sc-share-right {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.fn-sc-hub-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--stage-surface) 94%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--tone) 38%, var(--stage-line));
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--tone) 10%, transparent);
+}
+
+.fn-sc-hub-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: clamp(10px, 2.4cqw, 12px);
+  font-weight: 700;
+  color: var(--tone);
+}
+
+.fn-sc-hub-title svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.fn-sc-hub-tags {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fn-sc-hub-tags span {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tone) 10%, var(--stage-surface));
+  font-size: clamp(8.5px, 1.95cqw, 9.5px);
+  color: var(--stage-muted);
+  white-space: nowrap;
+}
+
+.fn-sc-share-foot {
+  font-size: clamp(8.5px, 1.95cqw, 10px);
+  color: var(--stage-muted);
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Ambient Micro-Animations (always-on, shared by Hero Carousel + Cards)
+   ══════════════════════════════════════════════════════════════ */
+
+/* Shared glints & flowing dashed lines */
+.fn-sk-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fnSkGlint 4.2s ease-in-out infinite;
+}
+
+.fn-sk-glint--alt {
+  animation-delay: -2.1s;
+}
+
+@keyframes fnSkGlint {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.92; }
+  50% { transform: scale(0.74) rotate(12deg); opacity: 0.55; }
+}
+
+.fn-sc-dash-flow {
+  animation: fnScDashFlow 1.6s linear infinite;
+}
+
+@keyframes fnScDashFlow {
+  to {
+    stroke-dashoffset: -14;
+  }
+}
+
+/* ── 1. config-lock (7.2s): clipboard 3 checks + padlock click + generous LOCKED hold ── */
+.fn-sk-lock-chk {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+
+.fn-sk-lock-chk[data-chk="0"] { animation: fnSkLockChk0 7.2s ease-out infinite; }
+.fn-sk-lock-chk[data-chk="1"] { animation: fnSkLockChk1 7.2s ease-out infinite; }
+.fn-sk-lock-chk[data-chk="2"] { animation: fnSkLockChk2 7.2s ease-out infinite; }
+
+.fn-sk-padlock {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fnSkPadlockAppear 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sk-padlock-shackle {
+  animation: fnSkShackleSnap 7.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sk-lock-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fnSkLockGlint 7.2s ease-in-out infinite;
+}
+
+.fn-stage-card[data-variant="config-lock"] .fn-sc-ledger-check {
+  display: inline-block;
+  transform-origin: center;
+}
+
+.fn-stage-card[data-variant="config-lock"] .fn-sc-ledger-row[data-step="1"] .fn-sc-ledger-check,
+.fn-stage-card[data-variant="config-lock"] .fn-sc-ledger-row[data-step="1"] .fn-sc-ledger-ok {
+  animation: fnScLockStep1 7.2s ease-out infinite;
+}
+
+.fn-stage-card[data-variant="config-lock"] .fn-sc-ledger-row[data-step="2"] .fn-sc-ledger-check,
+.fn-stage-card[data-variant="config-lock"] .fn-sc-ledger-row[data-step="2"] .fn-sc-ledger-ok {
+  animation: fnScLockStep2 7.2s ease-out infinite;
+}
+
+.fn-stage-card[data-variant="config-lock"] .fn-sc-ledger-row[data-step="3"] .fn-sc-ledger-check,
+.fn-stage-card[data-variant="config-lock"] .fn-sc-ledger-row[data-step="3"] .fn-sc-ledger-ok {
+  animation: fnScLockStep3 7.2s ease-out infinite;
+}
+
+.fn-stage-card[data-variant="config-lock"] .fn-sc-ledger-seal {
+  animation: fnScLockSeal 7.2s ease-in-out infinite;
+}
+
+@keyframes fnSkLockChk0 {
+  0%, 4% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  13%, 90% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes fnSkLockChk1 {
+  0%, 18% { stroke-dashoffset: 100; opacity: 0; }
+  20% { opacity: 1; }
+  27%, 90% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes fnSkLockChk2 {
+  0%, 32% { stroke-dashoffset: 100; opacity: 0; }
+  34% { opacity: 1; }
+  41%, 90% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes fnSkPadlockAppear {
+  0%, 42% { opacity: 0; transform: translateY(-9px) scale(0.82); }
+  49% { opacity: 1; transform: translateY(1px) scale(1.06); }
+  53%, 90% { opacity: 1; transform: translateY(0) scale(1); }
+  96%, 100% { opacity: 0; transform: translateY(3px) scale(0.92); }
+}
+
+@keyframes fnSkShackleSnap {
+  0%, 45% { transform: translateY(-6px); }
+  52%, 100% { transform: translateY(0); }
+}
+
+@keyframes fnSkLockGlint {
+  0%, 44%, 64%, 100% { transform: scale(0.82) rotate(0deg); opacity: 0.65; }
+  52% { transform: scale(1.22) rotate(18deg); opacity: 1; }
+}
+
+@keyframes fnScLockStep1 {
+  0%, 4% { opacity: 0.16; transform: scale(0.65); }
+  10% { opacity: 1; transform: scale(1.22); }
+  14%, 90% { opacity: 1; transform: scale(1); }
+  96%, 100% { opacity: 0.16; transform: scale(0.65); }
+}
+
+@keyframes fnScLockStep2 {
+  0%, 18% { opacity: 0.16; transform: scale(0.65); }
+  24% { opacity: 1; transform: scale(1.22); }
+  28%, 90% { opacity: 1; transform: scale(1); }
+  96%, 100% { opacity: 0.16; transform: scale(0.65); }
+}
+
+@keyframes fnScLockStep3 {
+  0%, 32% { opacity: 0.16; transform: scale(0.65); }
+  38% { opacity: 1; transform: scale(1.22); }
+  42%, 90% { opacity: 1; transform: scale(1); }
+  96%, 100% { opacity: 0.16; transform: scale(0.65); }
+}
+
+@keyframes fnScLockSeal {
+  0%, 43% {
+    background: color-mix(in srgb, var(--tone) 7%, var(--stage-surface));
+    color: color-mix(in srgb, var(--tone) 62%, var(--stage-muted));
+  }
+  50%, 90% {
+    background: color-mix(in srgb, var(--tone) 20%, var(--stage-surface));
+    color: var(--tone);
+  }
+  96%, 100% {
+    background: color-mix(in srgb, var(--tone) 7%, var(--stage-surface));
+    color: color-mix(in srgb, var(--tone) 62%, var(--stage-muted));
+  }
+}
+
+@keyframes fnScLockSheen {
+  0%, 46% { transform: translateX(-110%); }
+  62%, 100% { transform: translateX(110%); }
+}
+
+/* ── 2. plugins (10.0s): 5-state cycle (Default -> Claude -> Codex -> OpenCode -> Pi)
+   Each costume stays fully opaque until the next costume above it finishes fading in,
+   eliminating any flash of the default face between adjacent harnesses. ── */
+.fn-sc-costume {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.fn-sc-costume[data-costume="0"] {
+  animation: fnScCostume0 10s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sc-costume[data-costume="1"] {
+  animation: fnScCostume1 10s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sc-costume[data-costume="2"] {
+  animation: fnScCostume2 10s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sc-costume[data-costume="3"] {
+  animation: fnScCostume3 10s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sc-brand-slot {
+  animation: fnScDockActive 10s ease-in-out infinite;
+}
+
+.fn-sc-brand-slot[data-slot="0"] { animation-delay: 0s; }
+.fn-sc-brand-slot[data-slot="1"] { animation-delay: -8s; }
+.fn-sc-brand-slot[data-slot="2"] { animation-delay: -6s; }
+.fn-sc-brand-slot[data-slot="3"] { animation-delay: -4s; }
+
+.fn-sc-wire--flow {
+  border-top-style: dashed;
+  animation: fnScWirePulse 2s ease-in-out infinite;
+}
+
+/* 0. Claude Code: fades in over Default (18–22.5%), holds 1.0 until Codex covers it (42.5%), then fades cleanly */
+@keyframes fnScCostume0 {
+  0%, 18% { opacity: 0; transform: translateY(-4px) scale(0.96); }
+  22.5%, 42.5% { opacity: 1; transform: translateY(0) scale(1); }
+  45.5%, 100% { opacity: 0; transform: translateY(0) scale(1); }
+}
+
+/* 1. Codex: fades in directly over Claude (38–42.5%), holds 1.0 until OpenCode covers it (62.5%) */
+@keyframes fnScCostume1 {
+  0%, 38% { opacity: 0; transform: translateY(-4px) scale(0.96); }
+  42.5%, 62.5% { opacity: 1; transform: translateY(0) scale(1); }
+  65.5%, 100% { opacity: 0; transform: translateY(0) scale(1); }
+}
+
+/* 2. OpenCode: fades in directly over Codex (58–62.5%), holds 1.0 until Pi covers it (82.5%) */
+@keyframes fnScCostume2 {
+  0%, 58% { opacity: 0; transform: translateY(-4px) scale(0.96); }
+  62.5%, 82.5% { opacity: 1; transform: translateY(0) scale(1); }
+  85.5%, 100% { opacity: 0; transform: translateY(0) scale(1); }
+}
+
+/* 3. Pi: fades in directly over OpenCode (78–82.5%), holds until 95.5%, then smoothly returns to Default */
+@keyframes fnScCostume3 {
+  0%, 78% { opacity: 0; transform: translateY(-4px) scale(0.96); }
+  82.5%, 95.5% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(3px) scale(0.97); }
+}
+
+@keyframes fnScDockActive {
+  0%, 18.5%, 41.5%, 100% {
+    transform: translateY(0);
+    border-color: var(--stage-chip-border);
+    background: var(--stage-chip-bg);
+    box-shadow: none;
+  }
+  21.5%, 38.5% {
+    transform: translateY(-2.5px);
+    border-color: var(--slot-accent);
+    background: color-mix(in srgb, var(--slot-accent) 14%, var(--stage-surface));
+    box-shadow: 0 3px 8px color-mix(in srgb, var(--slot-accent) 18%, transparent);
+  }
+}
+
+@keyframes fnScWirePulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* ── 3. environments (8.8s): 4 backends + stenciled left-face logos in sync ── */
+.fn-sk-container {
+  animation: fnScCubeFloat 4.4s ease-in-out infinite;
+}
+
+.fn-sk-ribbon {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: fnSkRibbonPulse 2.2s ease-in-out infinite;
+}
+
+.fn-sk-env-logo {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fnSkEnvLogoSwap 8.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sk-env-logo[data-env-logo="0"],
+.fn-sc-env-item[data-env="0"] {
+  animation-delay: 0s;
+}
+
+.fn-sk-env-logo[data-env-logo="1"],
+.fn-sc-env-item[data-env="1"] {
+  animation-delay: -6.6s;
+}
+
+.fn-sk-env-logo[data-env-logo="2"],
+.fn-sc-env-item[data-env="2"] {
+  animation-delay: -4.4s;
+}
+
+.fn-sk-env-logo[data-env-logo="3"],
+.fn-sc-env-item[data-env="3"] {
+  animation-delay: -2.2s;
+}
+
+.fn-sc-env-item {
+  animation: fnScEnvPick 8.8s ease-in-out infinite;
+}
+
+@keyframes fnSkEnvLogoSwap {
+  0% { opacity: 0; transform: scale(0.84); }
+  4.5%, 22.5% { opacity: 1; transform: scale(1); }
+  27%, 100% { opacity: 0; transform: scale(0.88); }
+}
+
+@keyframes fnScEnvPick {
+  0%, 27%, 100% {
+    border-color: var(--stage-chip-border);
+    background: var(--stage-chip-bg);
+    transform: translateX(0);
+  }
+  4%, 23% {
+    border-color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 15%, var(--stage-surface));
+    transform: translateX(2px);
+  }
+}
+
+@keyframes fnScCubeFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes fnSkRibbonPulse {
+  0%, 100% { transform: scaleY(1); }
+  35% { transform: scaleY(1.08); }
+}
+
+/* ── 4. grading (7.0s): clipboard 3 checks -> rosette & PASS/FAIL stamp + generous hold ── */
+.fn-sk-grade-chk {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+
+.fn-sk-grade-chk[data-chk="0"] { animation: fnSkGradeChk0 7s ease-out infinite; }
+.fn-sk-grade-chk[data-chk="1"] { animation: fnSkGradeChk1 7s ease-out infinite; }
+.fn-sk-grade-chk[data-chk="2"] { animation: fnSkGradeChk2 7s ease-out infinite; }
+
+.fn-sk-rosette {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fnSkRosetteStamp 7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sk-rosette-chk {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: fnSkRosetteChk 7s ease-out infinite;
+}
+
+.fn-sk-grade-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fnSkGradeGlint 7s ease-in-out infinite;
+}
+
+.fn-sc-grade-in[data-in="1"] {
+  animation: fnScGradeIn1 7s ease-in-out infinite;
+}
+
+.fn-sc-grade-in[data-in="2"] {
+  animation: fnScGradeIn2 7s ease-in-out infinite;
+}
+
+.fn-sc-stamp-box {
+  animation: fnScVerdictStamp 7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes fnSkGradeChk0 {
+  0%, 4% { stroke-dashoffset: 100; opacity: 0; }
+  6% { opacity: 1; }
+  12%, 90% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes fnSkGradeChk1 {
+  0%, 16% { stroke-dashoffset: 100; opacity: 0; }
+  18% { opacity: 1; }
+  24%, 90% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes fnSkGradeChk2 {
+  0%, 28% { stroke-dashoffset: 100; opacity: 0; }
+  30% { opacity: 1; }
+  36%, 90% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes fnSkRosetteStamp {
+  0%, 37% { opacity: 0; transform: scale(0.76) rotate(-12deg); }
+  44% { opacity: 1; transform: scale(1.08) rotate(3deg); }
+  48%, 90% { opacity: 1; transform: scale(1) rotate(0deg); }
+  96%, 100% { opacity: 0; transform: scale(0.9) rotate(0deg); }
+}
+
+@keyframes fnSkRosetteChk {
+  0%, 42% { stroke-dashoffset: 100; opacity: 0; }
+  44% { opacity: 1; }
+  52%, 90% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+
+@keyframes fnSkGradeGlint {
+  0%, 38%, 58%, 100% { transform: scale(0.8) rotate(0deg); opacity: 0.65; }
+  46% { transform: scale(1.24) rotate(18deg); opacity: 1; }
+}
+
+@keyframes fnScGradeIn1 {
+  0%, 26%, 100% { border-color: var(--stage-chip-border); background: var(--stage-chip-bg); }
+  5%, 20% { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, var(--stage-surface)); }
+}
+
+@keyframes fnScGradeIn2 {
+  0%, 14%, 38%, 100% { border-color: var(--stage-chip-border); background: var(--stage-chip-bg); }
+  18%, 32% { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, var(--stage-surface)); }
+}
+
+@keyframes fnScVerdictStamp {
+  0%, 35% {
+    transform: rotate(-6deg) scale(1);
+    box-shadow: inset 0 0 0 2px var(--stage-surface), inset 0 0 0 3px color-mix(in srgb, var(--tone) 32%, transparent);
+  }
+  40% {
+    transform: rotate(-10deg) scale(1.13);
+    opacity: 0.72;
+  }
+  45% {
+    transform: rotate(-5.5deg) scale(0.95);
+    opacity: 1;
+    box-shadow:
+      0 0 0 5px color-mix(in srgb, var(--tone) 18%, transparent),
+      inset 0 0 0 2px var(--stage-surface),
+      inset 0 0 0 3px color-mix(in srgb, var(--tone) 46%, transparent);
+  }
+  54%, 100% {
+    transform: rotate(-6deg) scale(1);
+    opacity: 1;
+    box-shadow: inset 0 0 0 2px var(--stage-surface), inset 0 0 0 3px color-mix(in srgb, var(--tone) 32%, transparent);
+  }
+}
+
+/* ── 5. automation (9.6s): Owl 4 comfortable modes (2.4s each) synced with log ── */
+.fn-sk-owl-mode {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.fn-sk-owl-mode--plan {
+  animation: fnSkOwlPlan 9.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sk-owl-mode--edit {
+  animation: fnSkOwlEdit 9.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sk-owl-mode--verify {
+  animation: fnSkOwlVerify 9.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sk-owl-pin-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fnSkOwlCompass 2.4s linear infinite;
+}
+
+.fn-sk-owl-pencil {
+  transform-origin: 112px 131px;
+  animation: fnSkOwlWrite 0.75s ease-in-out infinite;
+}
+
+.fn-sk-owl-scribble {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: fnSkOwlScribble 9.6s ease-out infinite;
+}
+
+.fn-sk-owl-check {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: fnSkOwlCheck 9.6s ease-out infinite;
+}
+
+.fn-stage-card[data-variant="automation"] .fn-sc-auto-art {
+  animation: fnScOwlSway 4.8s ease-in-out infinite;
+}
+
+.fn-sc-step[data-seq="1"] { animation: fnScLogStep1 9.6s ease-in-out infinite; }
+.fn-sc-step[data-seq="2"] { animation: fnScLogStep2 9.6s ease-in-out infinite; }
+.fn-sc-step[data-seq="3"] { animation: fnScLogStep3 9.6s ease-in-out infinite; }
+
+@keyframes fnSkOwlPlan {
+  0%, 22% { opacity: 0; transform: translateY(4px) scale(0.96); }
+  26.5%, 47.5% { opacity: 1; transform: translateY(0) scale(1); }
+  52%, 100% { opacity: 0; transform: translateY(-3px) scale(0.97); }
+}
+
+@keyframes fnSkOwlEdit {
+  0%, 47.5% { opacity: 0; transform: translateY(4px) scale(0.96); }
+  52%, 72.5% { opacity: 1; transform: translateY(0) scale(1); }
+  77%, 100% { opacity: 0; transform: translateY(-3px) scale(0.97); }
+}
+
+@keyframes fnSkOwlVerify {
+  0%, 72.5% { opacity: 0; transform: translateY(4px) scale(0.96); }
+  77%, 96% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(-3px) scale(0.97); }
+}
+
+@keyframes fnSkOwlCompass {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fnSkOwlWrite {
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  35% { transform: rotate(-5deg) translate(-2px, 1.5px); }
+  70% { transform: rotate(3.5deg) translate(1.5px, -1px); }
+}
+
+@keyframes fnSkOwlScribble {
+  0%, 51% { stroke-dashoffset: 100; }
+  64%, 75% { stroke-dashoffset: 0; }
+  80%, 100% { stroke-dashoffset: 100; }
+}
+
+@keyframes fnSkOwlCheck {
+  0%, 76% { stroke-dashoffset: 100; }
+  83%, 96% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 100; }
+}
+
+@keyframes fnScOwlSway {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-2.5px) rotate(1deg); }
+}
+
+@keyframes fnScLogStep1 {
+  0%, 23%, 52%, 100% {
+    border-color: var(--stage-chip-border);
+    background: var(--stage-chip-bg);
+    transform: translateX(0);
+  }
+  26.5%, 47.5% {
+    border-color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 13%, var(--stage-surface));
+    transform: translateX(2.5px);
+  }
+}
+
+@keyframes fnScLogStep2 {
+  0%, 48%, 77%, 100% {
+    border-color: var(--stage-chip-border);
+    background: var(--stage-chip-bg);
+    transform: translateX(0);
+  }
+  52%, 72.5% {
+    border-color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 13%, var(--stage-surface));
+    transform: translateX(2.5px);
+  }
+}
+
+@keyframes fnScLogStep3 {
+  0%, 73%, 100% {
+    border-color: var(--stage-chip-border);
+    background: var(--stage-chip-bg);
+    transform: translateX(0);
+  }
+  77%, 96% {
+    border-color: var(--tone);
+    background: color-mix(in srgb, var(--tone) 13%, var(--stage-surface));
+    transform: translateX(2.5px);
+  }
+}
+
+/* ── 6. recovery (7.8s): climb trail + pin ripples -> summit flag plants & holds ── */
+.fn-sc-trail-glow {
+  stroke-dasharray: 28 100;
+  stroke-dashoffset: 100;
+  opacity: 0.78;
+  animation: fnScTrailClimb 7.8s ease-in-out infinite;
+}
+
+.fn-sc-pin-ping {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+}
+
+.fn-sc-pin-ping--1 { animation: fnScPinPing1 7.8s ease-out infinite; }
+.fn-sc-pin-ping--2 { animation: fnScPinPing2 7.8s ease-out infinite; }
+.fn-sc-pin-ping--3 { animation: fnScPinPing3 7.8s ease-out infinite; }
+
+.fn-sk-flag-group {
+  transform-origin: 102px 36px;
+  animation: fnSkFlagPlant 7.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.fn-sk-flag-wave {
+  transform-origin: 101px 16px;
+  animation: fnSkFlagWave 7.8s ease-in-out infinite;
+}
+
+.fn-sk-cloud-drift {
+  animation: fnSkCloudDrift 7.8s ease-in-out infinite;
+}
+
+.fn-sc-rec-save {
+  animation: fnScRecSave 7.8s ease-in-out infinite;
+}
+
+.fn-sc-rec-restore {
+  animation: fnScRecRestore 7.8s ease-in-out infinite;
+}
+
+@keyframes fnScTrailClimb {
+  0%, 8% { stroke-dashoffset: 100; opacity: 0; }
+  14% { opacity: 0.88; }
+  47% { stroke-dashoffset: -12; opacity: 0.88; }
+  55%, 100% { stroke-dashoffset: -28; opacity: 0; }
+}
+
+@keyframes fnScPinPing1 {
+  0%, 4% { opacity: 0; transform: scale(0.7); }
+  9% { opacity: 0.9; transform: scale(1); }
+  22%, 100% { opacity: 0; transform: scale(2.1); }
+}
+
+@keyframes fnScPinPing2 {
+  0%, 19% { opacity: 0; transform: scale(0.7); }
+  24% { opacity: 0.9; transform: scale(1); }
+  37%, 100% { opacity: 0; transform: scale(2.1); }
+}
+
+@keyframes fnScPinPing3 {
+  0%, 34% { opacity: 0; transform: scale(0.7); }
+  39% { opacity: 0.95; transform: scale(1); }
+  52%, 100% { opacity: 0; transform: scale(2.2); }
+}
+
+@keyframes fnSkFlagPlant {
+  0%, 44% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.35);
+  }
+  51% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.08);
+  }
+  55%, 89% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  96%, 100% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.85);
+  }
+}
+
+@keyframes fnSkFlagWave {
+  0%, 50%, 92%, 100% { transform: skewY(0deg) scaleX(1); }
+  58% { transform: skewY(-5deg) scaleX(1.05); }
+  66% { transform: skewY(3deg) scaleX(0.97); }
+  74% { transform: skewY(-3.5deg) scaleX(1.03); }
+  82% { transform: skewY(2deg) scaleX(0.99); }
+}
+
+@keyframes fnSkCloudDrift {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+
+@keyframes fnScRecSave {
+  0%, 24%, 100% { box-shadow: none; }
+  8%, 18% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 22%, transparent); }
+}
+
+@keyframes fnScRecRestore {
+  0%, 44%, 92%, 100% { transform: translateY(0); box-shadow: none; }
+  52%, 86% {
+    transform: translateY(-2px);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 24%, transparent);
+  }
+}
+
+/* ── 7. branching (7.6s): aligned same direction -> fork apart -> generous diverged hold ── */
+.fn-sk-sign-a {
+  transform-origin: 86px 55px;
+  animation: fnSkSignA 7.6s cubic-bezier(0.34, 1.35, 0.64, 1) infinite;
+}
+
+.fn-sk-sign-b {
+  transform-origin: 90px 104px;
+  animation: fnSkSignB 7.6s cubic-bezier(0.34, 1.32, 0.64, 1) infinite;
+}
+
+.fn-sc-fork-base {
+  animation: fnScForkOrigin 7.6s ease-in-out infinite;
+}
+
+.fn-sc-branch-pill--a {
+  animation: fnScForkA 7.6s ease-in-out infinite;
+}
+
+.fn-sc-branch-pill--b {
+  animation: fnScForkB 7.6s ease-in-out infinite;
+}
+
+@keyframes fnSkSignA {
+  0%, 20% { transform: rotate(4deg); }
+  34%, 87% { transform: rotate(-2.5deg); }
+  95%, 100% { transform: rotate(4deg); }
+}
+
+@keyframes fnSkSignB {
+  0%, 20% { transform: scaleX(-1) rotate(-3deg); }
+  35% { transform: scaleX(1) rotate(3deg); }
+  41%, 87% { transform: scaleX(1) rotate(0deg); }
+  95%, 100% { transform: scaleX(-1) rotate(-3deg); }
+}
+
+@keyframes fnScForkOrigin {
+  0%, 24%, 100% { border-color: var(--stage-dashed); background: var(--stage-chip-bg); }
+  5%, 19% { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, var(--stage-surface)); }
+}
+
+@keyframes fnScForkA {
+  0%, 28%, 89%, 100% { transform: translate(0, 0); box-shadow: none; }
+  36%, 84% {
+    transform: translate(3px, -2.5px);
+    box-shadow: 0 4px 10px color-mix(in srgb, var(--spot-aqua) 24%, transparent);
+  }
+}
+
+@keyframes fnScForkB {
+  0%, 31%, 89%, 100% { transform: translate(0, 0); box-shadow: none; }
+  39%, 84% {
+    transform: translate(-3px, 2.5px);
+    box-shadow: 0 4px 10px color-mix(in srgb, var(--spot-red) 24%, transparent);
+  }
+}
+
+/* ── 8. replay (6.4s): REC LED blink + spinning cassette reels + arc sweep + stepping cmds ── */
+.fn-sc-rec-badge i {
+  animation: fnScRecBlink 1.8s ease-in-out infinite;
+}
+
+.fn-sc-reel-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fnScReelSpin 4.6s linear infinite;
+}
+
+.fn-sc-cassette-arc-pulse {
+  stroke-dasharray: 26 100;
+  stroke-dashoffset: 100;
+  opacity: 0.85;
+  animation: fnScArcSweep 3.2s ease-in-out infinite;
+}
+
+.fn-sc-cmd {
+  animation: fnScCmdStep 6.4s ease-in-out infinite;
+}
+
+.fn-sc-cmd[data-cmd="0"] { animation-delay: 0s; }
+.fn-sc-cmd[data-cmd="1"] { animation-delay: -4.8s; }
+.fn-sc-cmd[data-cmd="2"] { animation-delay: -3.2s; }
+.fn-sc-cmd[data-cmd="3"] { animation-delay: -1.6s; }
+
+@keyframes fnScRecBlink {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.86); }
+}
+
+@keyframes fnScReelSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes fnScArcSweep {
+  0% { stroke-dashoffset: 100; opacity: 0; }
+  18% { opacity: 0.85; }
+  75% { stroke-dashoffset: -18; opacity: 0.85; }
+  100% { stroke-dashoffset: -30; opacity: 0; }
+}
+
+@keyframes fnScCmdStep {
+  0%, 27%, 100% {
+    transform: translateY(0);
+    border-color: var(--stage-chip-border);
+  }
+  5%, 22% {
+    transform: translateY(-2px);
+    border-color: var(--tone);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--tone) 20%, transparent);
+  }
+}
+
+/* ── 9. archive (7.4s): scanning magnifier + lens wave synced with Viewer -> generous PASS hold ── */
+.fn-sk-magnifier {
+  transform-origin: 122px 105px;
+  animation: fnSkMagnifyScan 7.4s ease-in-out infinite;
+}
+
+.fn-sk-lens-wave {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: fnScSparkDraw 7.4s ease-in-out infinite;
+}
+
+.fn-sc-folder-tabs span {
+  animation: fnScTabBob 7.4s ease-in-out infinite;
+}
+
+.fn-sc-folder-tabs span[data-tab="0"] { animation-delay: 0s; }
+.fn-sc-folder-tabs span[data-tab="1"] { animation-delay: -4.93s; }
+.fn-sc-folder-tabs span[data-tab="2"] { animation-delay: -2.47s; }
+
+.fn-sc-spark-path {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: fnScSparkDraw 7.4s ease-in-out infinite;
+}
+
+.fn-sc-spark-pt--1 {
+  animation: fnScSparkPt1 7.4s ease-out infinite;
+}
+
+.fn-sc-spark-pt--2 {
+  animation: fnScSparkPt2 7.4s ease-out infinite;
+}
+
+.fn-sc-loupe-pass {
+  animation: fnScPassGlow 7.4s ease-in-out infinite;
+}
+
+@keyframes fnSkMagnifyScan {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(-2.5px, -2px) rotate(-2deg); }
+  55% { transform: translate(2.5px, -1px) rotate(2deg); }
+  80% { transform: translate(0, 1.5px) rotate(0deg); }
+}
+
+@keyframes fnScTabBob {
+  0%, 34%, 100% { transform: translateY(0); color: var(--stage-muted); }
+  8%, 24% { transform: translateY(-3px); color: var(--tone); border-color: var(--tone); }
+}
+
+@keyframes fnScSparkDraw {
+  0%, 6% { stroke-dashoffset: 100; }
+  46%, 90% { stroke-dashoffset: 0; }
+  97%, 100% { stroke-dashoffset: 100; }
+}
+
+@keyframes fnScSparkPt1 {
+  0%, 26% { opacity: 0; }
+  32%, 90% { opacity: 1; }
+  96%, 100% { opacity: 0; }
+}
+
+@keyframes fnScSparkPt2 {
+  0%, 42% { opacity: 0; }
+  47%, 90% { opacity: 1; }
+  96%, 100% { opacity: 0; }
+}
+
+@keyframes fnScPassGlow {
+  0%, 46%, 93%, 100% { transform: scale(1); box-shadow: none; }
+  52%, 88% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--spot-aqua) 32%, transparent);
+  }
+}
+
+/* ── 10. sharing (7.6s): box folders lift -> packet -> generous Hub beacon hold ── */
+.fn-sk-share-files {
+  animation: fnSkShareLift 7.6s ease-in-out infinite;
+}
+
+.fn-sk-share-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fnSkShareGlint 7.6s ease-in-out infinite;
+}
+
+.fn-sc-share-packet {
+  offset-path: path("M5 56 Q24 18 71 10");
+  offset-distance: 0%;
+  animation: fnScPacketLaunch 7.6s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+}
+
+.fn-sc-hub-card {
+  animation: fnScHubBeacon 7.6s ease-in-out infinite;
+}
+
+.fn-sc-orbit-ring {
+  transform-origin: 290px 22px;
+  animation: fnScOrbitBreath 7.6s ease-in-out infinite;
+}
+
+.fn-sc-orbit-ring--2 { animation-delay: 0.25s; }
+.fn-sc-orbit-ring--3 { animation-delay: 0.5s; }
+
+.fn-sc-hub-tags span[data-tag="0"] {
+  animation: fnScHubTag 7.6s ease-in-out infinite 0s;
+}
+
+.fn-sc-hub-tags span[data-tag="1"] {
+  animation: fnScHubTag 7.6s ease-in-out infinite -3.8s;
+}
+
+@keyframes fnSkShareLift {
+  0%, 6%, 26%, 100% { transform: translateY(0); }
+  14% { transform: translateY(-4.5px); }
+}
+
+@keyframes fnSkShareGlint {
+  0%, 8%, 30%, 100% { transform: scale(0.85) rotate(0deg); opacity: 0.7; }
+  18% { transform: scale(1.28) rotate(22deg); opacity: 1; }
+}
+
+@keyframes fnScPacketLaunch {
+  0%, 8% { offset-distance: 0%; opacity: 0; transform: scale(0.7); }
+  14% { opacity: 1; transform: scale(1); }
+  40% { offset-distance: 100%; opacity: 1; transform: scale(1); }
+  46%, 100% { offset-distance: 100%; opacity: 0; transform: scale(0.6); }
+}
+
+@keyframes fnScHubBeacon {
+  0%, 38%, 90%, 100% {
+    border-color: color-mix(in srgb, var(--tone) 38%, var(--stage-line));
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--tone) 10%, transparent);
+  }
+  45%, 84% {
+    border-color: var(--tone);
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--tone) 18%, transparent),
+      0 4px 12px color-mix(in srgb, var(--tone) 18%, transparent);
+  }
+}
+
+@keyframes fnScOrbitBreath {
+  0%, 38%, 100% { opacity: 0.65; transform: scale(1); }
+  54%, 78% { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes fnScHubTag {
+  0%, 52%, 100% { color: var(--stage-muted); background: color-mix(in srgb, var(--tone) 10%, var(--stage-surface)); }
+  12%, 40% { color: var(--tone); background: color-mix(in srgb, var(--tone) 20%, var(--stage-surface)); }
+}
+
+/* ── Narrow mobile container refinements ── */
+@container (max-width: 350px) {
+  .fn-sc-plugin-call {
+    display: none;
+  }
+
+  .fn-sc-plugin-hero {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .fn-sc-brand-slot > span {
+    display: none;
+  }
+
+  .fn-sc-brand-slot {
+    padding: 6px;
+  }
+
+  .fn-sc-ledger-hash,
+  .fn-sc-step-tag,
+  .fn-sc-elev-note {
+    display: none;
+  }
+
+  .fn-sc-deck-bar {
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fn-stage-card .fn-sketch {
+    transition: none;
+  }
+
+  .fn-stage-card *,
+  .fn-stage-card *::before,
+  .fn-stage-card *::after,
+  .fn-sketch * {
+    animation: none !important;
+  }
+
+  .fn-sc-costume,
+  .fn-sk-owl-mode,
+  .fn-sk-env-badge-plate,
+  .fn-sc-trail-glow,
+  .fn-sc-pin-ping,
+  .fn-sc-cassette-arc-pulse,
+  .fn-sc-share-packet {
+    display: none;
+  }
+
+  .fn-sk-flag-group,
+  .fn-sk-padlock,
+  .fn-sk-rosette {
+    opacity: 1;
+    transform: none;
+  }
+
+  .fn-sk-lock-chk,
+  .fn-sk-grade-chk,
+  .fn-sk-rosette-chk,
+  .fn-sk-lens-wave,
+  .fn-sc-spark-path {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
