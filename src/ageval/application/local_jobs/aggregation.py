@@ -319,12 +319,19 @@ def job_row(
     return row
 
 
+def slim_suite_metrics(metrics: Mapping[str, object]) -> dict[str, object]:
+    """Keep scalar summary metrics for table & Pareto; drop bulky per_task detail."""
+    return {key: value for key, value in metrics.items() if key != "per_task"}
+
+
 def indexed_suite_row(
     row: IndexedSuite,
     *,
     dataset_root: Path,
     index: EvidenceIndex,
     reconcile_fallback: bool = True,
+    include_task_refs: bool = False,
+    attempt_cache: Mapping[str, IndexedAttempt] | None = None,
 ) -> dict[str, object]:
     """Assemble a jobs-table suite row directly from an indexed SQLite row."""
     from ageval.config.overlay_files import overlay_paths_from_job_overlay
@@ -341,7 +348,7 @@ def indexed_suite_row(
     )
     ref = dataset_ref(did, ver)
     metrics: dict[str, object] = (
-        dict(row.metrics)
+        slim_suite_metrics(row.metrics)
         if isinstance(row.metrics, dict) and row.metrics
         else {
             "pass_rate": 0.0,
@@ -356,10 +363,14 @@ def indexed_suite_row(
     refs = row.task_refs
     raw_n_tasks = metrics.get("n_tasks")
     n_tasks = (
-        int(raw_n_tasks)
-        if isinstance(raw_n_tasks, int | float) and not isinstance(raw_n_tasks, bool)
-        else 0
-    ) or len(refs)
+        (
+            int(raw_n_tasks)
+            if isinstance(raw_n_tasks, int | float) and not isinstance(raw_n_tasks, bool)
+            else 0
+        )
+        or row.n_tasks
+        or len(refs)
+    )
     raw_pass = metrics.get("n_pass")
     raw_fail = metrics.get("n_fail")
     raw_err = metrics.get("n_error")
@@ -386,9 +397,12 @@ def indexed_suite_row(
         and bool(overlay.get("agent_profiles"))
     )
     if not environment_from_overlay(overlay) and not has_profiles and row.first_run_id:
-        overlay = overlay_from_indexed_attempt(
-            overlay, index.get_attempt(row.first_run_id, reconcile=reconcile_fallback)
+        fallback_attempt = (
+            attempt_cache.get(row.first_run_id)
+            if attempt_cache is not None
+            else index.get_attempt(row.first_run_id, reconcile=reconcile_fallback)
         )
+        overlay = overlay_from_indexed_attempt(overlay, fallback_attempt)
 
     agent_label, model_label = display_labels_from_overlay(overlay)
     if not agent_label:
@@ -417,7 +431,6 @@ def indexed_suite_row(
         "pass_rate": metrics.get("pass_rate"),
         "mean_score": metrics.get("mean_score"),
         "metrics": metrics,
-        "task_refs": chart_task_refs(refs),
         "started": row.created_at,
         "duration": row.duration,
         "n_attempts": row.n_attempts,
@@ -429,6 +442,8 @@ def indexed_suite_row(
         "note": row.note or "per-task evaluator verdicts only; no suite-level PASS",
         "status": status,
     }
+    if include_task_refs:
+        out["task_refs"] = chart_task_refs(refs)
     if status in {"running", "cancelling"} and isinstance(row.progress, dict):
         out["progress"] = dict(row.progress)
         raw_total = row.progress.get("total")

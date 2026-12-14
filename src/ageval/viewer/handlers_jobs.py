@@ -48,9 +48,19 @@ def retag_breadcrumbs(payload: dict[str, object], dataset_key: str) -> None:
 def list_jobs(req: ViewerRequest, _params: Mapping[str, str]) -> JsonResponse:
     try:
         if req.dataset_key() is None and not req.session.datasets:
-            return ok_json({"ok": True, "items": [], "count": 0, "commands": {}})
+            return ok_json(
+                {
+                    "ok": True,
+                    "items": [],
+                    "count": 0,
+                    "total": 0,
+                    "finished_count": 0,
+                    "facets": {"kind": [], "source": [], "agent": [], "model": []},
+                    "commands": {},
+                }
+            )
         opened = req.opened()
-        payload = jobs.list_jobs(opened.root)
+        payload = jobs.list_jobs(opened.root, async_sync=True, **req.jobs_list_query())
         payload["dataset_key"] = opened.key
         return ok_json(payload)
     except ConfigError as exc:

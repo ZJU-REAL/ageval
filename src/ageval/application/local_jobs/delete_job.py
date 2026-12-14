@@ -177,8 +177,8 @@ def _confirm_token(job_id: str, kind: str, locators: list[str]) -> str:
 class LocalJobsCommands:
     """List / get / preview / delete local Job trees. No Registry, no score rewrite."""
 
-    def list_jobs(self, dataset_root: Path | str) -> dict[str, Any]:
-        return listing.list_jobs(Path(dataset_root))
+    def list_jobs(self, dataset_root: Path | str, **query: Any) -> dict[str, Any]:
+        return listing.list_jobs(Path(dataset_root), **query)
 
     def get_job(self, dataset_root: Path | str, job_id: str, **page: Any) -> dict[str, Any]:
         return listing.get_job(dataset_root, job_id, **page)

@@ -28,8 +28,8 @@ from ageval.application.local_jobs.scanning import (
 )
 
 
-def list_jobs(dataset_root: Path) -> dict[str, Any]:
-    return build_local_jobs_commands().list_jobs(dataset_root)
+def list_jobs(dataset_root: Path, **query: Any) -> dict[str, Any]:
+    return build_local_jobs_commands().list_jobs(dataset_root, **query)
 
 
 def get_job(dataset_root: Path, job_id: str, **page: Any) -> dict[str, Any]:

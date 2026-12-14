@@ -243,7 +243,13 @@ def test_final_suite_row_keeps_finished_shape(tmp_path: Path) -> None:
     assert row["trials_done"] == 1
     assert row["trials_total"] == 1
     assert "progress" not in row
-    assert row["task_refs"] == [
+    assert "task_refs" not in row
+    assert "per_task" not in row["metrics"]
+
+    with_refs = jobs.list_jobs(db, include_chart_refs=True)
+    ref_row = next(i for i in with_refs["items"] if i["source_kind"] == "suite")
+    assert "per_task" not in ref_row["metrics"]
+    assert ref_row["task_refs"] == [
         {
             "task_id": "alpha",
             "status": "PASS",

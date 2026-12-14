@@ -13,6 +13,20 @@ from ageval.viewer.session import OpenedDataset, ViewSession
 _WRITE_CONFLICT = frozenset({"job_in_progress", "job_claimed_elsewhere", "job_inner_attempt"})
 
 
+class JobsListParams(TypedDict, total=False):
+    include_chart_refs: bool
+    include_facets: bool
+    page: int
+    page_size: int
+    kind: str | None
+    source: str | None
+    agent: str | None
+    model: str | None
+    q: str | None
+    sort: str | None
+    direction: str | None
+
+
 class TaskPageParams(TypedDict, total=False):
     page: int
     page_size: int
@@ -48,6 +62,46 @@ class ViewerRequest:
 
     def opened(self) -> OpenedDataset:
         return self.session.by_key(self.dataset_key())
+
+    def jobs_list_query(self) -> JobsListParams:
+        """Query options for ``GET /api/jobs`` (filters, sort, pagination, chart_refs)."""
+        parsed = parse_qs(self.query)
+        raw_includes = parsed.get("include") or []
+        tokens = {
+            part.strip().lower()
+            for item in raw_includes
+            for part in item.split(",")
+            if part.strip()
+        }
+        out: JobsListParams = {"include_facets": True}
+        if "chart_refs" in tokens:
+            out["include_chart_refs"] = True
+        if "page" in parsed:
+            raw_page = (parsed.get("page") or [""])[0].strip()
+            try:
+                out["page"] = int(raw_page)
+            except ValueError:
+                out["page"] = 1
+            raw_size = (parsed.get("page_size") or [""])[0].strip()
+            try:
+                out["page_size"] = int(raw_size) if raw_size else 50
+            except ValueError:
+                out["page_size"] = 50
+        if kind := (parsed.get("kind") or [""])[0].strip():
+            out["kind"] = kind
+        if source := (parsed.get("source") or [""])[0].strip():
+            out["source"] = source
+        if agent := (parsed.get("agent") or [""])[0].strip():
+            out["agent"] = agent
+        if model := (parsed.get("model") or [""])[0].strip():
+            out["model"] = model
+        if q := (parsed.get("q") or [""])[0].strip():
+            out["q"] = q
+        if sort := (parsed.get("sort") or [""])[0].strip():
+            out["sort"] = sort
+        if direction := (parsed.get("dir") or [""])[0].strip():
+            out["direction"] = direction
+        return out
 
     def task_page_query(self) -> TaskPageParams:
         """Page the suite task table. Absent ``page`` keeps the full task list."""

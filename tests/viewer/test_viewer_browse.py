@@ -209,19 +209,41 @@ def test_http_jobs_and_task_endpoints_backed_by_sqlite_index(
         first_task = trials.list_task_trials(db, "suite_http_001", "alpha")
         assert default_index_path(db).is_file()
         assert first_jobs["count"] == 2
+        suite_item = next(i for i in first_jobs["items"] if i["job_id"] == "suite_http_001")
+        assert "task_refs" not in suite_item
+        assert "per_task" not in suite_item["metrics"]
+        chart_jobs = _get_json(f"{base}/api/jobs?include=chart_refs")
+        chart_suite = next(i for i in chart_jobs["items"] if i["job_id"] == "suite_http_001")
+        assert [r["task_id"] for r in chart_suite["task_refs"]] == ["alpha"]
+        assert "per_task" not in chart_suite["metrics"]
+        paged_jobs = _get_json(f"{base}/api/jobs?page=1&page_size=1&sort=job_name&dir=asc")
+        assert paged_jobs["total"] == 2
+        assert paged_jobs["page"] == 1
+        assert paged_jobs["page_size"] == 1
+        assert paged_jobs["count"] == 1
+        assert paged_jobs["facets"]["kind"] == ["single", "suite"]
         assert first_detail["task_count"] == 1
+        assert "per_task" in first_detail["job"]["metrics"]
         assert first_single["task_count"] == 1
         assert first_task["trials"][0]["has_evidence"] is True
 
         reads: list[Path] = []
+        scans: list[str] = []
         real_read = index_mod._read_json_dict
+        real_scan_attempts = index_mod._scan_attempt_dirs_on_disk
 
         def _spy(path: Path) -> tuple[bool, dict[str, object] | None]:
             reads.append(path)
             return real_read(path)
 
+        def _spy_scan(*args: object, **kwargs: object) -> dict[str, tuple[Path, int]]:
+            scans.append("attempts")
+            return real_scan_attempts(*args, **kwargs)  # type: ignore[arg-type]
+
         monkeypatch.setattr(index_mod, "_read_json_dict", _spy)
+        monkeypatch.setattr(index_mod, "_scan_attempt_dirs_on_disk", _spy_scan)
         assert _get_json(f"{base}/api/jobs") == first_jobs
+        assert scans == []
         assert _get_json(f"{base}/api/jobs/suite_http_001") == first_detail
         assert _get_json(f"{base}/api/jobs/run_standalone") == first_single
         assert (
@@ -234,6 +256,7 @@ def test_http_jobs_and_task_endpoints_backed_by_sqlite_index(
         assert _get_json(f"{base}/api/jobs") == first_jobs
         assert default_index_path(db).is_file()
         assert len(reads) > 0
+        assert len(scans) > 0
     finally:
         server.shutdown()
         server.server_close()

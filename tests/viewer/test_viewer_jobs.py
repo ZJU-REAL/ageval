@@ -720,3 +720,137 @@ def test_diagnostic_replay_marker_preserved_and_excluded_from_aggregates(
     per_task = {row["task_id"]: row for row in composed["metrics"]["per_task"]}
     assert per_task["alpha"]["n"] == 1
     assert per_task["alpha"]["c"] == 0
+
+
+def test_list_jobs_sqlite_filtering_sorting_pagination_and_facets(tmp_path: Path) -> None:
+    db = _clean_db(tmp_path)
+    # Seed two suites (one with overlay fallback from attempt lock) and three single attempts.
+    _seed_suite_run(db, "suite_codex_high")
+
+    suite_dir = db / ".ageval" / "suite-runs" / "suite_dsh_low"
+    suite_dir.mkdir(parents=True, exist_ok=True)
+    ev_claimed = _write_attempt_evidence(db, "run_dsh_claim", task_id="alpha", kind="e2b")
+    (ev_claimed / "lock.json").write_text(
+        json.dumps(
+            {
+                "task_id": "alpha",
+                "dataset_id": "test/suite-min",
+                "dataset_version": "0.1.0",
+                "environment": "e2b",
+                "job_overlay": {
+                    "environment": "e2b",
+                    "agent_profiles": {"solver": {"executor": "dsh", "model": "glm-5"}},
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (suite_dir / "summary.json").write_text(
+        json.dumps(
+            {
+                "schema": "ageval.suite.summary/1",
+                "suite_run_id": "suite_dsh_low",
+                "dataset_id": "test/suite-min",
+                "dataset_version": "0.1.0",
+                "created_at": "2026-07-15T10:00:00Z",
+                "status": "running",
+                "tasks": [
+                    {"task_id": "alpha", "status": "FAIL", "score": 0.2, "run_id": "run_dsh_claim"}
+                ],
+                "task_refs": [
+                    {"task_id": "alpha", "status": "FAIL", "score": 0.2, "run_id": "run_dsh_claim"}
+                ],
+                "metrics": {
+                    "pass_rate": 0.0,
+                    "mean_score": 0.2,
+                    "n_tasks": 1,
+                    "n_pass": 0,
+                    "n_fail": 1,
+                    "n_error": 0,
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    for rid, tid, agent, model, score, status, started in (
+        ("run_s1", "alpha", "codex", "gpt-test", 1.0, "PASS", "2026-08-21T10:00:00Z"),
+        ("run_s2", "beta_100%", "claude", "sonnet-4", 0.5, "FAIL", "2026-08-22T10:00:00Z"),
+        ("run_s3", "gamma", "claude", "sonnet-4", 0.0, "FAIL", "2026-08-23T10:00:00Z"),
+    ):
+        ev = _write_attempt_evidence(
+            db, rid, task_id=tid, kind="docker", status=status, score=score
+        )
+        (ev / "lock.json").write_text(
+            json.dumps(
+                {
+                    "task_id": tid,
+                    "dataset_id": "test/suite-min",
+                    "dataset_version": "0.1.0",
+                    "environment": "docker",
+                    "job_overlay": {
+                        "environment": "docker",
+                        "agent_profiles": {"solver": {"executor": agent, "model": model}},
+                    },
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        summary_p = ev / "summary.json"
+        sdoc = json.loads(summary_p.read_text(encoding="utf-8"))
+        sdoc["phase_timing"]["started_at"] = started
+        summary_p.write_text(json.dumps(sdoc) + "\n", encoding="utf-8")
+
+    # Unpaginated CLI shape stays clean (no page/facets keys).
+    unpaged = jobs.list_jobs(db)
+    assert unpaged["count"] == 5
+    assert "page" not in unpaged
+    assert "facets" not in unpaged
+
+    # Paginated page 1 + page 2 + out-of-range clamp.
+    p1 = jobs.list_jobs(db, page=1, page_size=2, sort="started", direction="desc")
+    assert p1["total"] == 5
+    assert p1["page"] == 1
+    assert p1["page_size"] == 2
+    assert p1["count"] == 2
+    assert p1["finished_count"] == 1  # suite_codex_high finished; suite_dsh_low is running
+    assert [i["job_id"] for i in p1["items"]] == ["run_s3", "run_s2"]
+    assert p1["facets"] == {
+        "kind": ["single", "suite"],
+        "source": ["alpha", "beta_100%", "gamma"],
+        "agent": ["claude", "codex", "dsh"],
+        "model": ["glm-5", "gpt-test", "sonnet-4"],
+    }
+
+    p2 = jobs.list_jobs(db, page=2, page_size=2, sort="started", direction="desc")
+    assert [i["job_id"] for i in p2["items"]] == ["run_s1", "suite_dsh_low"]
+
+    p_clamped = jobs.list_jobs(db, page=99, page_size=2, sort="started", direction="desc")
+    assert p_clamped["page"] == 3
+    assert [i["job_id"] for i in p_clamped["items"]] == ["suite_codex_high"]
+
+    # Filtering by agent derived via attempt lock fallback on suite works in SQL.
+    dsh_only = jobs.list_jobs(db, page=1, page_size=10, agent="dsh")
+    assert [i["job_id"] for i in dsh_only["items"]] == ["suite_dsh_low"]
+    assert dsh_only["total"] == 1
+    assert dsh_only["facets"]["agent"] == ["claude", "codex", "dsh"]
+
+    # Filtering by kind, source, model, and q (escaping SQL LIKE wildcards).
+    suites_only = jobs.list_jobs(
+        db, page=1, page_size=10, kind="suite", sort="result", direction="desc"
+    )
+    assert [i["job_id"] for i in suites_only["items"]] == ["suite_codex_high", "suite_dsh_low"]
+
+    source_only = jobs.list_jobs(db, page=1, page_size=10, source="beta_100%")
+    assert [i["job_id"] for i in source_only["items"]] == ["run_s2"]
+
+    q_wildcard = jobs.list_jobs(db, page=1, page_size=10, q="100%")
+    assert [i["job_id"] for i in q_wildcard["items"]] == ["run_s2"]
+
+    model_sorted = jobs.list_jobs(
+        db, page=1, page_size=10, model="sonnet-4", sort="pass_rate", direction="asc"
+    )
+    assert {i["job_id"] for i in model_sorted["items"]} == {"run_s2", "run_s3"}
