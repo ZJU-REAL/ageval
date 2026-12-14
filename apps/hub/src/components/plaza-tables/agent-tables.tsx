@@ -21,6 +21,7 @@ import {
   type PackageRelease,
 } from "@/lib/api";
 import { BrandMark } from "@ageval/shared/components/brand-mark";
+import { ChapterGroupHead } from "@ageval/shared/components/chapter-head";
 import { HarnessLabel } from "@ageval/shared/components/harness-label";
 import { ModelLabel } from "@ageval/shared/components/model-label";
 import { sortRows } from "@ageval/shared/components/sortable-head";
@@ -125,14 +126,9 @@ export function PlazaAgentTables({
     return {
       id: orgId || "unmatched",
       count: items.length,
-      head: (count: number) =>
+      head: (count: number, index?: number) =>
         builtin ? (
-          <div className="flex items-center gap-2">
-            <h3 className="text-base font-semibold text-ink">Builtin</h3>
-            <span className="ml-auto text-xs text-mute tabular-nums">
-              {count}
-            </span>
-          </div>
+          <ChapterGroupHead index={index} title="Builtin" count={count} />
         ) : (
           <DatasetOrgHead
             orgId={orgId}
@@ -140,6 +136,7 @@ export function PlazaAgentTables({
             info={info}
             official={official}
             count={count}
+            index={index}
           />
         ),
       columns: (

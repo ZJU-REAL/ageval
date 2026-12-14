@@ -25,6 +25,7 @@ import {
 import type { BoardChart, ParetoAxis } from "@ageval/shared/lib/leaderboard-charts";
 import { harnessHref, modelCatalogHref } from "@/lib/links";
 import { BrandMark } from "@ageval/shared/components/brand-mark";
+import { ChapterGroupHead } from "@ageval/shared/components/chapter-head";
 import { HarnessLabel } from "@ageval/shared/components/harness-label";
 import { ModelLabel } from "@ageval/shared/components/model-label";
 import { sortRows } from "@ageval/shared/components/sortable-head";
@@ -106,19 +107,22 @@ function PlazaDatasetHead({
   datasetId,
   pack,
   count,
+  index,
 }: {
   datasetId: string;
   pack?: PackageRelease;
   count: number;
+  index?: number;
 }) {
   const name = plazaDatasetName(datasetId, pack);
   const description = pack?.description?.trim() || "";
   const mark = plazaDatasetMark(datasetId, pack, name);
   return (
-    <div className="flex items-center gap-2">
-      <BrandMark mark={mark} size={22} title={name} />
-      <h3 className="text-base font-semibold text-ink">
-        {datasetId ? (
+    <ChapterGroupHead
+      index={index}
+      mark={<BrandMark mark={mark} size={20} title={name} />}
+      title={
+        datasetId ? (
           <Link
             to={`/datasets/${encodeDatasetId(datasetId)}?tab=leaderboard`}
             className={`inline-flex items-center gap-1 ${INTERNAL_LINK_CLASS}`}
@@ -127,19 +131,13 @@ function PlazaDatasetHead({
           </Link>
         ) : (
           name
-        )}
-      </h3>
-      {pack?.official ? <OfficialMark kind="dataset" /> : null}
-      {description ? (
-        <span
-          className="hidden min-w-0 flex-1 truncate text-sm text-mute sm:block"
-          title={description}
-        >
-          {description}
-        </span>
-      ) : null}
-      <span className="ml-auto text-xs text-mute tabular-nums">{count}</span>
-    </div>
+        )
+      }
+      badge={pack?.official ? <OfficialMark kind="dataset" /> : null}
+      description={description}
+      count={count}
+      countSuffix={count === 1 ? "suite" : "suites"}
+    />
   );
 }
 
@@ -235,8 +233,13 @@ export function PlazaDatasetTables({
         ? sortRows(raw, sortKey, sortDir, sortValue, defaultScoreCompare)
         : raw;
     const pack = packs.get(datasetId);
-    const headNode = (count: number) => (
-      <PlazaDatasetHead datasetId={datasetId} pack={pack} count={count} />
+    const headNode = (count: number, index?: number) => (
+      <PlazaDatasetHead
+        datasetId={datasetId}
+        pack={pack}
+        count={count}
+        index={index}
+      />
     );
     const openSuite = (id: string | null) => {
       if (!id) return;

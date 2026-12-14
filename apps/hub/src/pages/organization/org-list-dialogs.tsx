@@ -67,7 +67,7 @@ export function CreateOrgDialog({
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
+      <div className="w-full max-w-md rounded-[8px] border border-hairline bg-card shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
         <div>
           <h2
             id="create-org-title"
@@ -208,7 +208,7 @@ export function JoinOrgDialog({
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
+      <div className="w-full max-w-md rounded-[8px] border border-hairline bg-card shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
         <div>
           <h2
             id="join-org-title"

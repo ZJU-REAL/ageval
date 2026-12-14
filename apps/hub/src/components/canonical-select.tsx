@@ -328,7 +328,7 @@ export function CanonicalSelect({
     return (
       <div
         className={cn(
-          "flex max-h-[min(24rem,50vh)] flex-col overflow-hidden rounded-[14px] border border-hairline bg-canvas",
+          "flex max-h-[min(24rem,50vh)] flex-col overflow-hidden rounded-[7px] border border-hairline bg-card",
           disabled && "opacity-50",
         )}
       >
@@ -374,7 +374,7 @@ export function CanonicalSelect({
               data-ageval-pop=""
               role="dialog"
               aria-label={label}
-              className="fixed z-[80] flex flex-col overflow-hidden rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)]"
+              className="fixed z-[80] flex flex-col overflow-hidden rounded-[7px] border border-hairline bg-card shadow-[var(--viewer-shadow-pop)]"
               style={{
                 top: pos.top,
                 left: pos.left,

@@ -109,9 +109,9 @@ function GroupOutline({
         maxHeight: `calc(100dvh - 4.5rem - var(${stickVar}, 0px) - 2.25rem)`,
       }}
       className={cn(
-        "w-max shrink-0 overflow-y-auto overscroll-contain rounded-[10px] p-1",
+        "w-max shrink-0 overflow-y-auto overscroll-contain rounded-[7px] p-1",
         "motion-safe:transition-[background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-smooth",
-        open && "bg-canvas shadow-[var(--viewer-shadow-pop)]",
+        open && "border border-hairline bg-card shadow-[var(--viewer-shadow-pop)]",
         "motion-reduce:transition-none",
       )}
     >
@@ -127,7 +127,7 @@ function GroupOutline({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => go(item.id)}
                 className={cn(
-                  "flex w-full items-center justify-end gap-2 overflow-hidden rounded-[8px] px-1",
+                  "flex w-full items-center justify-end gap-2 overflow-hidden rounded-[5px] px-1",
                   open ? "h-7" : "h-3",
                   "motion-safe:transition-[height,background-color] motion-safe:duration-200 motion-safe:ease-smooth",
                   open && active && "bg-canvas-soft",
@@ -165,8 +165,8 @@ function GroupOutline({
                 ) : (
                   <span
                     className={cn(
-                      "h-0.5 shrink-0 rounded-full",
-                      active ? "bg-ink" : "bg-hairline-strong",
+                      "h-[2.5px] shrink-0 rounded-full",
+                      active ? "bg-accent" : "bg-hairline-strong",
                     )}
                     style={{
                       width: barWidth(item.count, minCount, maxCount),

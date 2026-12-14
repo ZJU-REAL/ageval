@@ -105,7 +105,7 @@ export function OrgOverviewTab({
       <section>
         <h2 className="text-sm font-medium text-ink mb-2">Datasets</h2>
         {datasets.length === 0 ? (
-          <div className="rounded-[14px] border border-dashed border-hairline/70 p-6 text-sm text-mute">
+          <div className="rounded-[7px] border border-dashed border-hairline bg-card/60 p-6 text-sm text-mute">
             No datasets published under this org yet.
           </div>
         ) : (
@@ -154,7 +154,7 @@ export function OrgOverviewTab({
       <section>
         <h2 className="text-sm font-medium text-ink mb-2">Plugins</h2>
         {plugins.length === 0 ? (
-          <div className="rounded-[14px] border border-dashed border-hairline/70 p-6 text-sm text-mute">
+          <div className="rounded-[7px] border border-dashed border-hairline bg-card/60 p-6 text-sm text-mute">
             No plugins published under this org yet.
           </div>
         ) : (
@@ -169,7 +169,7 @@ export function OrgOverviewTab({
       <section>
         <h2 className="text-sm font-medium text-ink mb-2">Agents</h2>
         {agents.length === 0 ? (
-          <div className="rounded-[14px] border border-dashed border-hairline/70 p-6 text-sm text-mute">
+          <div className="rounded-[7px] border border-dashed border-hairline bg-card/60 p-6 text-sm text-mute">
             No agents published under this org yet.
           </div>
         ) : (
@@ -188,7 +188,7 @@ export function OrgOverviewTab({
           you).
         </p>
         {sharedSuites.length === 0 ? (
-          <div className="rounded-[14px] border border-dashed border-hairline/70 p-6 text-sm text-mute">
+          <div className="rounded-[7px] border border-dashed border-hairline bg-card/60 p-6 text-sm text-mute">
             No suite results have been shared with this organization yet.
           </div>
         ) : (

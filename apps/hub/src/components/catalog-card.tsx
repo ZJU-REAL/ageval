@@ -1,12 +1,10 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-} from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { BrandMark } from "@ageval/shared/components/brand-mark";
+import {
+  CatalogWaterfallCard,
+  CatalogWaterfallGrid,
+} from "@ageval/shared/components/catalog-waterfall";
 import { BuiltinMark } from "@/components/builtin-mark";
 import { MarketplaceCounts } from "@/components/marketplace-counts";
 import { OfficialMark } from "@/components/official-mark";
@@ -24,7 +22,7 @@ import {
   type PackageRelease,
 } from "@/lib/api";
 import { getToken } from "@/lib/auth";
-import { cn, formatDay } from "@ageval/shared/lib/utils";
+import { formatDay } from "@ageval/shared/lib/utils";
 
 type CatalogKind = "plugin" | "agent";
 
@@ -48,10 +46,12 @@ function rowKey(row: PackageRelease): string {
 function CatalogCard({
   kind,
   row,
+  index,
   onOpen,
 }: {
   kind: CatalogKind;
   row: PackageRelease;
+  index: number;
   onOpen: (id: string) => void;
 }) {
   const builtin = isBuiltinPackage(row);
@@ -61,70 +61,39 @@ function CatalogCard({
   const updated =
     !builtin && row.created_at != null ? formatDay(row.created_at) : null;
 
-  function open() {
-    onOpen(row.dataset_id);
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      open();
-    }
-  }
-
   return (
-    <article
-      tabIndex={0}
-      aria-label={title}
-      onClick={open}
-      onKeyDown={onKeyDown}
-      className={cn(
-        "flex h-full flex-col rounded-[14px] border border-hairline bg-canvas p-4 text-left shadow-[var(--viewer-shadow-pop)]",
-        "squish hover:bg-canvas-soft",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70",
-        "cursor-pointer",
-      )}
-    >
-      <p className="inline-flex min-w-0 items-end gap-2 font-medium leading-none text-ink">
-        <BrandMark mark={markFromPackage(row)} size={24} />
-        <span className="truncate leading-none">{title}</span>
-        {builtin ? <BuiltinMark /> : row.official ? <OfficialMark /> : null}
-      </p>
-
-      <p
-        className={cn(
-          "mt-3 h-[3.75rem] line-clamp-3 text-sm leading-5",
-          description ? "text-body" : "text-mute",
-        )}
-        title={description ?? undefined}
-      >
-        {description
-          ? description
-          : previewReady
-            ? kind === "plugin"
-              ? "ageval.plugin/1 package"
-              : "ageval.agent/1 package"
-            : "\u00a0"}
-      </p>
-
-      {builtin ? null : (
-        <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+    <CatalogWaterfallCard
+      index={index}
+      title={title}
+      mark={<BrandMark mark={markFromPackage(row)} size={24} />}
+      badge={builtin ? <BuiltinMark /> : row.official ? <OfficialMark /> : null}
+      description={description}
+      fallbackDescription={
+        previewReady
+          ? kind === "plugin"
+            ? "ageval.plugin/1 package"
+            : "ageval.agent/1 package"
+          : "\u00a0"
+      }
+      footerLeft={
+        builtin ? undefined : (
           <MarketplaceCounts
             downloadCount={row.download_count}
             favoriteCount={row.favorite_count}
             compact
             className="shrink-0"
           />
-          {updated ? (
-            <span className="shrink-0 font-mono text-[11px] leading-none tabular-nums text-mute">
-              {updated}
-            </span>
-          ) : (
-            <span />
-          )}
-        </div>
-      )}
-    </article>
+        )
+      }
+      footerRight={
+        !builtin && updated ? (
+          <span className="shrink-0 font-mono text-[11px] leading-none tabular-nums text-mute">
+            {updated}
+          </span>
+        ) : undefined
+      }
+      onOpen={() => onOpen(row.dataset_id)}
+    />
   );
 }
 
@@ -220,17 +189,16 @@ export function CatalogCardGrid({
   );
 
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {resolved.map((row) => (
+    <CatalogWaterfallGrid>
+      {resolved.map((row, index) => (
         <CatalogCard
           key={`${row.dataset_id}@${row.version ?? "builtin"}`}
           kind={kind}
           row={row}
+          index={index}
           onOpen={onOpen}
         />
       ))}
-    </div>
+    </CatalogWaterfallGrid>
   );
 }
-
-

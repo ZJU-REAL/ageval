@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { BrandMark } from "@ageval/shared/components/brand-mark";
+import { ChapterGroupHead } from "@ageval/shared/components/chapter-head";
 import {
   GroupedTables,
   type GroupedTableGroup,
@@ -61,7 +62,7 @@ const COLS_4 = (
 );
 
 const STICKY_TH =
-  "sticky z-10 bg-canvas-soft top-[var(--datasets-stick-top,0px)]";
+  "sticky z-10 bg-thead top-[var(--datasets-stick-top,0px)]";
 
 export function DatasetOrgHead({
   orgId,
@@ -69,12 +70,14 @@ export function DatasetOrgHead({
   info,
   official,
   count,
+  index,
 }: {
   orgId: string;
   name: string;
   info?: OrgRow;
   official: boolean;
   count: number;
+  index?: number;
 }) {
   const mark = resolveEntityMark({
     iconKey: info?.icon_key,
@@ -82,10 +85,11 @@ export function DatasetOrgHead({
     displayName: name,
   });
   return (
-    <div className="flex items-center gap-2">
-      <BrandMark mark={mark} size={22} title={name} />
-      <h3 className="text-base font-semibold text-ink">
-        {orgId ? (
+    <ChapterGroupHead
+      index={index}
+      mark={<BrandMark mark={mark} size={20} title={name} />}
+      title={
+        orgId ? (
           <Link
             to={`/organizations/${encodeURIComponent(orgId)}`}
             className={`inline-flex items-center gap-1 ${INTERNAL_LINK_CLASS}`}
@@ -94,16 +98,12 @@ export function DatasetOrgHead({
           </Link>
         ) : (
           name
-        )}
-      </h3>
-      {orgId && official ? <OfficialMark kind="org" /> : null}
-      {info?.description ? (
-        <span className="hidden min-w-0 flex-1 truncate text-sm text-mute sm:block">
-          {info.description}
-        </span>
-      ) : null}
-      <span className="ml-auto text-xs text-mute tabular-nums">{count}</span>
-    </div>
+        )
+      }
+      badge={orgId && official ? <OfficialMark kind="org" /> : null}
+      description={info?.description}
+      count={count}
+    />
   );
 }
 
@@ -188,13 +188,14 @@ export function DatasetOrgTables({
     return {
       id: orgId || "unmatched",
       count: sorted.length,
-      head: (count: number) => (
+      head: (count: number, index?: number) => (
         <DatasetOrgHead
           orgId={orgId}
           name={name}
           info={info}
           official={official}
           count={count}
+          index={index}
         />
       ),
       columns: (

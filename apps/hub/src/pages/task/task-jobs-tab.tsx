@@ -353,7 +353,7 @@ export function TaskJobsTab({
         onOffset={onJobOffsetChange}
       />
       {jobs.some((j) => !j.has_attempt_content) ? (
-        <div className="rounded-[14px] border border-dashed border-hairline/70 bg-canvas p-4 space-y-2">
+        <div className="rounded-[7px] border border-dashed border-hairline bg-card/60 p-4 space-y-2">
           <p className="text-sm text-body">
             Some rows have summary only. Upload full Attempt trees to enable the
             evidence browser:

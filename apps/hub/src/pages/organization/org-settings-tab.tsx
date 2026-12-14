@@ -296,7 +296,7 @@ export function OrgSettingsTab({
           ) : null}
 
           {inviteKeys.length === 0 ? (
-            <div className="rounded-[14px] border border-dashed border-hairline/70 p-8 text-sm text-mute">
+            <div className="rounded-[7px] border border-dashed border-hairline bg-card/60 p-8 text-sm text-mute">
               No invite keys yet. Create one to reveal the secret once.
             </div>
           ) : (

@@ -68,7 +68,7 @@ export function SearchPalette({
         data-ageval-pop=""
         className={cn(
           "flex w-[min(760px,100%)] flex-col overflow-hidden",
-          "rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)]",
+          "rounded-[8px] border border-hairline bg-card shadow-[var(--viewer-shadow-pop)]",
         )}
         onClick={(event) => event.stopPropagation()}
       >

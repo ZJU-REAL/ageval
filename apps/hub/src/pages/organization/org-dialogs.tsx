@@ -79,7 +79,7 @@ export function AddMemberDialog({
         if (e.target === e.currentTarget && !busy) onClose();
       }}
     >
-      <div className="w-full max-w-md rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
+      <div className="w-full max-w-md rounded-[8px] border border-hairline bg-card shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
         <div>
           <h2
             id="add-member-title"
@@ -162,7 +162,7 @@ export function InviteKeyRevealDialog({
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="w-full max-w-lg rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
+      <div className="w-full max-w-lg rounded-[8px] border border-hairline bg-card shadow-[var(--viewer-shadow-pop)] p-5 space-y-4">
         <div>
           <h2
             id="invite-key-reveal-title"

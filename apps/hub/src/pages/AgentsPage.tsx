@@ -113,7 +113,7 @@ export function AgentsPage() {
       ) : (
         <>
           <CatalogCardGrid kind="agent" rows={agents} onOpen={openAgent} />
-          <p className="text-xs text-mute mt-3 tabular-nums">
+          <p className="mt-3 font-mono text-xs text-mute tabular-nums">
             {agents.length} agent{agents.length === 1 ? "" : "s"}
           </p>
         </>

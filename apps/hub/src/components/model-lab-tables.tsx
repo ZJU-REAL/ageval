@@ -54,7 +54,7 @@ const COLS = (
   </colgroup>
 );
 
-const STICKY_TH = "sticky z-10 bg-canvas-soft top-[var(--models-stick-top,0px)]";
+const STICKY_TH = "sticky z-10 bg-thead top-[var(--models-stick-top,0px)]";
 const sectionId = groupSectionId("model-lab");
 
 export function ModelLabTables({ rows }: { rows: ModelLabRow[] }) {
@@ -138,7 +138,9 @@ export function ModelLabTables({ rows }: { rows: ModelLabRow[] }) {
     return {
       id,
       count: sorted.length,
-      head: (count: number) => <LabGroupHead lab={lab} name={name} count={count} />,
+      head: (count: number, index?: number) => (
+        <LabGroupHead lab={lab} name={name} count={count} index={index} />
+      ),
       columns: (
         <>
           <TableHead className={STICKY_TH}>{head("model", "Model")}</TableHead>

@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 
+import { ChapterGroupHead } from "@ageval/shared/components/chapter-head";
 import { LabMark } from "@ageval/shared/components/lab-mark";
 import { EXTERNAL_LINK_CLASS } from "@ageval/shared/lib/links";
 import { LAB_INFO } from "@ageval/shared/lib/model-pin";
@@ -8,17 +9,20 @@ export function LabGroupHead({
   lab,
   name,
   count,
+  index,
 }: {
   lab: string;
   name: string;
   count: number;
+  index?: number;
 }) {
   const info = lab ? LAB_INFO[lab] : undefined;
   return (
-    <div className="flex items-center gap-2">
-      {lab ? <LabMark lab={lab} size={22} /> : null}
-      <h3 className="text-base font-semibold text-ink">
-        {info?.website ? (
+    <ChapterGroupHead
+      index={index}
+      mark={lab ? <LabMark lab={lab} size={20} /> : null}
+      title={
+        info?.website ? (
           <a
             href={info.website}
             target="_blank"
@@ -27,18 +31,14 @@ export function LabGroupHead({
             className={`inline-flex items-center gap-1 ${EXTERNAL_LINK_CLASS}`}
           >
             {name}
-            <ArrowUpRight className="size-3 text-mute" aria-hidden />
+            <ArrowUpRight className="size-3.5 text-mute" aria-hidden />
           </a>
         ) : (
           name
-        )}
-      </h3>
-      {info?.description ? (
-        <span className="hidden min-w-0 flex-1 truncate text-sm text-mute sm:block">
-          {info.description}
-        </span>
-      ) : null}
-      <span className="ml-auto text-xs text-mute tabular-nums">{count}</span>
-    </div>
+        )
+      }
+      description={info?.description}
+      count={count}
+    />
   );
 }

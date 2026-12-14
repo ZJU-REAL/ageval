@@ -53,7 +53,7 @@ export function CodeFence({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-[10px] border border-hairline bg-code-bg",
+        "relative overflow-hidden rounded-[7px] border border-hairline bg-card shadow-[var(--viewer-shadow-card)]",
         className,
       )}
     >

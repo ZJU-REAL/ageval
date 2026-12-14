@@ -85,7 +85,7 @@ export function ShareTargetsSection({
       {shares.length === 0 ? (
         <p className="text-xs text-mute">Not shared with anyone yet.</p>
       ) : (
-        <ul className="divide-y divide-hairline rounded-[14px] border border-hairline bg-canvas">
+        <ul className="blob-panel divide-y divide-hairline-soft overflow-hidden">
           {shares.map((row) => (
             <li
               key={`${row.target_type}:${row.target_id}`}

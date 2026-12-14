@@ -349,12 +349,12 @@ function HomeSection({
   return (
     <section className="space-y-2">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-medium text-ink">{title}</h2>
-        <span className="text-[11px] tabular-nums text-mute">{count}</span>
+        <h2 className="font-serif text-lg font-bold tracking-[-0.02em] text-ink">{title}</h2>
+        <span className="font-mono text-xs tabular-nums text-mute">{count}</span>
       </div>
       <p className="text-xs text-mute">{hint}</p>
       {count === 0 ? (
-        <p className="text-sm text-mute rounded-[14px] border border-dashed border-hairline/70 bg-canvas px-3 py-4">
+        <p className="text-sm text-mute rounded-[7px] border border-dashed border-hairline bg-card/60 px-3.5 py-4">
           {empty}
         </p>
       ) : (

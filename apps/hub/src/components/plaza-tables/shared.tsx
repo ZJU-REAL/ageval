@@ -14,7 +14,7 @@ export const PLAZA_CHROME_ID = "leaderboard-chrome";
 export const PLAZA_PIN_SLOT_ID = "leaderboard-pin";
 
 export const STICKY_TH =
-  "sticky z-10 bg-canvas-soft top-[var(--leaderboard-stick-top,0px)]";
+  "sticky z-10 bg-thead top-[var(--leaderboard-stick-top,0px)]";
 
 export function defaultScoreCompare(
   a: {

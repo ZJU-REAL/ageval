@@ -18,12 +18,12 @@ export function Chip({
   return (
     <Comp
       className={cn(
-        "inline-flex max-w-full items-center truncate rounded-[8px] border border-hairline",
+        "inline-flex max-w-full items-center truncate rounded-[4px] border border-hairline font-mono",
         "transition-colors duration-200 ease-smooth",
-        size === "sm" ? "px-1.5 py-0.5 text-[11px]" : "px-2.5 py-1 text-sm",
+        size === "sm" ? "px-1.5 py-0.5 text-[11px]" : "px-2.5 py-1 text-xs",
         selected
-          ? "bg-canvas-soft-2 text-ink"
-          : "bg-canvas text-body hover:bg-canvas-soft hover:text-ink",
+          ? "bg-canvas-soft-2 font-medium text-ink"
+          : "bg-card text-body hover:bg-canvas-soft hover:text-ink",
         className,
       )}
       {...props}

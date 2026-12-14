@@ -231,7 +231,7 @@ export function OrganizationDetailPage() {
               <DisplayNameEditor
                 value={title}
                 canEdit={isOwner}
-                headingClassName="text-2xl font-semibold tracking-tight text-ink"
+                headingClassName="font-serif text-2xl font-bold tracking-[-0.024em] text-ink"
                 afterTitle={org?.official ? <OfficialMark kind="org" /> : null}
                 onSave={async (next) => {
                   const updated = await updateOrg(

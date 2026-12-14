@@ -55,7 +55,7 @@ const SIDEBAR_COLLAPSED_KEY = "ageval-hub-sidebar-collapsed";
 type Glyph = ComponentType<{ className?: string; strokeWidth?: number }>;
 
 const navItemClass =
-  "flex h-9 w-full items-center rounded-[8px] text-sm motion-safe:transition-[color,background-color,font-weight] motion-safe:duration-200 motion-safe:ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70";
+  "flex h-9 w-full items-center rounded-[5px] border border-transparent text-[13.5px] motion-safe:transition-[color,background-color,border-color,font-weight] motion-safe:duration-150 motion-safe:ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70";
 
 function useDesktopNav(): boolean {
   const [desktop, setDesktop] = useState(
@@ -139,7 +139,7 @@ function SidebarLink({
           className={cn(
             buttonVariants({ variant: "ghost", size: "icon" }),
             sidebarHoverClass,
-            "aria-[current=page]:bg-transparent aria-[current=page]:shadow-none",
+            "border border-transparent aria-[current=page]:border-hairline aria-[current=page]:bg-transparent aria-[current=page]:shadow-none",
           )}
         >
           <SidebarGlyph icon={icon} glyph={glyph} />
@@ -157,9 +157,9 @@ function SidebarLink({
       className={({ isActive }) =>
         cn(
           navItemClass,
-          "gap-2 px-2",
+          "gap-2.5 px-2.5",
           isActive
-            ? "font-semibold text-ink"
+            ? "border-hairline font-semibold text-ink"
             : cn("font-normal text-body", sidebarHoverClass),
         )
       }
@@ -208,7 +208,7 @@ function SidebarExternal({
       aria-label={label}
       className={cn(
         navItemClass,
-        "gap-2 px-2 text-body",
+        "gap-2.5 px-2.5 text-[13px] text-body hover:text-accent",
         sidebarHoverClass,
       )}
     >
@@ -238,7 +238,7 @@ function SidebarGroup({
           <div className="h-px w-full bg-hairline" />
         </div>
       ) : (
-        <p className="mb-1 px-2 text-xs font-medium text-mute">
+        <p className="mb-1.5 px-2.5 font-mono text-[11px] font-medium tracking-[0.04em] text-mute">
           {label}
         </p>
       )}
@@ -274,10 +274,10 @@ function SidebarNav({
       <Liquid
         ref={navRef}
         {...liquidGroup}
-        fill="var(--viewer-canvas)"
+        fill="var(--viewer-card)"
         filterPadding={32}
         role="navigation"
-        className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2 pb-3 pt-5"
+        className="relative flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2.5 pb-3 pt-4"
       >
         <LiquidThumb bar={bar} ready={ready} />
         <SidebarGroup label="Catalog" collapsed={collapsed}>
@@ -355,7 +355,7 @@ function SidebarNav({
         </SidebarGroup>
       </Liquid>
       {github || docs ? (
-        <div className="mt-auto shrink-0 border-t border-hairline px-2 py-3">
+        <div className="mt-auto shrink-0 border-t border-hairline-soft px-2.5 py-2.5">
           <div
             className={cn(
               "flex flex-col gap-0.5",
@@ -434,6 +434,7 @@ export function Shell({
       >
         Skip to content
       </a>
+      <div className="paper-grain" aria-hidden />
       <div className="flex h-full min-h-full bg-canvas">
         {mobileOpen ? (
           <button
@@ -448,7 +449,7 @@ export function Shell({
           inert={!sidebarOpen ? true : undefined}
           aria-hidden={!sidebarOpen}
           className={cn(
-            "flex shrink-0 flex-col overflow-hidden border-r border-hairline bg-canvas-soft",
+            "flex shrink-0 flex-col overflow-hidden border-r border-hairline bg-sidebar",
             "max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-50 max-lg:w-56",
             "transition-[width] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
             mobileOpen ? "max-lg:translate-x-0" : "max-lg:-translate-x-full",
@@ -457,8 +458,8 @@ export function Shell({
         >
           <div
             className={cn(
-              "flex h-[4.5rem] shrink-0 items-center border-b border-hairline",
-              rail ? "justify-center px-0" : "gap-1 px-3",
+              "flex h-[4.5rem] shrink-0 items-center border-b border-hairline-soft",
+              rail ? "justify-center px-0" : "gap-1 px-3.5",
             )}
           >
             {rail ? (
@@ -474,10 +475,12 @@ export function Shell({
               </Button>
             ) : (
               <>
-                <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1 font-semibold tracking-tight text-ink text-[15px]">
-                  <OwlIcon className="h-6 w-6" />
-                  AGEVAL
-                  <span className="text-sm font-normal text-mute">hub</span>
+                <div className="flex min-w-0 flex-1 items-center gap-2 px-0.5 font-bold tracking-[-0.04em] text-ink text-[18px]">
+                  <OwlIcon className="h-6 w-6 shrink-0" />
+                  <span>ageval</span>
+                  <span className="rounded-[4px] border border-hairline bg-card px-1.5 py-0.5 font-mono text-[11px] font-medium leading-none tracking-[0.02em] text-body">
+                    hub
+                  </span>
                 </div>
                 <Button
                   type="button"
@@ -510,7 +513,7 @@ export function Shell({
         </aside>
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-[4.5rem] shrink-0 items-center gap-3 border-b border-hairline bg-canvas px-4 sm:px-6">
+          <header className="sticky top-0 z-30 flex h-[4.5rem] shrink-0 items-center gap-3 border-b border-hairline-soft bg-canvas/95 backdrop-blur-sm px-4 sm:px-6">
             <Button
               type="button"
               variant="outline"
@@ -534,7 +537,7 @@ export function Shell({
                         ? `/users/${encodeURIComponent(githubUser)}`
                         : "/home"
                     }
-                    className="hidden min-w-0 max-w-[14rem] items-center gap-2 hover:opacity-90 sm:inline-flex"
+                    className="hidden min-w-0 max-w-[14rem] items-center gap-2 rounded-[5px] border border-hairline bg-card py-1 pl-1.5 pr-2.5 shadow-[var(--viewer-shadow-card)] transition-colors hover:border-hairline-strong sm:inline-flex"
                   >
                     {githubAvatar || githubUser ? (
                       <img
@@ -543,13 +546,13 @@ export function Shell({
                           `https://github.com/${encodeURIComponent(githubUser || "")}.png?size=64`
                         }
                         alt=""
-                        width={28}
-                        height={28}
-                        className="h-7 w-7 shrink-0 rounded-full bg-canvas-soft object-cover shadow-[var(--viewer-shadow-pop)]"
+                        width={24}
+                        height={24}
+                        className="h-6 w-6 shrink-0 rounded-[4px] bg-canvas-soft object-cover"
                       />
                     ) : null}
                     <span className="inline-flex min-w-0 items-center gap-1">
-                      <span className="truncate text-sm text-body">
+                      <span className="truncate text-[13px] font-medium text-ink">
                         {displayName}
                       </span>
                       {showOfficial ? <OfficialMark kind="org" /> : null}

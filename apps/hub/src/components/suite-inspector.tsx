@@ -154,87 +154,101 @@ export function SuiteInspector({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 space-y-1">
-          <h1 className="truncate font-mono text-2xl font-semibold tracking-tight text-ink">
-            {suite.suite_run_id}
-          </h1>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
-            {environmentKey ? (
-              <BrandMark
-                mark={{ kind: "catalog", id: environmentKey }}
-                size={16}
+      <div className="blob-panel p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-mute">
+              <span>{datasetId}</span>
+              <span aria-hidden>/</span>
+              <TruncateTip
+                text={shortSuiteId(suite.suite_run_id)}
+                copyValue={suite.suite_run_id}
+                copyable
               />
-            ) : null}
-            <HarnessLabel value={agentText} to={harnessTo} empty="-" />
-            <span className="text-mute" aria-hidden>
-              ·
-            </span>
-            <ModelLabel
-              value={modelText}
-              effort={reasoningEffortFromOverlay(suite.job_overlay)}
-              to={modelTo}
-            />
-            {environment ? (
-              <>
-                <span className="text-mute" aria-hidden>
-                  ·
-                </span>
-                <span className="text-body">{environment}</span>
-              </>
-            ) : null}
+            </div>
+            <h1 className="truncate font-serif text-2xl font-bold tracking-[-0.025em] text-ink">
+              {agentText && modelText
+                ? `${agentText} · ${modelText}`
+                : suite.suite_run_id}
+            </h1>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
+              {environmentKey ? (
+                <BrandMark
+                  mark={{ kind: "catalog", id: environmentKey }}
+                  size={16}
+                />
+              ) : null}
+              <HarnessLabel value={agentText} to={harnessTo} empty="-" />
+              <span className="text-mute" aria-hidden>
+                ·
+              </span>
+              <ModelLabel
+                value={modelText}
+                effort={reasoningEffortFromOverlay(suite.job_overlay)}
+                to={modelTo}
+              />
+              {environment ? (
+                <>
+                  <span className="text-mute" aria-hidden>
+                    ·
+                  </span>
+                  <span className="font-mono text-xs text-body">{environment}</span>
+                </>
+              ) : null}
+            </div>
           </div>
-          <div className="text-xs text-mute">
-            <span className="tabular-nums text-ink">
+          {canManage || canDetachPerformance ? (
+            <div className="flex shrink-0 items-center gap-0.5">
+              <ResultOwnerOps
+                kind="suite"
+                resultId={suite.suite_run_id}
+                visibility={suite.visibility}
+                complete={suite.complete}
+                boundKind={suite.bound_kind}
+                boardListed={suite.board_listed}
+                jobOverlay={suite.job_overlay}
+                canManage={canManage}
+                canDetachPerformance={canDetachPerformance}
+                onRemovePerformance={onRemovePerformance}
+                variant="delete"
+                token={getToken()}
+                onDeleted={() => onSuiteDeleted?.(suite.suite_run_id)}
+              />
+            </div>
+          ) : null}
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-dashed border-hairline-strong pt-4 sm:grid-cols-4">
+          <div>
+            <div className="font-mono text-[10.5px] text-mute">Pass rate</div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-link">
               {suite.pass_rate == null
                 ? "-"
                 : `${(Number(suite.pass_rate) * 100).toFixed(1)}%`}
-            </span>
-            {" · mean "}
-            <span className="tabular-nums text-ink">
+            </div>
+          </div>
+          <div>
+            <div className="font-mono text-[10.5px] text-mute">Mean score</div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
               {formatScore(suite.mean_score)}
-            </span>
-            {nPass != null && nTasks != null ? (
-              <>
-                {" · "}
-                <span className="tabular-nums text-ink">
-                  {nPass}/{nTasks}
-                </span>
-              </>
-            ) : nTasks != null ? (
-              <>
-                {" · "}
-                <span className="tabular-nums text-ink">{nTasks}</span>
-                {" tasks"}
-              </>
-            ) : null}
-            {" · "}
-            <TruncateTip
-              text={shortSuiteId(suite.suite_run_id)}
-              copyValue={suite.suite_run_id}
-              copyable
-            />
+            </div>
+          </div>
+          <div>
+            <div className="font-mono text-[10.5px] text-mute">Tasks</div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">
+              {nPass != null && nTasks != null
+                ? `${nPass}/${nTasks}`
+                : nTasks != null
+                  ? String(nTasks)
+                  : "-"}
+            </div>
+          </div>
+          <div>
+            <div className="font-mono text-[10.5px] text-mute">Environment</div>
+            <div className="mt-1 font-mono text-sm font-medium text-ink">
+              {environment || "-"}
+            </div>
           </div>
         </div>
-        {canManage || canDetachPerformance ? (
-          <div className="flex shrink-0 items-center gap-0.5">
-            <ResultOwnerOps
-              kind="suite"
-              resultId={suite.suite_run_id}
-              visibility={suite.visibility}
-              complete={suite.complete}
-              boundKind={suite.bound_kind}
-              boardListed={suite.board_listed}
-              jobOverlay={suite.job_overlay}
-              canManage={canManage}
-              canDetachPerformance={canDetachPerformance}
-              onRemovePerformance={onRemovePerformance}
-              variant="delete"
-              token={getToken()}
-              onDeleted={() => onSuiteDeleted?.(suite.suite_run_id)}
-            />
-          </div>
-        ) : null}
       </div>
       <UnderlineTabs
         ariaLabel="Suite details"
@@ -267,7 +281,7 @@ export function SuiteInspector({
               No plugins recorded for this job.
             </p>
           ) : (
-            <ul className="divide-y divide-hairline rounded-[14px] border border-hairline bg-canvas">
+            <ul className="blob-panel divide-y divide-hairline-soft overflow-hidden">
               {plugins.map((p) => {
                 const bundled = pluginCatalog.some(
                   (row) => row.dataset_id === p.plugin_id && row.builtin,
@@ -276,7 +290,7 @@ export function SuiteInspector({
                   <li key={p.plugin_id}>
                     <Link
                       to={`/plugins/${encodeDatasetId(p.plugin_id)}`}
-                      className="flex items-center justify-between gap-3 px-3 py-2 text-sm transition-colors duration-200 ease-smooth hover:bg-canvas-soft"
+                      className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm transition-colors duration-150 ease-smooth hover:bg-row-hover"
                     >
                       <span
                         className={`inline-flex min-w-0 items-center gap-1.5 ${INTERNAL_LINK_CLASS}`}

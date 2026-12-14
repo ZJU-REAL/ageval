@@ -9,7 +9,7 @@ import {
 
 export type GroupedTableGroup = {
   id: string;
-  head: (count: number) => ReactNode;
+  head: (count: number, index?: number) => ReactNode;
   count: number;
   /** Omit for a non-table body (waffle / Pareto). */
   columns?: ReactNode;
@@ -105,7 +105,7 @@ export function GroupedTables({
             if (el) headEls.current.set(group.id, el);
             else headEls.current.delete(group.id);
           }}
-          head={group.head(group.count)}
+          head={group.head(group.count, i)}
           columns={group.columns}
           colgroup={group.colgroup}
         >
@@ -125,7 +125,7 @@ function PinnedGroupSwap({
   id: string;
   count: number;
   order: string[];
-  head: (count: number) => ReactNode;
+  head: (count: number, index?: number) => ReactNode;
 }) {
   const liveRef = useRef({ id, count });
   const [live, setLive] = useState({ id, count });
@@ -160,7 +160,7 @@ function PinnedGroupSwap({
           className="pointer-events-none absolute inset-x-0 top-0"
           style={{ ["--lab-dy" as string]: dir > 0 ? "-8px" : "8px" }}
         >
-          {head(exit.count)}
+          {head(exit.count, Math.max(0, order.indexOf(exit.id)))}
         </div>
       ) : null}
       <div
@@ -168,7 +168,7 @@ function PinnedGroupSwap({
         data-ageval-lab-in=""
         style={{ ["--lab-dy" as string]: dir > 0 ? "8px" : "-8px" }}
       >
-        {head(live.count)}
+        {head(live.count, Math.max(0, order.indexOf(live.id)))}
       </div>
     </div>
   );
@@ -194,11 +194,11 @@ function GroupSection({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className={first ? undefined : "mt-8"}>
+    <section id={id} className={first ? undefined : "mt-9"}>
       <div
         ref={onHead}
         inert={pinned ? true : undefined}
-        className={pinned ? "invisible pb-2" : "pb-2"}
+        className={pinned ? "invisible pb-2.5" : "pb-2.5"}
       >
         {head}
       </div>

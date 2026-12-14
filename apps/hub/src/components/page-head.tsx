@@ -49,12 +49,12 @@ export function PageHead({ title, sub, actions }: PageHeadProps) {
           <div className="min-w-0">
             <p
               aria-hidden
-              className="truncate text-lg font-semibold leading-6 tracking-tight text-ink"
+              className="truncate font-serif text-[23px] font-bold leading-7 tracking-[-0.024em] text-ink"
             >
               {title}
             </p>
             {sub ? (
-              <div className="mt-1 min-w-0 text-[13px] leading-4 text-body">
+              <div className="mt-0.5 min-w-0 text-[13px] leading-4 text-body">
                 {sub}
               </div>
             ) : null}

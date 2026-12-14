@@ -254,7 +254,7 @@ export function PluginDetailPage() {
               value={release?.display_name?.trim() || packageParts.name}
               prefix={packageParts.org ? `${packageParts.org}/` : null}
               canEdit={Boolean(token && canEditName && release && !builtin)}
-              headingClassName="text-xl font-semibold tracking-tight text-ink"
+              headingClassName="font-serif text-2xl font-bold tracking-[-0.024em] text-ink"
               beforeTitle={
                 builtin && release ? (
                   <BrandMark mark={markFromPackage(release)} size={24} />

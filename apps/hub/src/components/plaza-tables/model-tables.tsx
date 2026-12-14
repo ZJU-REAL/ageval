@@ -105,8 +105,8 @@ export function PlazaModelTables({
     return {
       id: lab || "unmatched",
       count: sorted.length,
-      head: (count: number) => (
-        <LabGroupHead lab={lab} name={name} count={count} />
+      head: (count: number, index?: number) => (
+        <LabGroupHead lab={lab} name={name} count={count} index={index} />
       ),
       columns: (
         <>

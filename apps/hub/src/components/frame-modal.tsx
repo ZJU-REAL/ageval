@@ -56,7 +56,7 @@ export function FrameModal({
         data-ageval-pop=""
         className={cn(
           "flex h-[min(92vh,900px)] w-[min(1120px,calc(100vw-1.5rem))] flex-col overflow-visible",
-          "rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)]",
+          "rounded-[8px] border border-hairline bg-card shadow-[var(--viewer-shadow-pop)]",
         )}
         onClick={(event) => event.stopPropagation()}
       >

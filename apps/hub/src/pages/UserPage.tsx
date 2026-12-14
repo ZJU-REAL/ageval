@@ -143,7 +143,7 @@ export function UserPage() {
               />
             ) : null}
             <div className="min-w-0">
-              <h1 className="text-2xl font-semibold tracking-tight text-ink inline-flex items-center gap-1.5 min-w-0">
+              <h1 className="font-serif text-2xl font-bold tracking-[-0.024em] text-ink inline-flex items-center gap-1.5 min-w-0">
                 <span className="truncate">{title}</span>
                 {user.official ? <OfficialMark kind="org" /> : null}
                 {user.maintainer ? <MaintainerMark /> : null}
@@ -269,7 +269,7 @@ function UserPackageSection({
     <section className="space-y-2">
       <h2 className="text-sm font-medium text-ink">{title}</h2>
       {rows.length === 0 ? (
-        <div className="rounded-[14px] border border-dashed border-hairline/70 p-6 text-sm text-mute">
+        <div className="rounded-[7px] border border-dashed border-hairline bg-card/60 p-6 text-sm text-mute">
           {empty}
         </div>
       ) : (kind === "plugin" || kind === "agent") && onOpen ? (

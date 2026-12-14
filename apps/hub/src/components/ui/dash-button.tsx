@@ -83,7 +83,7 @@ export function DashButton({
         <span className="min-h-0 overflow-hidden">
           <span
             role="listbox"
-            className="block max-h-56 overflow-y-auto rounded-[8px] border border-hairline bg-canvas py-1 shadow-[var(--viewer-shadow-pop)]"
+            className="block max-h-56 overflow-y-auto rounded-[7px] border border-hairline bg-card py-1 shadow-[var(--viewer-shadow-pop)]"
           >
             {menu}
           </span>

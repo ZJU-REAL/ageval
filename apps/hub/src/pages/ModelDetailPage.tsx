@@ -127,7 +127,7 @@ export function ModelDetailPage() {
             <LabMark lab={lab} size={36} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-xl font-semibold tracking-tight text-ink">
+                <h2 className="font-serif text-2xl font-bold tracking-[-0.024em] text-ink">
                   {info.name}
                 </h2>
                 {badges.length ? <ModalityMarks kinds={badges} /> : null}
