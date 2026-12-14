@@ -72,7 +72,7 @@ export function JobsTable({
         wrapClassName="overflow-visible"
         className="w-max min-w-full table-fixed border-separate border-spacing-0"
       >
-        <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-canvas-soft">
+        <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-thead">
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-8 pr-0">
               <JobCheck

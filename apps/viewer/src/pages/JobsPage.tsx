@@ -81,7 +81,7 @@ export function JobsPage() {
         ) : board.loading ? (
           <LoadingState label="Loading jobs" />
         ) : board.error ? (
-          <div className="blob-panel bg-canvas-soft p-4 text-sm">
+          <div className="blob-panel p-4 text-sm">
             <p className="text-error font-medium">Could not load jobs</p>
             <p className="mt-1 text-xs text-body">{board.error}</p>
           </div>

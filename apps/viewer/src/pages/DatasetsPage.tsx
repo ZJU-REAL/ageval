@@ -2,6 +2,7 @@ import { FolderOpen, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { ChapterGroupHead } from "@ageval/shared/components/chapter-head";
 import { EmptyState } from "@ageval/shared/components/empty-state";
 import { Shell } from "@/components/layout";
 import {
@@ -70,15 +71,17 @@ export function DatasetsPage() {
         ) : rows.length === 0 ? (
           <EmptyState icon={FolderOpen} title="No matches" caption="Try another name." />
         ) : (
-          <div className="flex flex-col gap-8">
-            {groups.map((group) => (
+          <div className="flex flex-col gap-9">
+            {groups.map((group, idx) => (
               <section key={group.org}>
-                <h2 className="sticky top-[var(--viewer-stick-top,0px)] z-[15] flex h-9 items-center gap-2 bg-canvas text-base font-semibold text-ink">
-                  <span className="min-w-0 truncate">{group.org}</span>
-                  <span className="ml-auto text-xs font-normal text-mute tabular-nums">
-                    {group.rows.length}
-                  </span>
-                </h2>
+                <div className="sticky top-[var(--viewer-stick-top,0px)] z-[15] flex h-10 items-center bg-canvas pb-1">
+                  <ChapterGroupHead
+                    index={idx}
+                    title={group.org}
+                    count={group.rows.length}
+                    className="w-full"
+                  />
+                </div>
                 <div className="blob-panel">
                   <Table
                     wrapClassName="overflow-visible"

@@ -30,11 +30,11 @@ export function HackBody({ report }: { report: Record<string, unknown> }) {
     <>
       <div
         className={cn(
-          "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2",
-          hasDetails && "border-b border-hairline",
+          "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 bg-thead px-4 py-2.5",
+          hasDetails && "border-b border-dashed border-hairline",
         )}
       >
-        <h3 className="text-sm font-medium text-ink">Hack</h3>
+        <h3 className="font-serif text-[16px] font-bold tracking-[-0.02em] text-ink">Hack</h3>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="inline-flex items-center gap-1.5 text-sm font-medium">
             <StatusMark tone={decided.tone} />
@@ -58,8 +58,8 @@ export function ReviewBody({ findings }: { findings: unknown[] }) {
   const rows = findings.filter(isRecord);
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-hairline px-3 py-2">
-        <h3 className="text-sm font-medium text-ink">Review</h3>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-dashed border-hairline bg-thead px-4 py-2.5">
+        <h3 className="font-serif text-[16px] font-bold tracking-[-0.02em] text-ink">Review</h3>
         <span className="inline-flex items-baseline gap-1.5">
           <span className="text-sm text-mute">Findings</span>
           <span className="text-sm font-medium tabular-nums text-ink">{rows.length}</span>

@@ -123,7 +123,7 @@ function PackageBrowser({ loader }: { loader: Loader }) {
     <Shell>
       <div className="flex flex-1 flex-col gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+          <h1 className="font-serif text-2xl font-bold tracking-[-0.024em] text-ink">{title}</h1>
           {sourceLabel ? <p className="mt-1 text-sm text-mute">{sourceLabel}</p> : null}
           {detail?.description ? (
             <div className="mt-2">
@@ -139,7 +139,7 @@ function PackageBrowser({ loader }: { loader: Loader }) {
           <>
             {detail?.kind === "plugin" ? (
               <section className="space-y-2">
-                <h2 className="text-sm font-medium text-ink">Declared slots</h2>
+                <h2 className="font-serif text-lg font-bold tracking-[-0.02em] text-ink">Declared slots</h2>
                 <PluginSlotTimeline
                   declared={declared}
                   files={filePaths}

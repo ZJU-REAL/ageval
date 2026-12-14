@@ -37,7 +37,7 @@ function AnalysisArticle({ item }: { item: AnalysisReport }) {
   }
   return (
     <article className="blob-panel space-y-2 p-4">
-      <h3 className="text-sm font-medium text-ink">{analyzerTitle(item.analyzer)}</h3>
+      <h3 className="font-serif text-[16px] font-bold tracking-[-0.02em] text-ink">{analyzerTitle(item.analyzer)}</h3>
       <AnalysisBody item={item} />
     </article>
   );

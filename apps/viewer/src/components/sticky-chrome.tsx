@@ -36,10 +36,6 @@ export function StickyChrome({ children }: { children: ReactNode }) {
   );
 }
 
-/** Column labels sit under the sticky search bar. */
-export const STICKY_HEAD =
-  "[&_th]:sticky [&_th]:top-[var(--viewer-stick-top,0px)] [&_th]:z-10 [&_th]:bg-canvas-soft";
-
 /** Column labels sit under a pinned organization heading. */
 export const STICKY_HEAD_UNDER_GROUP =
-  "[&_th]:sticky [&_th]:top-[calc(var(--viewer-stick-top,0px)+2.25rem)] [&_th]:z-10 [&_th]:bg-canvas-soft";
+  "[&_th]:sticky [&_th]:top-[calc(var(--viewer-stick-top,0px)+2.5rem)] [&_th]:z-10 [&_th]:bg-thead";

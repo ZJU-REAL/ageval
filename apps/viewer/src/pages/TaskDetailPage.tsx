@@ -95,7 +95,7 @@ export function TaskDetailPage() {
 
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">{taskId}</h1>
+            <h1 className="font-mono text-2xl font-semibold tracking-tight text-ink">{taskId}</h1>
             <p className="text-xs text-mute mt-1 flex flex-wrap items-center gap-x-1.5">
               {meta.agent ? <span>{meta.agent}</span> : null}
               {meta.model ? (
@@ -147,9 +147,9 @@ export function TaskDetailPage() {
               </TableHeader>
               <TableBody>
                 {visibleTrials.map((tr) => {
-                  const bad =
-                    (tr.status || "").toUpperCase() === "ERROR" ||
-                    (tr.status || "").toUpperCase() === "FAIL";
+                  const statusUpper = (tr.status || "").toUpperCase();
+                  const bad = statusUpper === "ERROR" || statusUpper === "FAIL";
+                  const pass = statusUpper === "PASS";
                   const rid = tr.run_id || tr.trial_id || task?.run_id || "";
                   // Open when we have a run id (detail page handles missing evidence)
                   const openable = Boolean(rid);
@@ -207,10 +207,20 @@ export function TaskDetailPage() {
                           copyable
                         />
                       </TableCell>
-                      <TableCell className={bad ? "text-error" : "text-body"}>
+                      <TableCell>
                         <span className="inline-flex items-center gap-1.5">
-                          {tr.status || "-"}
-                          {(tr.status || "").toUpperCase() === "ERROR" ? (
+                          <span
+                            className={
+                              bad
+                                ? "inline-flex items-center rounded-[4px] border border-error/40 bg-error-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-error"
+                                : pass
+                                  ? "inline-flex items-center rounded-[4px] border border-link/40 bg-link-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-link"
+                                  : "font-mono text-xs text-body"
+                            }
+                          >
+                            {tr.status || "-"}
+                          </span>
+                          {statusUpper === "ERROR" ? (
                             <ErrorInfo error={tr.error} />
                           ) : null}
                         </span>

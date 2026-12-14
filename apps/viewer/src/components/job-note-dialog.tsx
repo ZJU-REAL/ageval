@@ -42,11 +42,11 @@ export function JobNoteDialog({ job, initialNote, onClose, onSave }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-lg rounded-[14px] border border-hairline bg-canvas shadow-[var(--viewer-shadow-pop)]"
+        className="w-full max-w-lg rounded-[8px] border border-hairline bg-card shadow-[var(--viewer-shadow-pop)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="border-b border-hairline px-4 py-3">
-          <h2 id={titleId} className="text-sm font-medium text-ink">
+        <div className="border-b border-hairline-soft px-4 py-3">
+          <h2 id={titleId} className="font-serif text-[18px] font-bold tracking-[-0.02em] text-ink">
             Note
           </h2>
           <p className="mt-1 text-xs text-mute truncate">
@@ -72,7 +72,7 @@ export function JobNoteDialog({ job, initialNote, onClose, onSave }: Props) {
             {text.length}/{NOTE_MAX} · stays in this browser
           </p>
         </div>
-        <div className="flex justify-end gap-2 border-t border-hairline px-4 py-3">
+        <div className="flex justify-end gap-2 border-t border-hairline-soft px-4 py-3">
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>

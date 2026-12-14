@@ -38,7 +38,7 @@ export function JobDetailPage() {
 
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">{jobId}</h1>
+            <h1 className="font-mono text-2xl font-semibold tracking-tight text-ink">{jobId}</h1>
             {job && (
               <p className="text-xs text-mute mt-1 flex flex-wrap items-center gap-x-1.5">
                 {job.agent_label ? <span>{job.agent_label}</span> : null}
@@ -111,7 +111,7 @@ export function JobDetailPage() {
 
         {detail.overlayPrefixes.length ? (
           <section className="space-y-2">
-            <h2 className="text-sm font-medium text-ink">Published files</h2>
+            <h2 className="font-serif text-lg font-bold tracking-[-0.02em] text-ink">Published files</h2>
             <p className="text-xs text-mute">
               Declared <code className="font-mono">overlays:</code> from this
               job binding. Files are read from the opened Dataset root.

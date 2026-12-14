@@ -2,10 +2,13 @@ import { Bot, Puzzle, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { BrandMark } from "@ageval/shared/components/brand-mark";
+import {
+  CatalogWaterfallCard,
+  CatalogWaterfallGrid,
+} from "@ageval/shared/components/catalog-waterfall";
 import { EmptyState, LoadingState } from "@ageval/shared/components/empty-state";
-import { Shell } from "@/components/layout";
-import { STICKY_HEAD, StickyChrome } from "@/components/sticky-chrome";
-import { useDocumentTitle } from "@/lib/document-title";
+import { metaChipClass } from "@ageval/shared/components/ui/button";
 import { Input } from "@ageval/shared/components/ui/input";
 import {
   Select,
@@ -15,14 +18,14 @@ import {
   SelectValue,
 } from "@ageval/shared/components/ui/select";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@ageval/shared/components/ui/table";
+  resolveEntityMark,
+  resolveMechanismMark,
+} from "@ageval/shared/lib/brand-marks";
+import { cn } from "@ageval/shared/lib/utils";
+import { Shell } from "@/components/layout";
+import { StickyChrome } from "@/components/sticky-chrome";
 import { fetchAgents, fetchPlugins, type CatalogItem } from "@/lib/api";
+import { useDocumentTitle } from "@/lib/document-title";
 import { catalogPath } from "@/lib/routes";
 
 function plainDescription(text: string | null | undefined): string {
@@ -35,7 +38,17 @@ function sourceLabel(source: string): string {
   return source;
 }
 
-function CatalogTable({
+function catalogItemMark(row: CatalogItem) {
+  const key = resolveMechanismMark(row.id) || resolveMechanismMark(row.label);
+  return resolveEntityMark({
+    iconKey: key,
+    displayName: row.label || row.id,
+    packageId: row.id,
+    builtin: row.source === "builtin",
+  });
+}
+
+function CatalogGridPage({
   title,
   kind,
   load,
@@ -51,6 +64,7 @@ function CatalogTable({
   const [q, setQ] = useState("");
   const [source, setSource] = useState("all");
   const icon = kind === "plugins" ? Puzzle : Bot;
+  const singular = kind === "plugins" ? "plugin" : "agent";
   useDocumentTitle(title);
 
   useEffect(() => {
@@ -119,39 +133,46 @@ function CatalogTable({
         ) : filtered.length === 0 ? (
           <EmptyState icon={icon} title="No matches" caption="Try another name." />
         ) : (
-          <div className="blob-panel">
-            <Table wrapClassName="overflow-visible" className="border-separate border-spacing-0">
-              <TableHeader className={STICKY_HEAD}>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Name</TableHead>
-                  <TableHead>Description</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filtered.map((row) => (
-                  <TableRow
+          <>
+            <CatalogWaterfallGrid>
+              {filtered.map((row, index) => {
+                const builtin = row.source === "builtin";
+                const desc = plainDescription(row.description);
+                return (
+                  <CatalogWaterfallCard
                     key={`${row.source}:${row.id}:${row.version}`}
-                    className="cursor-pointer"
-                    tabIndex={0}
-                    role="link"
-                    onClick={() => navigate(catalogPath(kind, row.source, row.id, row.version))}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        navigate(catalogPath(kind, row.source, row.id, row.version));
-                      }
-                    }}
-                  >
-                    <TableCell className="text-ink">{row.label || row.id}</TableCell>
-                    <TableCell className="max-w-[36rem] text-sm text-body">
-                      <span className="line-clamp-2" title={plainDescription(row.description) || undefined}>
-                        {plainDescription(row.description) || "-"}
+                    index={index}
+                    title={row.label || row.id}
+                    mark={<BrandMark mark={catalogItemMark(row)} size={24} />}
+                    description={desc || null}
+                    fallbackDescription={`ageval.${singular}/1 package`}
+                    footerLeft={
+                      <span
+                        className={cn(
+                          metaChipClass,
+                          builtin && "border-link/35 bg-link-soft text-link",
+                        )}
+                      >
+                        {sourceLabel(row.source)}
                       </span>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                    }
+                    footerRight={
+                      <span className="shrink-0 font-mono text-[11px] leading-none tabular-nums text-mute">
+                        {row.version ? `v${row.version}` : row.id}
+                      </span>
+                    }
+                    onOpen={() =>
+                      navigate(catalogPath(kind, row.source, row.id, row.version))
+                    }
+                  />
+                );
+              })}
+            </CatalogWaterfallGrid>
+            <p className="mt-3 font-mono text-xs text-mute tabular-nums">
+              {filtered.length} {singular}
+              {filtered.length === 1 ? "" : "s"}
+            </p>
+          </>
         )}
       </div>
     </Shell>
@@ -159,9 +180,9 @@ function CatalogTable({
 }
 
 export function PluginsPage() {
-  return <CatalogTable title="Plugins" kind="plugins" load={fetchPlugins} />;
+  return <CatalogGridPage title="Plugins" kind="plugins" load={fetchPlugins} />;
 }
 
 export function AgentsPage() {
-  return <CatalogTable title="Agents" kind="agents" load={fetchAgents} />;
+  return <CatalogGridPage title="Agents" kind="agents" load={fetchAgents} />;
 }
