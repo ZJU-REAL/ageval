@@ -7,13 +7,22 @@ import { Outcome } from "./outcome";
 export function OutcomeStrip({ trial }: { trial: Trial }) {
   const status = (trial.status || "").toUpperCase();
   const bad = status === "ERROR" || status === "FAIL" || Boolean(trial.error);
+  const pass = status === "PASS" && !trial.error;
 
   return (
     <>
       <div className="grid grid-cols-2 gap-3 blob-panel p-4 sm:grid-cols-4">
         <Outcome label="Status">
           <span className="inline-flex items-center gap-1.5">
-            <span className={bad ? "text-error font-medium" : "text-ink font-medium"}>
+            <span
+              className={
+                bad
+                  ? "inline-flex items-center rounded-[4px] border border-error/40 bg-error-soft px-2 py-0.5 font-mono text-xs font-semibold text-error"
+                  : pass
+                    ? "inline-flex items-center rounded-[4px] border border-link/40 bg-link-soft px-2 py-0.5 font-mono text-xs font-semibold text-link"
+                    : "font-mono text-sm font-medium text-ink"
+              }
+            >
               {status || "-"}
             </span>
             {status === "ERROR" ? <ErrorInfo error={trial.error} /> : null}

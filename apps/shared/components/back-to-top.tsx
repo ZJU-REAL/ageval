@@ -90,7 +90,7 @@ export function BackToTop() {
     <div
       inert={shown ? undefined : true}
       className={cn(
-        "fixed bottom-6 right-4 z-30 rounded-[8px] shadow-[var(--viewer-shadow-pop)] transition-opacity duration-200 ease-smooth motion-reduce:transition-none sm:right-6",
+        "fixed bottom-6 right-4 z-30 rounded-[5px] shadow-[var(--viewer-shadow-pop)] transition-opacity duration-200 ease-smooth motion-reduce:transition-none sm:right-6",
         shown ? "opacity-100" : "pointer-events-none opacity-0",
       )}
     >

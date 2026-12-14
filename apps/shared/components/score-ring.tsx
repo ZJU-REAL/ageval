@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 
 import { cn } from "@ageval/shared/lib/utils";
 
-const SIZE = 16;
-const STROKE = 2.5;
+const SIZE = 17;
+const STROKE = 2.4;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
@@ -17,16 +17,16 @@ function scoreRatio(
 }
 
 /**
- * Linear mix from a pale link tint to solid theme blue.
- * Nearby scores stay apart, so one column reads as a range.
+ * Linear mix from pale pine-teal tint to full editorial tone.
+ * Nearby scores stay apart, so one column reads as a clean range.
  */
 function scoreInk(ratio: number): string {
-  const strength = Math.round((0.2 + 0.8 * ratio) * 100);
-  return `color-mix(in srgb, var(--color-link) ${strength}%, transparent)`;
+  const strength = Math.round((0.38 + 0.62 * ratio) * 100);
+  return `color-mix(in srgb, var(--metric-color, var(--viewer-tone-setup)) ${strength}%, transparent)`;
 }
 
 /**
- * Observational 0–1 score as an IKB arc to the left of the number.
+ * Observational 0–1 score as an archival pine-teal arc to the left of the number.
  * Arc length and ink both follow the score. Missing values render the label only.
  */
 export function ScoreRing({
@@ -49,7 +49,12 @@ export function ScoreRing({
   const filled = ratio * CIRCUMFERENCE;
 
   return (
-    <span className={cn("inline-flex items-center gap-1.5", className)}>
+    <span
+      className={cn(
+        "inline-flex items-center gap-2 font-mono text-[13px] font-medium tabular-nums text-ink",
+        className,
+      )}
+    >
       <svg
         width={SIZE}
         height={SIZE}
@@ -84,7 +89,7 @@ export function ScoreRing({
 }
 
 /**
- * Same 0–1 score as a near-rectangle. Length and ink both follow the score.
+ * Same 0–1 score as a crisp archival progress bar. Length and ink follow the score.
  * Missing values render the label only.
  */
 export function ScoreBar({
@@ -104,9 +109,14 @@ export function ScoreBar({
   }
 
   return (
-    <span className={cn("inline-flex items-center gap-1.5", className)}>
+    <span
+      className={cn(
+        "inline-flex items-center gap-2 font-mono text-[13px] tabular-nums text-body",
+        className,
+      )}
+    >
       <span
-        className="relative h-2.5 w-16 shrink-0 overflow-hidden rounded-[2px] border border-hairline"
+        className="relative h-[7px] w-14 shrink-0 overflow-hidden rounded-[2px] border border-hairline bg-card"
         aria-hidden
       >
         <span

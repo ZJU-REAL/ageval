@@ -428,7 +428,7 @@ export function LeaderboardPareto({
                 y={H - 28}
                 textAnchor="middle"
                 fontSize={11}
-                className="fill-ink stroke-canvas font-sans"
+                className="fill-ink stroke-card font-sans"
                 strokeWidth={4}
                 paintOrder="stroke"
               >
@@ -439,7 +439,7 @@ export function LeaderboardPareto({
                 y={hy + 4}
                 textAnchor="end"
                 fontSize={11}
-                className="fill-ink stroke-canvas font-sans"
+                className="fill-ink stroke-card font-sans"
                 strokeWidth={4}
                 paintOrder="stroke"
               >
@@ -488,7 +488,7 @@ export function LeaderboardPareto({
                   textAnchor={pose.textAnchor}
                   fontSize={fontPx}
                   opacity={op}
-                  className="fill-body stroke-canvas font-sans"
+                  className="fill-body stroke-card font-sans"
                   strokeWidth={3 * unit}
                   paintOrder="stroke"
                 >

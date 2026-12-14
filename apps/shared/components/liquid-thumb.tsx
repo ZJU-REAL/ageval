@@ -72,7 +72,7 @@ export function LiquidThumb({
       <span
         aria-hidden
         className={cn(
-          "pointer-events-none absolute top-0 left-0 rounded-[8px]",
+          "pointer-events-none absolute top-0 left-0 rounded-[5px]",
           ready &&
             "motion-safe:transition-[transform,width,height] motion-safe:duration-200 motion-safe:ease-glide",
           className,

@@ -20,7 +20,7 @@ export const DropdownMenuContent = React.forwardRef<
       sideOffset={sideOffset}
       data-ageval-menu=""
       className={cn(
-        "z-[70] min-w-[8rem] overflow-hidden rounded-[14px] border border-hairline bg-canvas p-1 text-ink shadow-[var(--viewer-shadow-pop)]",
+        "z-[70] min-w-[8rem] overflow-hidden rounded-[7px] border border-hairline bg-card p-1 text-ink shadow-[var(--viewer-shadow-pop)]",
         className,
       )}
       {...props}
@@ -37,7 +37,7 @@ export const DropdownMenuItem = React.forwardRef<
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-sm outline-none transition-colors duration-200 ease-smooth data-[highlighted]:bg-canvas-soft focus:bg-canvas-soft data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+      "relative flex cursor-pointer select-none items-center gap-2 rounded-[5px] px-2.5 py-1.5 text-sm outline-none transition-colors duration-200 ease-smooth data-[highlighted]:bg-canvas-soft focus:bg-canvas-soft data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
       className,
     )}
     {...props}
@@ -56,7 +56,7 @@ export const DropdownMenuCheckboxItem = React.forwardRef<
   <DropdownMenuPrimitive.CheckboxItem
     ref={ref}
     className={cn(
-      "relative flex cursor-pointer select-none items-center rounded-[8px] py-1.5 pl-8 pr-2 text-sm outline-none",
+      "relative flex cursor-pointer select-none items-center rounded-[5px] py-1.5 pl-8 pr-2 text-sm outline-none",
       "transition-colors duration-200 ease-smooth",
       "data-[highlighted]:bg-canvas-soft focus:bg-canvas-soft",
       "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
@@ -82,7 +82,7 @@ export const DropdownMenuSeparator = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DropdownMenuPrimitive.Separator
     ref={ref}
-    className={cn("-mx-1 my-1 h-px bg-hairline", className)}
+    className={cn("-mx-1 my-1 h-px bg-hairline-soft", className)}
     {...props}
   />
 ));

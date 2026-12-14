@@ -10,7 +10,7 @@ export const SelectValue = SelectPrimitive.Value;
 
 /** Scan trigger. Copy this; do not draw a second height, radius, or focus ring. */
 export const scanTriggerClass =
-  "group flex h-9 select-none items-center justify-between gap-2 rounded-[8px] border border-hairline bg-canvas px-3.5 text-sm text-ink squish focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/40 disabled:cursor-not-allowed disabled:opacity-50";
+  "group flex h-9 select-none items-center justify-between gap-2 rounded-[5px] border border-hairline bg-card px-3.5 text-sm text-ink squish hover:border-hairline-strong focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/40 disabled:cursor-not-allowed disabled:opacity-50";
 
 export const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
@@ -44,7 +44,7 @@ export const SelectContent = React.forwardRef<
       ref={ref}
       data-ageval-menu=""
       className={cn(
-        "z-[70] min-w-[8rem] overflow-hidden rounded-[14px] border border-hairline bg-canvas text-ink shadow-[var(--viewer-shadow-pop)]",
+        "z-[70] min-w-[8rem] overflow-hidden rounded-[7px] border border-hairline bg-card text-ink shadow-[var(--viewer-shadow-pop)]",
         "max-h-[min(24rem,var(--radix-select-content-available-height,24rem))]",
         className,
       )}
@@ -72,7 +72,7 @@ export const SelectItem = React.forwardRef<
   <SelectPrimitive.Item
     ref={ref}
     className={cn(
-      "relative flex w-full cursor-pointer select-none items-center gap-2 rounded-[8px] py-1.5 pl-8 pr-2 text-sm outline-none",
+      "relative flex w-full cursor-pointer select-none items-center gap-2 rounded-[5px] py-1.5 pl-8 pr-2 text-sm outline-none",
       "transition-colors duration-200 ease-smooth",
       "data-[highlighted]:bg-canvas-soft data-[state=checked]:bg-canvas-soft-2",
       "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",

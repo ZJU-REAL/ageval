@@ -40,7 +40,7 @@ function TrajectorySkeleton() {
     <div className="space-y-2" aria-hidden>
       {[0, 1, 2].map((i) => (
         <div key={i} className="blob-panel overflow-clip">
-          <div className="border-b border-hairline bg-canvas px-3 pt-3 pb-1.5">
+          <div className="border-b border-dashed border-hairline bg-thead px-3 pt-3 pb-1.5">
             <div className="h-3 w-24 rounded-[4px] bg-canvas-soft-2" />
           </div>
           <div className="space-y-2 px-4 py-2">

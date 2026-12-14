@@ -74,7 +74,7 @@ export function TrajectoryOutline({
         // The label slides out to the left. A little extra box, mostly to the
         // right, keeps the pointer inside while the hairlines give way.
         open
-          ? "min-w-[16rem] py-1.5 pl-1.5 pr-3 -my-0.5 -ml-0.5 -mr-2 bg-canvas shadow-[var(--viewer-shadow-pop)]"
+          ? "min-w-[16rem] py-1.5 pl-1.5 pr-3 -my-0.5 -ml-0.5 -mr-2 rounded-[7px] border border-hairline bg-card shadow-[var(--viewer-shadow-pop)]"
           : "p-1",
         "motion-reduce:transition-none",
       )}
@@ -93,7 +93,7 @@ export function TrajectoryOutline({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onJump(item.id)}
                 className={cn(
-                  "flex w-full min-w-0 items-center justify-end overflow-hidden rounded-[8px] px-1",
+                  "flex w-full min-w-0 items-center justify-end overflow-hidden rounded-[5px] px-1",
                   open ? "h-7 gap-2" : "h-3",
                   "motion-safe:transition-[height,background-color] motion-safe:duration-200 motion-safe:ease-smooth",
                   open && active && "bg-canvas-soft",
@@ -125,8 +125,8 @@ export function TrajectoryOutline({
                 {open ? null : (
                   <span
                     className={cn(
-                      "h-0.5 shrink-0 rounded-full",
-                      active ? "bg-ink" : "bg-hairline-strong",
+                      "h-[2.5px] shrink-0 rounded-full",
+                      active ? "bg-accent" : "bg-hairline-strong",
                     )}
                     style={{ width: barWidth(item.weight, minWeight, maxWeight) }}
                   />

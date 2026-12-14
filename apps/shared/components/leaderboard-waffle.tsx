@@ -11,8 +11,8 @@ import {
 import { cn, displayLabelsFromOverlay } from "@ageval/shared/lib/utils";
 
 const KIND_CLASS: Record<TrialKind, string> = {
-  pass: "bg-ink",
-  fail: "bg-canvas-soft-2 border border-hairline",
+  pass: "bg-link",
+  fail: "bg-canvas-soft-2 border border-hairline-strong",
   error: "bg-error",
 };
 
@@ -86,7 +86,7 @@ export function LeaderboardWaffle({
           className="grid w-max min-w-full"
           style={{ gridTemplateColumns: columns }}
         >
-          <div className="sticky top-0 left-0 z-20 border-b border-r border-hairline bg-canvas" />
+          <div className="sticky top-0 left-0 z-20 border-b border-dashed border-b-hairline-strong border-r border-r-hairline-soft bg-thead" />
           {ranked.map((suite) => {
             const labels = displayLabelsFromOverlay(suite.job_overlay);
             const model = labels.model || suite.model_label || "—";
@@ -105,7 +105,7 @@ export function LeaderboardWaffle({
               >
                 <button
                   type="button"
-                  className="sticky top-0 z-10 flex min-w-[4.75rem] flex-col items-center justify-end gap-0.5 border-b border-r border-hairline bg-canvas px-2.5 py-2 text-left text-sm hover:bg-canvas-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70"
+                  className="sticky top-0 z-10 flex min-w-[4.75rem] flex-col items-center justify-end gap-0.5 border-b border-dashed border-b-hairline-strong border-r border-r-hairline-soft bg-thead px-2.5 py-2 text-left text-sm hover:bg-canvas-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70"
                   aria-label={`${harness} ${model}. Click to open suite run`}
                   onClick={() => onOpenSuite?.(suite.suite_run_id)}
                 >
@@ -143,13 +143,13 @@ export function LeaderboardWaffle({
 
 export function WaffleLegend() {
   return (
-    <p className="flex flex-wrap items-center gap-3 text-xs text-body">
+    <p className="flex flex-wrap items-center gap-3.5 font-mono text-[11.5px] text-body">
       <span className="inline-flex items-center gap-1.5">
-        <i className="inline-block h-2.5 w-2.5 rounded-[2px] bg-ink" />
+        <i className="inline-block h-2.5 w-2.5 rounded-[2px] bg-link" />
         pass
       </span>
       <span className="inline-flex items-center gap-1.5">
-        <i className="inline-block h-2.5 w-2.5 rounded-[2px] border border-hairline bg-canvas-soft-2" />
+        <i className="inline-block h-2.5 w-2.5 rounded-[2px] border border-hairline-strong bg-canvas-soft-2" />
         fail
       </span>
       <span className="inline-flex items-center gap-1.5">
@@ -171,7 +171,7 @@ function WaffleTaskRow({
 }) {
   return (
     <>
-      <div className="sticky left-0 z-10 flex min-w-0 items-center overflow-hidden border-b border-r border-hairline bg-canvas px-2.5 py-1.5 text-sm leading-5">
+      <div className="sticky left-0 z-10 flex min-w-0 items-center overflow-hidden border-b border-r border-hairline-soft bg-card px-2.5 py-2 font-mono text-xs leading-5 text-ink">
         <span className="min-w-0 flex-1">
           <TruncateTip className="block w-full" text={taskId} />
         </span>
@@ -184,7 +184,7 @@ function WaffleTaskRow({
         return (
           <div
             key={`${suite.suite_run_id}:${taskId}`}
-            className="flex items-center justify-center gap-1 border-b border-r border-hairline px-2.5 py-1.5"
+            className="flex items-center justify-center gap-1 border-b border-r border-hairline-soft px-2.5 py-2"
           >
             {trials.length === 0 ? (
               <span className="text-xs text-mute">—</span>
@@ -214,7 +214,7 @@ function WaffleTaskRow({
                     <button
                       type="button"
                       className={cn(
-                        "h-2.5 w-2.5 shrink-0 rounded-[2px]",
+                        "h-2.5 w-2.5 shrink-0 rounded-[2px] motion-safe:transition-transform motion-safe:duration-150 motion-safe:hover:scale-125",
                         KIND_CLASS[trial.kind],
                         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70",
                       )}

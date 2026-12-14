@@ -129,14 +129,14 @@ export function ConfirmDialog({
         tabIndex={-1}
         data-ageval-pop=""
         className={cn(
-          "w-full min-w-0 max-w-md overflow-hidden rounded-[14px] border border-hairline bg-canvas p-5 shadow-[var(--viewer-shadow-pop)] outline-none",
+          "w-full min-w-0 max-w-md overflow-hidden rounded-[8px] border border-hairline bg-card p-5 shadow-[var(--viewer-shadow-pop)] outline-none",
           className,
         )}
         onClick={(event) => event.stopPropagation()}
       >
         <h2
           id={titleId}
-          className="text-lg font-semibold tracking-tight text-ink"
+          className="font-serif text-[20px] font-bold tracking-[-0.02em] text-ink"
         >
           {title}
         </h2>
@@ -220,7 +220,7 @@ export function Modal({
         tabIndex={-1}
         data-ageval-pop=""
         className={cn(
-          "flex max-h-[min(90vh,40rem)] w-full min-w-0 max-w-md flex-col overflow-hidden rounded-[14px] border border-hairline bg-canvas p-5 shadow-[var(--viewer-shadow-pop)] outline-none",
+          "flex max-h-[min(90vh,40rem)] w-full min-w-0 max-w-md flex-col overflow-hidden rounded-[8px] border border-hairline bg-card p-5 shadow-[var(--viewer-shadow-pop)] outline-none",
           className,
         )}
         onClick={(event) => event.stopPropagation()}
@@ -228,7 +228,7 @@ export function Modal({
         <div className="flex items-start gap-3">
           <h2
             id={titleId}
-            className="min-w-0 flex-1 text-lg font-semibold tracking-tight text-ink"
+            className="min-w-0 flex-1 font-serif text-[20px] font-bold tracking-[-0.02em] text-ink"
           >
             {title}
           </h2>

@@ -1,15 +1,12 @@
 import { useRef } from "react";
-import { Liquid } from "liquid-gooey";
 import type { LucideIcon } from "lucide-react";
 
 import type { NavGlyph } from "@ageval/shared/components/empty-state";
-import { LiquidThumb, useTrackedRect } from "@ageval/shared/components/liquid-thumb";
-import { liquidGroup } from "@ageval/shared/lib/liquid";
+import { useTrackedRect } from "@ageval/shared/components/liquid-thumb";
 import {
   focusWithoutScroll,
   preventTabFocusScroll,
 } from "@ageval/shared/lib/scroll-port";
-import { quietHoverClass } from "@ageval/shared/components/ui/button";
 import { cn } from "@ageval/shared/lib/utils";
 
 type Item<T extends string> = {
@@ -22,6 +19,10 @@ type Item<T extends string> = {
   iconClassName?: string;
 };
 
+/**
+ * Editorial Field Notes underline tabs: hairline bottom rule with a sliding
+ * terracotta active indicator (matching website landing tabs).
+ */
 export function UnderlineTabs<T extends string>({
   items,
   value,
@@ -46,18 +47,29 @@ export function UnderlineTabs<T extends string>({
   );
 
   return (
-    <Liquid
+    <div
       ref={listRef}
-      {...liquidGroup}
-      fill="var(--viewer-canvas-soft-2)"
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "relative inline-flex flex-wrap gap-0.5 rounded-[8px] bg-canvas p-1",
+        "relative inline-flex flex-wrap items-center gap-1 border-b border-hairline-soft",
         className,
       )}
     >
-      <LiquidThumb bar={bar} ready={ready} />
+      {bar.w > 0 ? (
+        <span
+          aria-hidden
+          className={cn(
+            "pointer-events-none absolute -bottom-px left-0 h-[2px] rounded-full bg-accent",
+            ready &&
+              "motion-safe:transition-[transform,width] motion-safe:duration-200 motion-safe:ease-smooth",
+          )}
+          style={{
+            width: Math.max(0, bar.w - 12),
+            transform: `translateX(${bar.x + 6}px)`,
+          }}
+        />
+      ) : null}
       {items.map((item) => {
         const selected = value === item.id;
         const Icon = item.icon;
@@ -75,24 +87,24 @@ export function UnderlineTabs<T extends string>({
               onChange(item.id);
             }}
             className={cn(
-              "group relative z-10 inline-flex items-center gap-1.5 rounded-[8px] text-sm font-medium",
-              "transition-colors duration-200 ease-smooth",
-              size === "sm" ? "px-2.5 py-1.5" : "px-3.5 py-1.5",
+              "group relative z-10 inline-flex items-center gap-1.5 text-[13.5px] font-medium",
+              "transition-colors duration-150 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70 focus-visible:rounded-[4px]",
+              size === "sm" ? "h-8 px-2.5" : "h-9 px-3",
               selected
                 ? cn("font-semibold", toneIcon ? "text-body" : "text-ink")
-                : cn(quietHoverClass, toneIcon && "hover:text-body"),
+                : cn("text-body hover:text-ink", toneIcon && "hover:text-body"),
             )}
           >
             {Icon ? (
               item.glyph ? (
                 <span data-nav-glyph={item.glyph} className="inline-flex shrink-0">
-                  <Icon className="h-4 w-4" aria-hidden />
+                  <Icon className="h-[15px] w-[15px]" aria-hidden />
                 </span>
               ) : (
                 <Icon
-                  strokeWidth={selected ? 2.5 : 2}
+                  strokeWidth={selected ? 2.4 : 2}
                   className={cn(
-                    "size-4 shrink-0 transition-[color,stroke-width] duration-200 ease-smooth",
+                    "size-[15px] shrink-0 transition-[color,stroke-width] duration-200 ease-smooth",
                     item.iconClassName,
                   )}
                   aria-hidden
@@ -103,6 +115,6 @@ export function UnderlineTabs<T extends string>({
           </button>
         );
       })}
-    </Liquid>
+    </div>
   );
 }

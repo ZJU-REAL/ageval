@@ -6,7 +6,6 @@ import {
   focusWithoutScroll,
   preventTabFocusScroll,
 } from "@ageval/shared/lib/scroll-port";
-import { quietHoverClass } from "@ageval/shared/components/ui/button";
 import { cn } from "@ageval/shared/lib/utils";
 import { useRef } from "react";
 
@@ -37,11 +36,11 @@ export function PillTabs<T extends string>({
     <Liquid
       ref={listRef}
       {...liquidGroup}
-      fill="var(--viewer-canvas-soft-2)"
+      fill="var(--viewer-card)"
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "relative inline-flex shrink-0 rounded-[8px] bg-canvas p-0.5",
+        "relative inline-flex shrink-0 rounded-[5px] border border-hairline bg-canvas-soft p-0.5",
         className,
       )}
     >
@@ -59,11 +58,11 @@ export function PillTabs<T extends string>({
             onChange(item.id);
           }}
           className={cn(
-            "relative z-10 rounded-[8px] px-2.5 py-0.5 text-[11px]",
+            "relative z-10 rounded-[4px] px-2.5 py-0.5 text-[11.5px]",
             "transition-colors duration-200 ease-smooth",
             value === item.id
-              ? "font-medium text-ink"
-              : quietHoverClass,
+              ? "font-semibold text-ink"
+              : "text-body hover:text-ink",
           )}
         >
           {item.label}

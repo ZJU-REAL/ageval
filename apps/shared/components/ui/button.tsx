@@ -5,61 +5,62 @@ import * as React from "react";
 import { cn } from "@ageval/shared/lib/utils";
 
 /**
- * Quiet hover shared with UnderlineTabs.
- * Fade comes from `squish` (200ms). Do not restate these utilities at a call site.
+ * Quiet hover shared with tabs and subtle toolbar actions.
+ * Fade comes from `squish` (180ms). Do not restate these utilities at a call site.
  */
 export const quietHoverClass =
-  "text-mute hover:bg-liquid-hover hover:text-ink";
+  "text-body hover:bg-ink/[0.05] hover:text-ink";
 
 /**
- * Aside and the Viewer header sit on canvas-soft.
- * `liquid-hover` is that same surface, so it would not show.
+ * Sidebar and Viewer header sit on warm archival `bg-sidebar`.
+ * Subtle ink wash keeps idle hover legible on both light & dark paper.
  */
-export const sidebarHoverClass = "hover:bg-canvas/50 hover:text-ink";
+export const sidebarHoverClass = "hover:bg-ink/[0.045] hover:text-ink";
 
-/** One hairline group. Inner radius stays 8. Do not use 6px. */
+/** One hairline group on muted archival paper; active choice rises as a crisp paper chip. */
 const segmentGroupClass =
-  "inline-flex shrink-0 items-center gap-0.5 rounded-[8px] border border-hairline bg-canvas p-0.5";
+  "inline-flex shrink-0 items-center gap-0.5 rounded-[5px] border border-hairline bg-canvas-soft p-0.5";
 
 const segmentItemClass =
-  "rounded-[8px] px-2.5 py-1 text-sm transition-colors duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70";
+  "rounded-[4px] px-2.5 py-1 text-[13px] font-medium transition-colors duration-150 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70";
 
-const segmentOnClass = "bg-canvas-soft-2 text-ink";
+const segmentOnClass =
+  "bg-card font-semibold text-ink shadow-[var(--viewer-shadow-card)]";
 
-const segmentOffClass = "text-body hover:bg-canvas-soft";
+const segmentOffClass = "text-body hover:text-ink";
 
 /**
- * File-tree row. Not a Button. Selected fill is canvas-soft-2.
- * Hub and the trial tree share this; do not use 4px or row-hover.
+ * File-tree row. Not a Button. Selected item rises as a crisp card surface.
  */
 export const treeRowClass =
-  "flex w-full items-center text-left h-7 pr-2 text-sm rounded-[8px] transition-colors duration-200 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70";
+  "flex w-full items-center text-left h-7 pr-2 text-sm rounded-[5px] transition-colors duration-150 ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70";
 
-export const treeRowIdleClass = "text-body hover:bg-canvas-soft";
+export const treeRowIdleClass = "text-body hover:bg-ink/[0.045] hover:text-ink";
 
-export const treeRowOnClass = "bg-canvas-soft-2 font-medium text-ink";
+export const treeRowOnClass =
+  "bg-card font-medium text-ink shadow-[var(--viewer-shadow-card)] ring-1 ring-inset ring-hairline";
 
-/** Static meta label (context, price, builtin). Radius 8. Not a control. */
+/** Static meta label (context, price, builtin, effort). Compact archival tag. */
 export const metaChipClass =
-  "inline-flex max-w-full items-center truncate whitespace-nowrap rounded-[8px] border border-hairline bg-canvas px-1.5 py-0.5 text-xs leading-4 text-mute";
+  "inline-flex max-w-full items-center truncate whitespace-nowrap rounded-[4px] border border-hairline bg-canvas-soft px-1.5 py-0.5 font-mono text-[11px] leading-4 text-mute";
 
 const hairlineField =
-  "border border-hairline bg-canvas text-ink hover:bg-liquid-hover";
+  "border border-hairline bg-card/85 text-ink hover:border-hairline-strong hover:bg-card motion-safe:hover:-translate-y-0.5 hover:shadow-[var(--viewer-shadow-pop)]";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] text-sm font-medium squish focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[5px] text-[13.5px] font-medium squish focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-link/70 disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         default:
-          "border border-cta bg-cta text-on-accent hover:border-cta-deep hover:bg-cta-deep font-mono text-[13px] font-semibold shadow-[var(--viewer-shadow-pop)]",
+          "border border-transparent bg-cta text-on-cta hover:bg-cta-deep font-semibold motion-safe:hover:-translate-y-0.5 shadow-[var(--viewer-shadow-card)] hover:shadow-[var(--viewer-shadow-pop)]",
         secondary: hairlineField,
         ghost: `border border-transparent ${quietHoverClass}`,
         outline: hairlineField,
         danger:
-          "border border-error bg-error text-on-accent hover:border-error hover:bg-error/80 font-mono text-[13px] font-semibold shadow-[var(--viewer-shadow-pop)]",
+          "border border-transparent bg-error text-on-accent hover:bg-error/90 font-semibold motion-safe:hover:-translate-y-0.5 shadow-[var(--viewer-shadow-card)] hover:shadow-[var(--viewer-shadow-pop)]",
         dangerOutline:
-          "border border-hairline bg-canvas text-ink hover:border-transparent hover:bg-error/15 hover:text-error",
+          "border border-hairline bg-card text-ink hover:border-error/40 hover:bg-error-soft hover:text-error",
       },
       size: {
         default: "h-9 px-4",

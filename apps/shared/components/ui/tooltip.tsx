@@ -20,7 +20,7 @@ export const TooltipContent = React.forwardRef<
       sideOffset={sideOffset}
       data-ageval-pop=""
       className={cn(
-        "pointer-events-auto z-[70] max-w-xs select-text rounded-[10px] border border-hairline bg-canvas px-2.5 py-1.5 text-xs text-ink shadow-[var(--viewer-shadow-pop)]",
+        "pointer-events-auto z-[70] max-w-xs select-text rounded-[7px] border border-hairline bg-card px-2.5 py-1.5 text-xs text-ink shadow-[var(--viewer-shadow-pop)]",
         className,
       )}
       {...props}

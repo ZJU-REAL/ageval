@@ -195,7 +195,7 @@ export function StepItem({
         isObservation && "bg-canvas-soft/40",
       )}
     >
-      <div className="sticky top-[var(--traj-invoke-h,0px)] z-10 rounded-t-lg border-b border-hairline bg-canvas px-3 pt-3 pb-1.5 text-xs">
+      <div className="sticky top-[var(--traj-invoke-h,0px)] z-10 rounded-t-[6px] border-b border-dashed border-hairline bg-thead px-3 pt-2.5 pb-2 text-xs">
         <div className="flex items-center gap-3">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-ink">
@@ -211,7 +211,7 @@ export function StepItem({
               </span>
             ) : null}
             {s.kind && isToolCall && s.kind !== label ? (
-              <span className="rounded-[8px] bg-canvas-soft border border-hairline px-1.5 py-0 text-xs text-mute font-normal normal-case tracking-normal">
+              <span className="rounded-[4px] bg-canvas-soft border border-hairline px-1.5 py-0 font-mono text-[11px] text-mute font-normal normal-case tracking-normal">
                 {s.kind}
               </span>
             ) : null}

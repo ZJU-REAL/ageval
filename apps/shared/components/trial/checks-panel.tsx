@@ -363,8 +363,8 @@ export function ChecksFilePreview({
   }, [openId, openScript, taskId]);
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-canvas">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-hairline px-3 py-2">
+    <div className="flex h-full min-h-0 flex-col bg-card">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-dashed border-hairline bg-thead px-3 py-2">
         <span className="font-mono text-sm text-body">checks/1</span>
         <div className="flex flex-wrap items-baseline gap-3">
           <Count label="Checks" value={checks.length} />
@@ -384,14 +384,14 @@ export function ChecksFilePreview({
           const stdout = check.stdout && check.stdout.length > 0 ? check.stdout : null;
           const stderr = check.stderr && check.stderr.length > 0 ? check.stderr : null;
           return (
-            <li key={check.id} className="border-b border-hairline">
+            <li key={check.id} className="border-b border-hairline-soft">
               <button
                 type="button"
                 onClick={() => setOpenId(open ? null : check.id)}
                 className={cn(
-                  "sticky top-0 z-10 flex w-full items-center gap-3 bg-canvas px-3 py-2.5 text-left",
-                  "hover:bg-canvas-soft transition-colors duration-200 ease-smooth",
-                  open && "border-b border-hairline",
+                  "sticky top-0 z-10 flex w-full items-center gap-3 bg-card px-3 py-2.5 text-left",
+                  "hover:bg-row-hover transition-colors duration-200 ease-smooth",
+                  open && "border-b border-hairline-soft",
                 )}
               >
                 <ChevronDown
@@ -412,7 +412,7 @@ export function ChecksFilePreview({
                 <StatusIcon status={check.status} />
               </button>
               {open ? (
-                <div className="border-t border-hairline bg-canvas">
+                <div className="border-t border-hairline-soft bg-canvas/40">
                   {typeof check.exit_code === "number" || check.environment ? (
                     <div className="flex flex-wrap gap-x-6 gap-y-1 px-3 pt-3 text-sm">
                       {check.environment ? (

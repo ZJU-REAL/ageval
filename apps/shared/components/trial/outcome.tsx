@@ -9,8 +9,8 @@ export function Outcome({
 }) {
   return (
     <div>
-      <div className="text-xs text-mute mb-0.5">{label}</div>
-      <div className="figure">{children}</div>
+      <div className="mb-1 font-mono text-[11px] text-mute">{label}</div>
+      <div className="figure text-ink">{children}</div>
     </div>
   );
 }

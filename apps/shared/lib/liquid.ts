@@ -2,9 +2,9 @@
 
 const LIQUID_BLUR = 3;
 const LIQUID_CONTRAST = 22;
-const LIQUID_SHADOW = "var(--viewer-shadow-pop)";
+const LIQUID_SHADOW = "var(--viewer-shadow-card)";
 /** CSS + SVG blob radius for group items / thumbs. Keep hover in sync. */
-export const LIQUID_ITEM_RADIUS = 8;
+export const LIQUID_ITEM_RADIUS = 5;
 
 export const LIQUID_MOVE = {
   springiness: 0.84,
