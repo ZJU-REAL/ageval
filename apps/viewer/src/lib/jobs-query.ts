@@ -1,19 +1,7 @@
-import { compareValues, type SortDir } from "@ageval/shared/components/sortable-head";
 import type { ChartSuite } from "@ageval/shared/lib/leaderboard-charts";
 
-import type { Job } from "@/lib/api";
+import type { Job, JobsFacets } from "@/lib/api";
 import type { JobPref } from "@/lib/job-prefs";
-import { jobDisplayName } from "@/lib/routes";
-
-type JobSortKey =
-  | "job_name"
-  | "agent_label"
-  | "model_label"
-  | "pass_rate"
-  | "result"
-  | "environment"
-  | "started"
-  | "trials_total";
 
 export const JOB_OPTIONAL_COLUMNS = [
   { id: "environment", label: "Environment" },
@@ -29,7 +17,15 @@ export const JOB_OPTIONAL_DEFAULT: typeof JOB_OPTIONAL_IDS = [
   "started",
 ];
 
-export const JOB_FILTER_KEYS = ["kind", "source", "agent", "model", "chart", "axis"] as const;
+export const JOB_FILTER_KEYS = [
+  "kind",
+  "source",
+  "agent",
+  "model",
+  "chart",
+  "axis",
+  "page",
+] as const;
 
 export const JOB_KIND_CHOICES = ["all", "single", "suite"] as const;
 export type JobKindFilter = (typeof JOB_KIND_CHOICES)[number];
@@ -49,6 +45,12 @@ export function readChoice<T extends string>(
   return fallback;
 }
 
+export function readPageParam(raw: string | null): number {
+  if (!raw) return 1;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+}
+
 export type JobFilterOptions = {
   kindOptions: string[];
   sourceOptions: string[];
@@ -57,115 +59,68 @@ export type JobFilterOptions = {
   modelOptions: string[];
 };
 
+function mergeSelected(values: readonly string[], selected: string): string[] {
+  if (selected !== "all" && !values.includes(selected)) {
+    return [...values, selected].sort();
+  }
+  return [...values];
+}
+
 export function deriveJobFilterOptions(
+  facets: JobsFacets | null,
   jobs: Job[],
   selected: { kind: JobKindFilter; source: string; agent: string; model: string },
 ): JobFilterOptions {
-  const kinds = Array.from(
-    new Set(jobs.map((j) => (j.source_kind === "single" ? "single" : "suite"))),
-  ).sort();
-  const sources = Array.from(
-    new Set(
-      jobs
-        .filter((j) => j.source_kind === "single")
-        .map((j) => j.task_id || "")
-        .filter(Boolean),
-    ),
-  ).sort();
+  const kinds = facets
+    ? facets.kind
+    : Array.from(
+        new Set(jobs.map((j) => (j.source_kind === "single" ? "single" : "suite"))),
+      ).sort();
+  const sources = facets
+    ? facets.source
+    : Array.from(
+        new Set(
+          jobs
+            .filter((j) => j.source_kind === "single")
+            .map((j) => j.task_id || "")
+            .filter(Boolean),
+        ),
+      ).sort();
+  const agents = facets
+    ? facets.agent
+    : Array.from(
+        new Set(jobs.map((j) => j.agent_label).filter(Boolean) as string[]),
+      ).sort();
+  const models = facets
+    ? facets.model
+    : Array.from(
+        new Set(jobs.map((j) => j.model_label).filter(Boolean) as string[]),
+      ).sort();
+
   const showSourceFilter =
     selected.kind !== "suite" && (sources.length > 0 || selected.source !== "all");
-  const sourceOptions =
-    selected.source !== "all" && !sources.includes(selected.source)
-      ? [...sources, selected.source].sort()
-      : sources;
-  const agents = Array.from(
-    new Set(jobs.map((j) => j.agent_label).filter(Boolean) as string[]),
-  ).sort();
-  const models = Array.from(
-    new Set(jobs.map((j) => j.model_label).filter(Boolean) as string[]),
-  ).sort();
-  const agentOptions =
-    selected.agent !== "all" && !agents.includes(selected.agent)
-      ? [...agents, selected.agent].sort()
-      : agents;
-  const modelOptions =
-    selected.model !== "all" && !models.includes(selected.model)
-      ? [...models, selected.model].sort()
-      : models;
-  const kindOptions =
-    selected.kind !== "all" && !kinds.includes(selected.kind)
-      ? [...kinds, selected.kind].sort()
-      : kinds;
 
   return {
-    kindOptions,
-    sourceOptions,
+    kindOptions: mergeSelected(kinds, selected.kind),
+    sourceOptions: mergeSelected(sources, selected.source),
     showSourceFilter,
-    agentOptions,
-    modelOptions,
+    agentOptions: mergeSelected(agents, selected.agent),
+    modelOptions: mergeSelected(models, selected.model),
   };
 }
 
-function sortValue(job: Job, key: JobSortKey) {
-  if (key === "result") return job.mean_score ?? job.result;
-  if (key === "pass_rate") return job.pass_rate;
-  if (key === "trials_total") return job.trials_total;
-  if (key === "job_name") return jobDisplayName(job);
-  return job[key];
-}
-
-export function filterAndSortJobs(
+export function orderPinnedJobs(
   jobs: Job[],
-  args: {
-    query: string;
-    kind: JobKindFilter;
-    source: string;
-    showSourceFilter: boolean;
-    agent: string;
-    model: string;
-    sortKey: string | null;
-    sortDir: SortDir;
-    prefs: Record<string, JobPref>;
-  },
+  prefs: Record<string, JobPref>,
 ): Job[] {
-  const query = args.query.trim().toLowerCase();
-  const matched = jobs.filter((j) => {
-    const rowKind = j.source_kind === "single" ? "single" : "suite";
-    if (args.kind !== "all" && rowKind !== args.kind) return false;
-    if (args.showSourceFilter && args.source !== "all" && (j.task_id || "") !== args.source) {
-      return false;
-    }
-    if (args.agent !== "all" && (j.agent_label || "") !== args.agent) return false;
-    if (args.model !== "all" && (j.model_label || "") !== args.model) return false;
-    if (!query) return true;
-    const hay = [
-      jobDisplayName(j),
-      j.job_name,
-      j.source,
-      j.source_kind,
-      j.dataset_ref,
-      j.job_id,
-      j.task_id,
-      j.agent_label,
-      j.model_label,
-      j.environment,
-      args.prefs[j.job_id]?.note,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    return hay.includes(query);
-  });
-
-  return [...matched].sort((a, b) => {
-    const pin =
-      Number(Boolean(args.prefs[b.job_id]?.pinned)) -
-      Number(Boolean(args.prefs[a.job_id]?.pinned));
-    if (pin !== 0) return pin;
-    if (!args.sortKey || !args.sortDir) return 0;
-    const key = args.sortKey as JobSortKey;
-    return compareValues(sortValue(a, key), sortValue(b, key), args.sortDir);
-  });
+  if (!jobs.some((job) => prefs[job.job_id]?.pinned)) return jobs;
+  const pinned: Job[] = [];
+  const rest: Job[] = [];
+  for (const job of jobs) {
+    if (prefs[job.job_id]?.pinned) pinned.push(job);
+    else rest.push(job);
+  }
+  return [...pinned, ...rest];
 }
 
 export function toChartSuites(jobs: Job[]): ChartSuite[] {

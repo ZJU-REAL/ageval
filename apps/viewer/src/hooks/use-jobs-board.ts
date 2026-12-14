@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { nextSort, type SortDir } from "@ageval/shared/components/sortable-head";
 import { useTableColumns } from "@ageval/shared/hooks/use-table-columns";
 
-import { fetchJobs, setDatasetQuery, type DatasetItem, type Job } from "@/lib/api";
+import {
+  fetchJobs,
+  jobsQueryString,
+  setDatasetQuery,
+  type DatasetItem,
+  type Job,
+  type JobsFacets,
+  type JobsQueryParams,
+  type JobsResponse,
+} from "@/lib/api";
 import {
   emptyJobPref,
   loadJobPrefs,
@@ -14,28 +23,45 @@ import {
 import {
   BOARD_CHART_CHOICES,
   deriveJobFilterOptions,
-  filterAndSortJobs,
   JOB_FILTER_KEYS,
   JOB_KIND_CHOICES,
   JOB_OPTIONAL_DEFAULT,
   JOB_OPTIONAL_IDS,
+  orderPinnedJobs,
   PARETO_AXIS_CHOICES,
   readChoice,
+  readPageParam,
   toChartSuites,
   type JobColumnId,
 } from "@/lib/jobs-query";
 import { jobStillRunning, SUITE_POLL_MS } from "@/lib/suite-pace";
+
+const JOBS_PAGE_SIZE = 50;
+const PREFETCH_TTL_MS = 15_000;
+const PREFETCH_MAX_ENTRIES = 20;
+const QUERY_DEBOUNCE_MS = 200;
+
+type CacheEntry = {
+  data: JobsResponse;
+  fetchedAt: number;
+};
 
 export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
   const datasetKey = datasets.some((item) => item.key === routeKey) ? routeKey : "";
   setDatasetQuery(datasetKey || null);
 
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [total, setTotal] = useState(0);
+  const [pageSize, setPageSize] = useState(JOBS_PAGE_SIZE);
+  const [finishedCount, setFinishedCount] = useState<number | null>(null);
+  const [facets, setFacets] = useState<JobsFacets | null>(null);
+  const [indexing, setIndexing] = useState(false);
   const [datasetId, setDatasetId] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [params, setParams] = useSearchParams();
-  const [query, setQuery] = useState("");
+  const [query, setQueryInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [sortKey, setSortKey] = useState<string | null>("started");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [prefs, setPrefs] = useState<Record<string, JobPref>>({});
@@ -48,12 +74,41 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
     JOB_OPTIONAL_DEFAULT,
   );
 
+  const cacheRef = useRef<Map<string, CacheEntry>>(new Map());
+  const inflightRef = useRef<Map<string, Promise<JobsResponse>>>(new Map());
+  const cacheEpochRef = useRef<number>(0);
+  const lastDatasetRef = useRef<string>(datasetKey);
+  const lastReloadRef = useRef<number>(reloadToken);
+  const hasLoadedRef = useRef<boolean>(false);
+
+  const invalidateCache = useCallback(() => {
+    cacheEpochRef.current += 1;
+    cacheRef.current.clear();
+    inflightRef.current.clear();
+  }, []);
+
   const kind = readChoice(params.get("kind"), JOB_KIND_CHOICES, "all");
   const source = params.get("source") || "all";
   const agent = params.get("agent") || "all";
   const model = params.get("model") || "all";
   const boardChart = readChoice(params.get("chart"), BOARD_CHART_CHOICES, "table");
   const paretoAxis = readChoice(params.get("axis"), PARETO_AXIS_CHOICES, "cost");
+  const page = readPageParam(params.get("page"));
+
+  const suiteChart = kind === "suite" && boardChart !== "table";
+
+  const setPage = useCallback(
+    (nextPage: number) => {
+      const clamped = Math.max(1, Math.floor(nextPage));
+      setParams((prev) => {
+        const next = new URLSearchParams(prev);
+        if (clamped <= 1) next.delete("page");
+        else next.set("page", String(clamped));
+        return next;
+      });
+    },
+    [setParams],
+  );
 
   const writeParam = useCallback(
     (
@@ -66,6 +121,7 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
         const next = new URLSearchParams(prev);
         if (!value || value === fallback) next.delete(key);
         else next.set(key, value);
+        if (key !== "page") next.delete("page");
         extra?.(next);
         return next;
       });
@@ -73,8 +129,30 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
     [setParams],
   );
 
+  const setQuery = useCallback((next: string) => {
+    setQueryInput(next);
+  }, []);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed === debouncedQuery) return;
+    if (!trimmed) {
+      setDebouncedQuery("");
+      setPage(1);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedQuery(trimmed);
+      setPage(1);
+    }, QUERY_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [query, debouncedQuery, setPage]);
+
   const clearFilters = useCallback(() => {
-    setQuery("");
+    setQueryInput("");
+    setDebouncedQuery("");
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       for (const key of JOB_FILTER_KEYS) next.delete(key);
@@ -82,22 +160,178 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
     });
   }, [setParams]);
 
+  const activeQuery = useMemo<JobsQueryParams>(() => {
+    if (suiteChart) {
+      return {
+        kind: "suite",
+        agent,
+        model,
+        q: debouncedQuery,
+        sort: sortKey,
+        dir: sortDir,
+        includeChartRefs: boardChart === "waffle",
+      };
+    }
+    return {
+      page,
+      pageSize: JOBS_PAGE_SIZE,
+      kind,
+      source: kind === "suite" ? "all" : source,
+      agent,
+      model,
+      q: debouncedQuery,
+      sort: sortKey,
+      dir: sortDir,
+      includeChartRefs: false,
+    };
+  }, [
+    suiteChart,
+    boardChart,
+    page,
+    kind,
+    source,
+    agent,
+    model,
+    debouncedQuery,
+    sortKey,
+    sortDir,
+  ]);
+
+  const activeCacheKey = useMemo(
+    () => `${datasetKey}\0${jobsQueryString(activeQuery)}`,
+    [datasetKey, activeQuery],
+  );
+
+  const putCache = useCallback((key: string, data: JobsResponse) => {
+    const cache = cacheRef.current;
+    if (cache.has(key)) cache.delete(key);
+    cache.set(key, { data, fetchedAt: Date.now() });
+    while (cache.size > PREFETCH_MAX_ENTRIES) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cache.delete(oldest);
+    }
+  }, []);
+
+  const readCache = useCallback((key: string): JobsResponse | null => {
+    const entry = cacheRef.current.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.fetchedAt > PREFETCH_TTL_MS) {
+      cacheRef.current.delete(key);
+      return null;
+    }
+    return entry.data;
+  }, []);
+
+  const fetchWithDedup = useCallback(
+    (key: string, q: JobsQueryParams): Promise<JobsResponse> => {
+      const existing = inflightRef.current.get(key);
+      if (existing) return existing;
+      const epoch = cacheEpochRef.current;
+      const promise = fetchJobs(q)
+        .then((data) => {
+          if (epoch === cacheEpochRef.current) {
+            putCache(key, data);
+            if (typeof data.page === "number" && q.page != null && data.page !== q.page) {
+              const clampedKey = `${datasetKey}\0${jobsQueryString({ ...q, page: data.page })}`;
+              putCache(clampedKey, data);
+            }
+          }
+          return data;
+        })
+        .finally(() => {
+          if (inflightRef.current.get(key) === promise) {
+            inflightRef.current.delete(key);
+          }
+        });
+      inflightRef.current.set(key, promise);
+      return promise;
+    },
+    [datasetKey, putCache],
+  );
+
+  const applyResponse = useCallback(
+    (data: JobsResponse) => {
+      const items = data.items || [];
+      setJobs(items);
+      setTotal(data.total ?? data.count ?? items.length);
+      setPageSize(data.page_size ?? JOBS_PAGE_SIZE);
+      setFinishedCount(
+        typeof data.finished_count === "number" ? data.finished_count : null,
+      );
+      setFacets(data.facets ?? null);
+      setIndexing(Boolean(data.indexing));
+      setDatasetId(data.dataset_id || "");
+      setError(null);
+      if (typeof data.page === "number" && data.page !== page && !suiteChart) {
+        setPage(data.page);
+      }
+    },
+    [page, setPage, suiteChart],
+  );
+
+  const scheduleNextPagePrefetch = useCallback(
+    (data: JobsResponse, settledQuery: JobsQueryParams) => {
+      if (suiteChart || settledQuery.page == null || !datasetKey) return;
+      const current = data.page ?? settledQuery.page;
+      const size = data.page_size ?? settledQuery.pageSize ?? JOBS_PAGE_SIZE;
+      const resolvedTotal = data.total ?? data.count ?? 0;
+      if (current * size >= resolvedTotal) return;
+      const nextQuery: JobsQueryParams = { ...settledQuery, page: current + 1 };
+      const nextKey = `${datasetKey}\0${jobsQueryString(nextQuery)}`;
+      if (readCache(nextKey) || inflightRef.current.has(nextKey)) return;
+      void fetchWithDedup(nextKey, nextQuery).catch(() => {
+        // Best-effort background prefetch; foreground navigation will retry.
+      });
+    },
+    [datasetKey, fetchWithDedup, readCache, suiteChart],
+  );
+
   useEffect(() => {
+    const datasetChanged = lastDatasetRef.current !== datasetKey;
+    const forceReload = lastReloadRef.current !== reloadToken;
+    if (datasetChanged || forceReload) {
+      invalidateCache();
+      lastDatasetRef.current = datasetKey;
+      lastReloadRef.current = reloadToken;
+      if (datasetChanged) hasLoadedRef.current = false;
+    }
+
     if (!datasetKey) {
+      hasLoadedRef.current = false;
       setJobs([]);
+      setTotal(0);
+      setFinishedCount(null);
+      setFacets(null);
+      setIndexing(false);
       setDatasetId("");
       setError(null);
       setLoading(false);
       return;
     }
+
+    if (!forceReload) {
+      const cached = readCache(activeCacheKey);
+      if (cached) {
+        hasLoadedRef.current = true;
+        applyResponse(cached);
+        setLoading(false);
+        scheduleNextPagePrefetch(cached, activeQuery);
+        return;
+      }
+    }
+
+    if (datasetChanged || !hasLoadedRef.current || activeQuery.includeChartRefs) {
+      setLoading(true);
+    }
+
     let cancelled = false;
-    setLoading(true);
-    fetchJobs()
+    fetchWithDedup(activeCacheKey, activeQuery)
       .then((data) => {
         if (cancelled) return;
-        setJobs(data.items || []);
-        setDatasetId(data.dataset_id || "");
-        setError(null);
+        hasLoadedRef.current = true;
+        applyResponse(data);
+        scheduleNextPagePrefetch(data, activeQuery);
       })
       .catch((e: Error) => {
         if (!cancelled) setError(e.message);
@@ -105,25 +339,37 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+
     return () => {
       cancelled = true;
     };
-  }, [datasetKey, reloadToken]);
+  }, [
+    datasetKey,
+    activeCacheKey,
+    activeQuery,
+    reloadToken,
+    applyResponse,
+    fetchWithDedup,
+    invalidateCache,
+    readCache,
+    scheduleNextPagePrefetch,
+  ]);
 
   const suiteLive =
-    kind === "suite" && jobs.some((job) => job.source_kind !== "single" && jobStillRunning(job));
+    indexing ||
+    jobs.some((job) => job.source_kind !== "single" && jobStillRunning(job));
 
   useEffect(() => {
     if (!suiteLive || !datasetKey) return;
     let cancelled = false;
     const timer = window.setInterval(() => {
       if (document.hidden) return;
-      fetchJobs()
+      fetchJobs(activeQuery)
         .then((data) => {
           if (cancelled) return;
-          setJobs(data.items || []);
-          setDatasetId(data.dataset_id || "");
-          setError(null);
+          invalidateCache();
+          putCache(activeCacheKey, data);
+          applyResponse(data);
         })
         .catch((e: Error) => {
           if (!cancelled) setError(e.message);
@@ -133,7 +379,15 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [suiteLive, datasetKey]);
+  }, [
+    suiteLive,
+    datasetKey,
+    activeQuery,
+    activeCacheKey,
+    applyResponse,
+    invalidateCache,
+    putCache,
+  ]);
 
   useEffect(() => {
     setPrefs(loadJobPrefs(datasetId));
@@ -167,36 +421,11 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
   );
 
   const filterOptions = useMemo(
-    () => deriveJobFilterOptions(jobs, { kind, source, agent, model }),
-    [jobs, kind, source, agent, model],
+    () => deriveJobFilterOptions(facets, jobs, { kind, source, agent, model }),
+    [facets, jobs, kind, source, agent, model],
   );
 
-  const filtered = useMemo(
-    () =>
-      filterAndSortJobs(jobs, {
-        query,
-        kind,
-        source,
-        showSourceFilter: filterOptions.showSourceFilter,
-        agent,
-        model,
-        sortKey,
-        sortDir,
-        prefs,
-      }),
-    [
-      jobs,
-      query,
-      kind,
-      source,
-      filterOptions.showSourceFilter,
-      agent,
-      model,
-      sortKey,
-      sortDir,
-      prefs,
-    ],
-  );
+  const filtered = useMemo(() => orderPinnedJobs(jobs, prefs), [jobs, prefs]);
 
   const showTrials =
     columns.includes("trials_total") || (kind === "suite" && !suiteTrialsHidden);
@@ -213,8 +442,8 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
     [kind, setColumns],
   );
 
-  const suiteFinished = filtered.filter((job) => !jobStillRunning(job)).length;
-  const suiteChart = kind === "suite" && boardChart !== "table";
+  const suiteFinished =
+    finishedCount ?? filtered.filter((job) => !jobStillRunning(job)).length;
   const chartSuites = useMemo(() => toChartSuites(filtered), [filtered]);
 
   const selectedVisible = filtered.filter((j) => selected[j.job_id]);
@@ -256,9 +485,10 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
       }
       writePrefs(nextPrefs);
       setSelected(nextSelected);
+      invalidateCache();
       setReloadToken((n) => n + 1);
     },
-    [prefs, selected, writePrefs],
+    [invalidateCache, prefs, selected, writePrefs],
   );
 
   useEffect(() => {
@@ -281,8 +511,9 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
       const next = nextSort(sortKey, sortDir, key);
       setSortKey(next.dir ? next.key : null);
       setSortDir(next.dir);
+      setPage(1);
     },
-    [sortKey, sortDir],
+    [sortKey, sortDir, setPage],
   );
 
   const duplicateLabels = useMemo(() => {
@@ -295,10 +526,26 @@ export function useJobsBoard(routeKey: string, datasets: DatasetItem[]) {
     return dup;
   }, [datasets]);
 
+  const hasActiveFilters =
+    kind !== "all" ||
+    source !== "all" ||
+    agent !== "all" ||
+    model !== "all" ||
+    query.trim() !== "";
+  const hasAnyJobs =
+    (facets?.kind.length ?? 0) > 0 || total > 0 || jobs.length > 0;
+
   return {
     datasetKey,
     jobs,
     filtered,
+    total,
+    page,
+    setPage,
+    pageSize,
+    indexing,
+    hasActiveFilters,
+    hasAnyJobs,
     error,
     loading,
     searchParams: params,

@@ -164,16 +164,65 @@ export function deleteJob(jobId: string, confirmToken: string) {
   );
 }
 
-export function fetchJobs() {
-  return getJson<{
-    ok: boolean;
-    items: Job[];
-    count: number;
-    dataset_id?: string;
-    version?: string;
-    root?: string;
-    commands?: Record<string, string>;
-  }>("/api/jobs");
+export type JobsFacets = {
+  kind: string[];
+  source: string[];
+  agent: string[];
+  model: string[];
+};
+
+export type JobsQueryParams = {
+  page?: number;
+  pageSize?: number;
+  kind?: string;
+  source?: string;
+  agent?: string;
+  model?: string;
+  q?: string;
+  sort?: string | null;
+  dir?: "asc" | "desc" | null;
+  includeChartRefs?: boolean;
+};
+
+export type JobsResponse = {
+  ok: boolean;
+  items: Job[];
+  count: number;
+  total?: number;
+  page?: number;
+  page_size?: number;
+  finished_count?: number;
+  facets?: JobsFacets;
+  indexing?: boolean;
+  dataset_id?: string;
+  version?: string;
+  root?: string;
+  commands?: Record<string, string>;
+};
+
+export function jobsQueryString(query?: JobsQueryParams): string {
+  const params = new URLSearchParams();
+  if (query?.page != null) {
+    params.set("page", String(query.page));
+    params.set("page_size", String(query.pageSize ?? 50));
+  }
+  if (query?.kind && query.kind !== "all") params.set("kind", query.kind);
+  if (query?.source && query.source !== "all") params.set("source", query.source);
+  if (query?.agent && query.agent !== "all") params.set("agent", query.agent);
+  if (query?.model && query.model !== "all") params.set("model", query.model);
+  const q = query?.q?.trim();
+  if (q) params.set("q", q);
+  if (query?.sort && query?.dir) {
+    params.set("sort", query.sort);
+    params.set("dir", query.dir);
+  }
+  if (query?.includeChartRefs) params.set("include", "chart_refs");
+  return params.toString();
+}
+
+export function fetchJobs(query?: JobsQueryParams) {
+  const qs = jobsQueryString(query);
+  return getJson<JobsResponse>(`/api/jobs${qs ? `?${qs}` : ""}`);
 }
 
 export function fetchJobOverlays(jobId: string) {

@@ -44,9 +44,12 @@ export function JobsPage() {
           datasets={session.datasets}
           datasetKey={board.datasetKey}
           duplicateLabels={board.duplicateLabels}
-          onDatasetChange={(next) =>
-            navigate({ pathname: jobsHome(next), search: board.searchParams.toString() })
-          }
+          onDatasetChange={(next) => {
+            const nextSearch = new URLSearchParams(board.searchParams);
+            nextSearch.delete("page");
+            const qs = nextSearch.toString();
+            navigate({ pathname: jobsHome(next), search: qs ? `?${qs}` : "" });
+          }}
           query={board.query}
           onQueryChange={board.setQuery}
           kind={board.kind}
@@ -61,8 +64,9 @@ export function JobsPage() {
           onColumnsChange={board.onColumnsChange}
           writeParam={board.writeParam}
           suiteFinished={board.suiteFinished}
-          filteredCount={board.filtered.length}
+          filteredCount={board.total}
           selectedCount={board.selectedCount}
+          indexing={board.indexing}
           onDeleteSelected={() => {
             if (board.selectedVisible.length) setPendingDelete(board.selectedVisible);
           }}
@@ -85,7 +89,7 @@ export function JobsPage() {
             <p className="text-error font-medium">Could not load jobs</p>
             <p className="mt-1 text-xs text-body">{board.error}</p>
           </div>
-        ) : board.jobs.length === 0 ? (
+        ) : !board.hasAnyJobs && !board.hasActiveFilters ? (
           <EmptyState
             icon={ListChecks}
             title="No jobs yet"
@@ -160,6 +164,10 @@ export function JobsPage() {
             }
             onOpenNote={setPendingNote}
             onRequestDelete={(job) => setPendingDelete([job])}
+            page={board.page}
+            pageSize={board.pageSize}
+            total={board.total}
+            onPageChange={board.setPage}
           />
         )}
       </div>

@@ -3,6 +3,7 @@ import { TruncateTip } from "@ageval/shared/components/hover-tip";
 import { ModelLabel } from "@ageval/shared/components/model-label";
 import { ScoreBar, ScoreRing } from "@ageval/shared/components/score-ring";
 import { SortableHead, type SortDir } from "@ageval/shared/components/sortable-head";
+import { Button } from "@ageval/shared/components/ui/button";
 import {
   Table,
   TableBody,
@@ -37,6 +38,10 @@ export function JobsTable({
   onTogglePin,
   onOpenNote,
   onRequestDelete,
+  page,
+  pageSize,
+  total,
+  onPageChange,
 }: {
   jobs: Job[];
   columns: JobColumnId[];
@@ -54,6 +59,10 @@ export function JobsTable({
   onTogglePin: (job: Job) => void;
   onOpenNote: (job: Job) => void;
   onRequestDelete: (job: Job) => void;
+  page: number;
+  pageSize: number;
+  total: number;
+  onPageChange: (nextPage: number) => void;
 }) {
   function head(key: string, label: string) {
     return (
@@ -67,7 +76,8 @@ export function JobsTable({
   }
 
   return (
-    <div className="blob-panel min-h-0 flex-1 overflow-auto">
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      <div className="blob-panel min-h-0 flex-1 overflow-auto">
       <Table
         wrapClassName="overflow-visible"
         className="w-max min-w-full table-fixed border-separate border-spacing-0"
@@ -210,6 +220,33 @@ export function JobsTable({
           ))}
         </TableBody>
       </Table>
+      </div>
+      {total > pageSize ? (
+        <div className="flex items-center justify-end gap-2">
+          <span className="text-sm tabular-nums text-body">
+            {total === 0 ? 0 : (page - 1) * pageSize + 1}-{Math.min(page * pageSize, total)}
+            <span className="text-mute"> of {total}</span>
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => onPageChange(Math.max(1, page - 1))}
+          >
+            Previous
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={page * pageSize >= total}
+            onClick={() => onPageChange(page + 1)}
+          >
+            Next
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

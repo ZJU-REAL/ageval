@@ -46,6 +46,7 @@ export function JobsToolbar({
   suiteFinished,
   filteredCount,
   selectedCount,
+  indexing,
   onDeleteSelected,
 }: {
   datasets: DatasetItem[];
@@ -73,6 +74,7 @@ export function JobsToolbar({
   suiteFinished: number;
   filteredCount: number;
   selectedCount: number;
+  indexing: boolean;
   onDeleteSelected: () => void;
 }) {
   return (
@@ -180,6 +182,11 @@ export function JobsToolbar({
           </SelectContent>
         </Select>
         <div className="flex-1" />
+        {indexing ? (
+          <span className="text-xs text-mute" role="status" aria-live="polite">
+            Indexing usage...
+          </span>
+        ) : null}
         {kind === "suite" ? (
           <BoardChartControls
             chart={boardChart}
