@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -305,3 +306,160 @@ def test_derived_sqlite_index_reconciles_edits_deletes_and_concurrency(
     rows = idx.list_attempts()
     assert rids[1] not in {r.run_id for r in rows}
     assert len(rows) == 7
+
+
+def test_two_phase_cold_sync_backfills_trajectory_usage_and_warm_fast_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+
+    import ageval.evidence.index as index_mod
+    from ageval.evidence.index import EvidenceIndex
+
+    db = tmp_path / "db"
+    run_dir = db / ".ageval" / "runs" / "run_legacy_traj"
+    run_dir.mkdir(parents=True)
+    (run_dir / "lock.json").write_text(
+        json.dumps({"task_id": "alpha", "dataset_id": "test/ds", "dataset_version": "0.1.0"})
+        + "\n",
+        encoding="utf-8",
+    )
+    (run_dir / "result.json").write_text(
+        json.dumps({"task_id": "alpha", "status": "PASS", "score": 1.0}) + "\n",
+        encoding="utf-8",
+    )
+    (run_dir / "trajectory.jsonl").write_text(
+        json.dumps(
+            {
+                "type": "terminal",
+                "usage": {
+                    "prompt_tokens": 250,
+                    "completion_tokens": 50,
+                    "cost_usd": 0.012,
+                },
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    gate = threading.Event()
+    entered = threading.Event()
+    real_traj = index_mod._usage_from_trajectory
+
+    def _gated_traj(path: Path) -> tuple[int | None, int | None, int | None, float | None]:
+        entered.set()
+        gate.wait(timeout=5.0)
+        return real_traj(path)
+
+    monkeypatch.setattr(index_mod, "_usage_from_trajectory", _gated_traj)
+
+    idx = EvidenceIndex(db)
+    # Phase 1 cold sync returns immediately without waiting for trajectory.jsonl parsing.
+    outcome = idx.sync(
+        defer_trajectory_usage=True,
+        warm_ttl_seconds=5.0,
+        stale_while_revalidate=True,
+    )
+    assert outcome.ran_sync is True
+    assert outcome.background_started is True
+    assert outcome.indexing is True
+
+    # Metadata is already indexed while trajectory usage is still backfilling.
+    row_before = idx.get_attempt("run_legacy_traj", reconcile=False)
+    assert row_before is not None
+    assert row_before.status == "PASS"
+    assert row_before.prompt_tokens is None
+
+    assert entered.wait(timeout=5.0)
+    gate.set()
+    assert idx.wait_for_background(timeout=5.0) is True
+    assert idx.is_indexing() is False
+
+    row_after = idx.get_attempt("run_legacy_traj", reconcile=False)
+    assert row_after is not None
+    assert row_after.prompt_tokens == 250
+    assert row_after.completion_tokens == 50
+    assert row_after.cost_usd == pytest.approx(0.012)
+
+    # Warm fast-path skips full directory scans completely within TTL.
+    scans: list[str] = []
+    real_scan_attempts = index_mod._scan_attempt_dirs_on_disk
+    real_scan_suites = index_mod._scan_suite_dirs_on_disk
+
+    def _spy_attempts(*args: object, **kwargs: object) -> dict[str, tuple[Path, int]]:
+        scans.append("attempts")
+        return real_scan_attempts(*args, **kwargs)  # type: ignore[arg-type]
+
+    def _spy_suites(*args: object, **kwargs: object) -> dict[str, tuple[Path, int]]:
+        scans.append("suites")
+        return real_scan_suites(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(index_mod, "_scan_attempt_dirs_on_disk", _spy_attempts)
+    monkeypatch.setattr(index_mod, "_scan_suite_dirs_on_disk", _spy_suites)
+
+    warm = idx.sync(
+        defer_trajectory_usage=True,
+        warm_ttl_seconds=60.0,
+        stale_while_revalidate=True,
+    )
+    assert warm.ran_sync is False
+    assert warm.background_started is False
+    assert scans == []
+
+    # When a new run directory is added (parent dir mtime changes), stale-while-revalidate
+    # returns immediately and reconciles in the background.
+    new_dir = db / ".ageval" / "runs" / "run_added_later"
+    new_dir.mkdir(parents=True)
+    (new_dir / "lock.json").write_text(
+        json.dumps({"task_id": "beta", "dataset_id": "test/ds", "dataset_version": "0.1.0"}) + "\n",
+        encoding="utf-8",
+    )
+    (new_dir / "result.json").write_text(
+        json.dumps({"task_id": "beta", "status": "FAIL", "score": 0.0}) + "\n",
+        encoding="utf-8",
+    )
+    # Bump parent mtime explicitly so fast filesystems with coarse mtime still show change.
+    runs_root = db / ".ageval" / "runs"
+    cur_mtime = runs_root.stat().st_mtime_ns
+    os.utime(runs_root, ns=(cur_mtime + 1_000_000_000, cur_mtime + 1_000_000_000))
+
+    swr = idx.sync(
+        defer_trajectory_usage=True,
+        warm_ttl_seconds=60.0,
+        stale_while_revalidate=True,
+    )
+    assert swr.ran_sync is False
+    assert swr.background_started is True
+    assert idx.wait_for_background(timeout=5.0) is True
+    assert "attempts" in scans
+    assert idx.get_attempt("run_added_later", reconcile=False) is not None
+
+    # Cold process (empty in-memory state) with an expired index_meta timestamp must
+    # schedule background revalidation instead of treating the stale DB as fresh.
+    import sqlite3
+
+    with sqlite3.connect(str(idx.db_path)) as conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO index_meta (key, value) VALUES ('last_full_sync_ns', '1')"
+        )
+        conn.commit()
+    index_mod._BG_STATES.pop(idx.db_path.resolve(strict=False), None)
+    cold_stale = idx.sync(
+        defer_trajectory_usage=True,
+        warm_ttl_seconds=5.0,
+        stale_while_revalidate=True,
+    )
+    assert cold_stale.ran_sync is False
+    assert cold_stale.background_started is True
+    assert idx.wait_for_background(timeout=5.0) is True
+    assert idx.is_indexing() is False
+
+    # Unexpected exception in background worker must never wedge is_indexing() / done_event.
+    def _boom(*_args: object, **_kwargs: object) -> object:
+        raise RuntimeError
+
+    monkeypatch.setattr(idx, "sync_suites", _boom)
+    assert idx._schedule_background(run_sync=True) is True
+    assert idx.wait_for_background(timeout=5.0) is True
+    assert idx.is_indexing() is False
