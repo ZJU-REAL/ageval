@@ -149,26 +149,29 @@ uv run ageval view examples/datasets/minimal-demo --no-browser
 
 ### 截图
 
-<p align="center"><img src="assets/demo/leaderboard.png" alt="Hub Leaderboard：不同 Agent 与模型下的评测成绩" width="100%"></p>
+<p align="center"><img src="assets/demo/leaderboard.webp" alt="Hub Leaderboard：不同 Agent 与模型下的评测成绩" width="100%"></p>
 <p align="center">Leaderboard：不同 Agent 与模型下的评测成绩</p>
 
-<p align="center"><img src="assets/demo/viewer-trajectory.png" alt="本地查看器：回放轨迹中的工具调用" width="100%"></p>
+<p align="center"><img src="assets/demo/viewer-trajectory.webp" alt="本地查看器：回放轨迹中的工具调用" width="100%"></p>
 <p align="center">轨迹：本地查看器回放工具调用</p>
 
 <details>
 <summary>更多截图</summary>
 <br/>
 
-<p align="center"><img src="assets/demo/agents.png" alt="Agent：Hub 上可拉取的 Agent 包" width="90%"></p>
+<p align="center"><img src="assets/demo/agents.webp" alt="Agent：Hub 上可拉取的 Agent 包" width="90%"></p>
 <p align="center">Agent：Hub 上可拉取的 Agent 包</p>
 
-<p align="center"><img src="assets/demo/plugins-marketplace.png" alt="插件市场：环境与 Agent 运行时插件" width="90%"></p>
+<p align="center"><img src="assets/demo/plugins-marketplace.webp" alt="插件市场：环境与 Agent 运行时插件" width="90%"></p>
 <p align="center">插件市场：环境与 Agent 运行时插件</p>
 
-<p align="center"><img src="assets/demo/leaderboard-pareto.png" alt="Pareto：通过率相对耗时" width="90%"></p>
-<p align="center">Pareto：通过率相对耗时</p>
+<p align="center"><img src="assets/demo/leaderboard-pareto.webp" alt="Pareto：通过率相对成本" width="90%"></p>
+<p align="center">Pareto：通过率相对整套运行成本</p>
 
-<p align="center"><img src="assets/demo/viewer-checks.png" alt="Verifier：确定性脚本 checks" width="90%"></p>
+<p align="center"><img src="assets/demo/leaderboard-waffle.webp" alt="Waffle：按任务对比各模型的试验结果" width="90%"></p>
+<p align="center">Waffle：按任务对比各模型的试验结果</p>
+
+<p align="center"><img src="assets/demo/viewer-checks.webp" alt="Verifier：确定性脚本 checks" width="90%"></p>
 <p align="center">Verifier：确定性脚本 checks</p>
 
 </details>

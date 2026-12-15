@@ -25,18 +25,22 @@ Hub（`apps/hub`）是连接 Registry 的 Web 门户，用于浏览公开或团�
 
 - **Datasets**：按组织分组展示，支持版本切换（有权限成员可查看 `draft`，外部访客查看已发布 `release`）；若包内声明了 `shared/` 或 `overlays:`，Task 文件浏览器会提供对应范围切换。
 
-<DocFigure src="/images/docs/hub-datasets.png" alt="按组织分组的 Dataset 列表" caption="按组织分组的数据集列表。" />
+<DocFigure src="/images/docs/hub-datasets.webp" alt="按组织分组的 Dataset 列表" caption="按组织分组的数据集列表。" />
 
 - **Leaderboard**：首页 `/leaderboard` 是 Dataset 排行榜与 Agent / Model Performance 的聚合索引（无跨数据集混合排名，未登录即可浏览）。Dataset 视图支持切换 **Table**、**Pareto**（横轴按总花费、Token 或时间加总，标出前沿点；无实测花费时按目录价估算）与 **Waffle** 视图。
 - **Public 与 Internal**：Dataset 详情页的 **Public** 仅显示覆盖完整、绑定 release 且经数据集所属组织 owner 在 **Inbox** 批准上榜的 suite；缺题或绑定 draft 的运行展示在 **Internal** 视图中。
 
-<DocFigure src="/images/docs/hub-leaderboard-table.png" alt="榜单 Dataset 视图" caption="Leaderboard Dataset 表格视图（每行对应一份整套运行）。" />
+<DocFigure src="/images/docs/hub-leaderboard-table.webp" alt="榜单 Dataset 视图" caption="Leaderboard Dataset 表格视图（每行对应一份整套运行）。" />
 
-<DocFigure src="/images/docs/hub-leaderboard-waffle.png" alt="Leaderboard Waffle 视图" caption="Leaderboard Waffle 视图（每格对应一次试验，列标题显示模型与 Harness）。" />
+<DocFigure src="/images/docs/hub-leaderboard-pareto.webp" alt="Leaderboard Pareto 视图：通过率相对整套运行成本" caption="Leaderboard Pareto 视图：横轴为整套运行成本、纵轴为通过率，标出前沿点。" />
+
+<DocFigure src="/images/docs/hub-leaderboard-waffle.webp" alt="Leaderboard Waffle 视图" caption="Leaderboard Waffle 视图（每格对应一次试验，列标题显示模型与 Harness）。" />
 
 - **插件、Agent 与模型目录**：插件与 Agent 市场采用卡片展示（含描述、标签、下载与收藏数）；模型目录按实验室分组展示上下文与参考目录价。
 
-<DocFigure src="/images/docs/hub-plugins.png" alt="插件市场卡片列表" caption="Hub 插件市场。" />
+<DocFigure src="/images/docs/hub-plugins.webp" alt="插件市场卡片列表" caption="Hub 插件市场。" />
+
+<DocFigure src="/images/docs/hub-models.webp" alt="按实验室分组的模型目录" caption="Models 目录：按实验室分组，支持模态筛选、上下文窗口与参考目录价对比。" />
 
 ## 上传什么才会显示在 Hub 上
 

@@ -26,6 +26,8 @@ ageval plugin uninstall nooa
 - `ageval plugin install` 仅更新 `$AGEVAL_HOME/plugins`（默认 `~/.ageval/plugins`），**不会**改写任何 `profiles.yaml`、`ageval.yaml` 或 `task.yaml`。
 - 插件清单 `plugin.yaml` 支持 `description` 字段（支持 Markdown 链接），会直接展示在 Hub 插件详情页的顶部说明区。
 
+<DocFigure src="/images/docs/hub-plugin-slots.webp" alt="Hub 插件详情页，展示 CLI 安装命令、声明的生命周期槽位与 plugin.yaml 只读预览" caption="Hub 插件详情页：顶部提供 CLI 安装命令，中部标出声明的生命周期槽位（L0–L5），下方可只读预览 plugin.yaml。" />
+
 ## 在配置中启用插件
 
 ```yaml

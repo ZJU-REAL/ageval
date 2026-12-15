@@ -76,7 +76,7 @@ ageval results regrade examples/datasets/minimal-demo --run <attempt_id>
 
 样本数不足 `k` 的任务不计入对应 `k` 的分母。在本地查看器（`ageval view`）中打开数据集并筛选 Kind 为 `suite`，可查看各阶段耗时分布，并切换 **Table**、**Pareto** 或 **Waffle** 视图：
 
-<DocFigure src="/images/docs/viewer-waffle.png" alt="本地整份运行的 Waffle 视图" caption="整份运行的 Waffle 视图：每个方格代表一次试验，列标题上方为模型、下方为 Harness。" />
+<DocFigure src="/images/docs/viewer-waffle.webp" alt="整份运行的 Waffle 视图，放大展示 Always-k 多次采样方格" caption="整份运行的 Waffle 视图：每个方格代表一次 Attempt（右侧放大展示 Always-k 多次采样结果），列标题上方为模型、下方为 Harness。" />
 
 ## 进度查询、取消与抢占
 

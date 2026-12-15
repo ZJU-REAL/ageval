@@ -26,6 +26,8 @@ ageval plugin uninstall nooa
 - `ageval plugin install` writes only to `$AGEVAL_HOME/plugins` (default `~/.ageval/plugins`) and never modifies `profiles.yaml`, `ageval.yaml`, or `task.yaml`.
 - `plugin.yaml` supports an optional `description` field (including Markdown links) rendered at the top of the Hub plugin page.
 
+<DocFigure src="/images/docs/hub-plugin-slots.webp" alt="Hub plugin detail page showing install command, declared lifecycle slots, and read-only plugin.yaml" caption="Plugin detail page on Hub: CLI install command, declared lifecycle slots (L0–L5), and read-only plugin.yaml preview." />
+
 ## Enable a plugin in `profiles.yaml`
 
 ```yaml

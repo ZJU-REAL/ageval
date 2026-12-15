@@ -15,6 +15,8 @@ Hosted execution currently supports **e2b** and **daytona** sandboxes only. Shar
 4. Submit. Job status moves through `queued` → `running` → `succeeded`, `failed`, or `canceled`.
 5. Once uploaded, the row links to the resulting suite page. `succeeded` means the suite completed and uploaded cleanly (including suites where tasks scored `FAIL` without `ERROR`).
 
+<DocFigure src="/images/docs/hub-hosted-form.webp" alt="Dataset Hosted tab submission form on Hub" caption="Hosted tab on a Hub dataset: choose organization, cloud sandbox (e2b or daytona), agent, model, and org-scoped secrets." />
+
 Limitations and cancellation:
 - Canceling while `queued` finishes immediately; canceling while `running` signals the suite to stop and marks the row `canceled` once stopped.
 - Datasets requiring `evaluate_host.isolated: true` (Docker) fail at `lock` under hosted execution.

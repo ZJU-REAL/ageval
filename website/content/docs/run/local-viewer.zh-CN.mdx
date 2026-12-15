@@ -51,7 +51,7 @@ ageval view examples/datasets/minimal-demo --dev --port 8765
 | **Tasks** | 展示该次运行中每道任务的状态、分数、已完成进度、预计剩余时间及各阶段平均耗时（表格分页展示，上方耗时图保留全部任务）。单题仅含一次运行时点击可直接进入 Attempt 详情。 |
 | **Attempt** | 展示结果摘要、阶段耗时条（`phase_timing`）、Token 统计、角色列表及证据页签（Trajectory / Agent / Verifier / Artifacts / Lock / Runtime）。由 `--fork` 或 `replay` 产生的运行会在模型名后显示对应标签，并在轨迹中标出分叉线或重放动作。 |
 
-<DocFigure src="/images/docs/viewer-jobs.png" alt="本地 Jobs 列表，筛选整份运行" caption="Jobs 列表（Kind 筛选为 suite）。" />
+<DocFigure src="/images/docs/viewer-jobs.webp" alt="本地 Jobs 列表，对比不同 Harness 与执行环境" caption="本地 Jobs 列表：同一数据集下对比不同 Harness、模型与执行环境。" />
 
 ### 轨迹、评估检查点与分析报告
 
@@ -59,7 +59,9 @@ ageval view examples/datasets/minimal-demo --dev --port 8765
 - **Verifier**：当同时存在 `evaluation/observation.jsonl` 与 `evaluation/checks.json` 时，页签右侧提供 **Trajectory / Files** 切换；在文件树中选中 `checks.json` 可结构化渲染各检查点详情与对应脚本输出。
 - **Analysis**：仅当存在 `analysis/<analyzer>/report.json`（由 `ageval results analyze` 生成）时显示。分析报告仅作观察参考，不改变 `PASS` / `FAIL` 或 `checks.json`，也不会随 Hub 上传。
 
-<DocFigure src="/images/docs/viewer-trajectory.png" alt="轨迹页与右侧步骤跳转大纲" caption="Trajectory 视图：支持步骤筛选与右侧大纲定位。" />
+<DocFigure src="/images/docs/viewer-trajectory.webp" alt="轨迹页与右侧步骤跳转大纲" caption="Trajectory 视图：包含阶段耗时条、步骤筛选与右侧大纲定位。" />
+
+<DocFigure src="/images/docs/viewer-verifier-checks.webp" alt="Verifier 页签展示结构化 checks.json 检查结果" caption="Verifier 视图：结构化渲染 evaluation/checks.json 各检查点状态与失败跟踪信息。" />
 
 ## 本地管理与快照分享
 

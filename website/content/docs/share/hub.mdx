@@ -25,18 +25,22 @@ Hub (`apps/hub`) is the web portal backed by Registry for browsing datasets, plu
 
 - **Datasets:** Grouped by organization with version switching (`draft` for authorized members, `release` for public visitors). Packages declaring `shared/` or `overlays:` expose matching scopes in the Task file browser.
 
-<DocFigure src="/images/docs/hub-datasets.png" alt="Dataset list grouped by organization" caption="Datasets grouped by organization." />
+<DocFigure src="/images/docs/hub-datasets.webp" alt="Dataset list grouped by organization" caption="Datasets grouped by organization." />
 
 - **Leaderboard:** `/leaderboard` indexes public Dataset suites and approved Agent/Model performance views without cross-dataset rankings (viewable without sign-in). The Dataset view switches between **Table**, **Pareto** (summed cost, tokens, or time across all jobs; catalog list prices estimate cost when USD is unreported), and **Waffle** grids.
 - **Public vs Internal:** On a dataset's Leaderboard tab, **Public** shows complete, release-bound suites approved by the dataset org owner in **Inbox**; incomplete or draft-bound uploads appear under **Internal**.
 
-<DocFigure src="/images/docs/hub-leaderboard-table.png" alt="Leaderboard Dataset view as a table" caption="Leaderboard Dataset table view (one row per suite)." />
+<DocFigure src="/images/docs/hub-leaderboard-table.webp" alt="Leaderboard Dataset view as a table" caption="Leaderboard Dataset table view (one row per suite)." />
 
-<DocFigure src="/images/docs/hub-leaderboard-waffle.png" alt="Leaderboard Waffle view" caption="Leaderboard Waffle grid (one square per trial; model above harness)." />
+<DocFigure src="/images/docs/hub-leaderboard-pareto.webp" alt="Leaderboard Pareto view plotting pass rate against suite cost" caption="Leaderboard Pareto view: pass rate vs suite cost with the Pareto frontier highlighted." />
+
+<DocFigure src="/images/docs/hub-leaderboard-waffle.webp" alt="Leaderboard Waffle view" caption="Leaderboard Waffle grid (one square per trial; model above harness)." />
 
 - **Plugins, Agents, and Models:** Plugins and Agents use catalog cards (description, tags, downloads, stars); Models uses lab-grouped specification tables.
 
-<DocFigure src="/images/docs/hub-plugins.png" alt="Plugin marketplace as cards" caption="Hub plugin marketplace." />
+<DocFigure src="/images/docs/hub-plugins.webp" alt="Plugin marketplace as cards" caption="Hub plugin marketplace." />
+
+<DocFigure src="/images/docs/hub-models.webp" alt="Lab-grouped model catalog with context and list pricing" caption="Models catalog grouped by lab, with modality filters, context window, and list pricing." />
 
 ## What to upload to appear on Hub
 

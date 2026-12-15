@@ -149,26 +149,29 @@ Publish datasets, plugins, Agent packages, and suite results to [ageval Hub](htt
 
 ### Screenshots
 
-<p align="center"><img src="assets/demo/leaderboard.png" alt="Hub leaderboard: scores by Agent and model" width="100%"></p>
+<p align="center"><img src="assets/demo/leaderboard.webp" alt="Hub leaderboard: scores by Agent and model" width="100%"></p>
 <p align="center">Leaderboard: scores by Agent and model</p>
 
-<p align="center"><img src="assets/demo/viewer-trajectory.png" alt="Local viewer: replay tool calls in a trajectory" width="100%"></p>
+<p align="center"><img src="assets/demo/viewer-trajectory.webp" alt="Local viewer: replay tool calls in a trajectory" width="100%"></p>
 <p align="center">Trajectory: replay tool calls in the local viewer</p>
 
 <details>
 <summary>More screenshots</summary>
 <br/>
 
-<p align="center"><img src="assets/demo/agents.png" alt="Agents: packages you can pull from Hub" width="90%"></p>
+<p align="center"><img src="assets/demo/agents.webp" alt="Agents: packages you can pull from Hub" width="90%"></p>
 <p align="center">Agents: packages you can pull from Hub</p>
 
-<p align="center"><img src="assets/demo/plugins-marketplace.png" alt="Plugin marketplace: environment and agent runtime plugins" width="90%"></p>
+<p align="center"><img src="assets/demo/plugins-marketplace.webp" alt="Plugin marketplace: environment and agent runtime plugins" width="90%"></p>
 <p align="center">Plugin marketplace: environment and agent runtime plugins</p>
 
-<p align="center"><img src="assets/demo/leaderboard-pareto.png" alt="Pareto: pass rate vs time" width="90%"></p>
-<p align="center">Pareto: pass rate vs time</p>
+<p align="center"><img src="assets/demo/leaderboard-pareto.webp" alt="Pareto: pass rate vs cost" width="90%"></p>
+<p align="center">Pareto: pass rate vs suite cost</p>
 
-<p align="center"><img src="assets/demo/viewer-checks.png" alt="Verifier: deterministic script checks" width="90%"></p>
+<p align="center"><img src="assets/demo/leaderboard-waffle.webp" alt="Waffle: per-task trial outcomes across models" width="90%"></p>
+<p align="center">Waffle: per-task trial outcomes across models</p>
+
+<p align="center"><img src="assets/demo/viewer-checks.webp" alt="Verifier: deterministic script checks" width="90%"></p>
 <p align="center">Verifier: deterministic script checks</p>
 
 </details>
