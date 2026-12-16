@@ -188,6 +188,7 @@ export default async function HomePage({ params }: { params: Promise<HomeParams>
                 className="fn-btn"
                 label={text.hero.demo}
                 title={text.hero.demoAria}
+                openInNewTabLabel={text.hero.demoOpenInNewTab}
                 closeLabel={text.hero.demoClose}
               />
               {hubUrl ? (

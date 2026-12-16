@@ -125,6 +125,7 @@ export const landingCopy = {
       docs: "阅读文档",
       demoAria:
         "产品演示视频：可组合、持久化的长程智能体评测框架，通过插件切换待测 Agent，并在中断后按检查点恢复运行",
+      demoOpenInNewTab: "在新标签页打开",
       demoClose: "关闭",
       startAria: "开始使用",
       startTabs: ["快速开始", "安装源码"] as readonly [string, string],
@@ -400,6 +401,7 @@ export const landingCopy = {
       docs: "Read the docs",
       demoAria:
         "Product demo: a composable and durable framework for evaluating long-running agents — swap harnesses via plugins and resume interrupted tasks from checkpoints",
+      demoOpenInNewTab: "Open in new tab",
       demoClose: "Close",
       startAria: "Get started",
       startTabs: ["Quick start", "From source"] as readonly [string, string],

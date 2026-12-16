@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
 import { assetPath } from "@/lib/shared";
 
-const VIDEO_ID = "MxiM9A9YvLc";
+const VIDEO_ID = "o4H1xr0ZWiM";
 
 /** Official YouTube mark. Fill lives in the public SVG, not in TSX. */
 function YoutubeMark() {
@@ -26,6 +26,7 @@ type DemoVideoProps = {
   label: string;
   /** Accessible name for the dialog and the iframe. */
   title: string;
+  openInNewTabLabel: string;
   closeLabel: string;
 };
 
@@ -37,7 +38,13 @@ type DemoVideoProps = {
  * The stage's backdrop-filter makes it a containing block for fixed
  * descendants, so the lightbox must portal to <body> to cover the viewport.
  */
-export function DemoVideo({ className, label, title, closeLabel }: DemoVideoProps) {
+export function DemoVideo({
+  className,
+  label,
+  title,
+  openInNewTabLabel,
+  closeLabel,
+}: DemoVideoProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -85,10 +92,21 @@ export function DemoVideo({ className, label, title, closeLabel }: DemoVideoProp
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                   allowFullScreen
                 />
-                <button type="button" className="demo-lightbox-close" onClick={close} autoFocus>
-                  <X aria-hidden="true" />
-                  {closeLabel}
-                </button>
+                <div className="demo-lightbox-actions">
+                  <a
+                    href={`https://youtu.be/${VIDEO_ID}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={close}
+                  >
+                    <ExternalLink aria-hidden="true" />
+                    {openInNewTabLabel}
+                  </a>
+                  <button type="button" onClick={close} autoFocus>
+                    <X aria-hidden="true" />
+                    {closeLabel}
+                  </button>
+                </div>
               </div>
             </div>,
             document.body,

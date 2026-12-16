@@ -1534,10 +1534,16 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
   border-radius: 9px;
 }
 
-.ageval-landing .demo-lightbox-close {
+.ageval-landing .demo-lightbox-actions {
   position: absolute;
   right: 0;
   bottom: calc(100% + 10px);
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.ageval-landing .demo-lightbox-actions :is(a, button) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1551,12 +1557,12 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
   transition: border-color 0.2s ease;
 }
 
-.ageval-landing .demo-lightbox-close svg {
+.ageval-landing .demo-lightbox-actions svg {
   width: 14px;
   height: 14px;
 }
 
-.ageval-landing .demo-lightbox-close:hover {
+.ageval-landing .demo-lightbox-actions :is(a, button):hover {
   border-color: var(--accent);
 }
 
