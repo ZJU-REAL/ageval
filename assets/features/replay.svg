@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="176" viewBox="0 0 180 176" stroke="#293935" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="rotate(-10 90 92)">
+    <path d="M23 47L148 43L157 52L157 135L149 142L26 144L18 137V55Z" fill="#dedfd8" stroke-width="1.9" />
+    <path d="M18 52L24 44H145L151 51V132L146 137H24L18 131Z" fill="#6395cc" stroke-width="1.9" />
+    <path d="M30 56H139V113H30Z" fill="#fffdf3" stroke-width="1.9" />
+    <path d="M49 87H121V103H49Z" fill="#dedfd8" stroke-width="1.9" />
+    <g>
+      <ellipse cx="53" cy="91" rx="14" ry="14" fill="#ffbf56" stroke-width="1.8" />
+      <ellipse cx="53" cy="91" rx="8" ry="8" fill="#fffdf3" stroke-width="1.8" />
+      <g>
+        <circle cx="53" cy="91" r="11" fill="none" stroke="transparent" stroke-width="1" />
+        <g transform="rotate(0 53 91)">
+          <path d="M53 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(60 53 91)">
+          <path d="M53 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(120 53 91)">
+          <path d="M53 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(180 53 91)">
+          <path d="M53 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(240 53 91)">
+          <path d="M53 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(300 53 91)">
+          <path d="M53 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+      </g>
+    </g>
+    <g>
+      <ellipse cx="116" cy="91" rx="14" ry="14" fill="#ffbf56" stroke-width="1.8" />
+      <ellipse cx="116" cy="91" rx="8" ry="8" fill="#fffdf3" stroke-width="1.8" />
+      <g>
+        <circle cx="116" cy="91" r="11" fill="none" stroke="transparent" stroke-width="1" />
+        <g transform="rotate(0 116 91)">
+          <path d="M116 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(60 116 91)">
+          <path d="M116 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(120 116 91)">
+          <path d="M116 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(180 116 91)">
+          <path d="M116 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(240 116 91)">
+          <path d="M116 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+        <g transform="rotate(300 116 91)">
+          <path d="M116 83v3.2" fill="none" stroke-width="1.35" />
+        </g>
+      </g>
+    </g>
+    <path d="M42 137L50 119L119 119L128 137Z" fill="#fffdf3" stroke-width="1.9" />
+    <path d="M39 64H126M39 70H100M54 132l3-7h56l2 7" fill="none" stroke-width="1.1" />
+    <ellipse cx="29" cy="126" rx="2" ry="2" fill="#293935" stroke-width="1.8" />
+    <ellipse cx="140" cy="126" rx="2" ry="2" fill="#293935" stroke-width="1.8" />
+  </g>
+  <path d="M52 34Q85 0 126 26L119 11M126 26L109 28" fill="none" stroke="#293935" stroke-width="3" />
+  <path d="M52 34Q85 0 126 26" fill="none" stroke="#fa8763" stroke-width="3.2" />
+  <g transform="translate(23 33) scale(0.7)">
+    <path d="M0 -9Q1 -1 7 0Q1 1 0 9Q-1 1 -7 0Q-1 -1 0 -9Z" fill="#ffbf56" stroke-width="1.4" />
+  </g>
+</svg>

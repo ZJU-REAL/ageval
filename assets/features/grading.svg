@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="176" viewBox="0 0 180 176" stroke="#293935" stroke-linejoin="round" stroke-linecap="round">
+  <g transform="rotate(9 88 89)">
+    <path d="M44 23H137V153L39 156Z" fill="#78ccbe" stroke-width="1.9" />
+    <path d="M39 21H131L133 148H34Z" fill="#fffdf3" stroke-width="1.9" />
+    <path d="M64 33V16H74Q80 1 91 16H103V32Z" fill="#dedfd8" stroke-width="1.9" />
+    <ellipse cx="82" cy="16" rx="2.6" ry="2.6" fill="#fffdf3" stroke-width="1.8" />
+    <g transform="translate(49 50)">
+      <path d="M0 1H12V13H0Z" fill="#fffdf3" stroke-width="1.45" />
+      <path d="M2 4l5 5 10-14" fill="none" stroke-width="2.6" />
+      <path d="M24 2h42M24 9h33" fill="none" stroke-width="1.1" />
+    </g>
+    <g transform="translate(49 75)">
+      <path d="M0 1H12V13H0Z" fill="#fffdf3" stroke-width="1.45" />
+      <path d="M2 4l5 5 10-14" fill="none" stroke-width="2.6" />
+      <path d="M24 2h42M24 9h33" fill="none" stroke-width="1.1" />
+    </g>
+    <g transform="translate(49 100)">
+      <path d="M0 1H12V13H0Z" fill="#fffdf3" stroke-width="1.45" />
+      <path d="M2 4l5 5 10-14" fill="none" stroke-width="2.6" />
+      <path d="M24 2h42M24 9h33" fill="none" stroke-width="1.1" />
+    </g>
+    <path d="M48 132l-3 5" fill="none" stroke-width="1.1" />
+    <path d="M52 132l-3 5" fill="none" stroke-width="1.1" />
+    <path d="M56 132l-3 5" fill="none" stroke-width="1.1" />
+    <path d="M60 132l-3 5" fill="none" stroke-width="1.1" />
+    <path d="M64 132l-3 5" fill="none" stroke-width="1.1" />
+    <path d="M68 132l-3 5" fill="none" stroke-width="1.1" />
+    <path d="M72 132l-3 5" fill="none" stroke-width="1.1" />
+    <path d="M76 132l-3 5" fill="none" stroke-width="1.1" />
+  </g>
+  <g>
+    <path d="M114 126l-4 34 13-6 10 8 5-36Z" fill="#fa8763" stroke-width="1.9" />
+    <ellipse cx="126" cy="119" rx="22" ry="22" fill="#ffbf56" stroke-width="1.8" />
+    <ellipse cx="126" cy="119" rx="16" ry="16" fill="#fffdf3" stroke-width="1.8" />
+    <path d="M115 119l7 7 14-16" fill="none" stroke-width="3.5" />
+  </g>
+  <g transform="translate(148 42) scale(0.86)">
+    <path d="M0 -9Q1 -1 7 0Q1 1 0 9Q-1 1 -7 0Q-1 -1 0 -9Z" fill="#ffbf56" stroke-width="1.4" />
+  </g>
+</svg>
