@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ExternalLink, X } from "lucide-react";
 import { assetPath } from "@/lib/shared";
 
-const VIDEO_ID = "o4H1xr0ZWiM";
+const VIDEO_ID = "tdUOzvXwLx0";
 
 /** Official YouTube mark. Fill lives in the public SVG, not in TSX. */
 function YoutubeMark() {
