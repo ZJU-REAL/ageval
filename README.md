@@ -30,7 +30,7 @@
   <em>The CLI and Hub share one runtime: prepare the environment, run the task, grade independently, record evidence, and clean up.</em>
 </p>
 
-https://github.com/user-attachments/assets/79f54d94-999f-44c1-b2a4-72d79d3ce1f4
+https://github.com/user-attachments/assets/0b86c650-3ee5-414c-900a-4e0119ab5334
 
 ## Getting started
 
