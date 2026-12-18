@@ -5,16 +5,14 @@
 
 # ageval
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [Website](https://zju-real.github.io/ageval/en/) · [Docs](https://zju-real.github.io/ageval/en/docs/) · [Install](#getting-started)
 
 <br/>
 
+<a href="https://arxiv.org/abs/2612.28044"><img alt="arXiv:2612.28044" src="https://img.shields.io/badge/arXiv-2612.28044-B31B1B?style=for-the-badge&logo=arxiv&logoColor=white&labelColor=20242D"></a>
 <a href="https://github.com/ZJU-REAL/ageval/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/ZJU-REAL/ageval?style=for-the-badge&logo=github&color=E3B341&labelColor=20242D"></a>
 <a href="https://github.com/ZJU-REAL/ageval/releases"><img alt="release" src="https://img.shields.io/github/v/release/ZJU-REAL/ageval?style=for-the-badge&logo=github&color=1B54E8&labelColor=20242D"></a>
-<a href="https://github.com/ZJU-REAL/ageval/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/ZJU-REAL/ageval/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=for-the-badge&labelColor=20242D"></a>
 <a href="https://github.com/ZJU-REAL/ageval/blob/main/LICENSE"><img alt="license" src="https://img.shields.io/github/license/ZJU-REAL/ageval?style=for-the-badge&logo=opensourceinitiative&logoColor=white&color=34D399&labelColor=20242D"></a>
-<a href="https://zju-real.github.io/ageval/en/docs/"><img alt="docs" src="https://img.shields.io/badge/docs-website-1B54E8?style=for-the-badge&logo=gitbook&logoColor=white&labelColor=20242D"></a>
-<a href="#getting-started"><img alt="install uv" src="https://img.shields.io/badge/install-uv-DE5FE9?style=for-the-badge&logo=uv&logoColor=white&labelColor=20242D"></a>
 <a href="https://youtu.be/tdUOzvXwLx0"><img alt="demo" src="https://img.shields.io/badge/demo-YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white&labelColor=20242D"></a>
 
 </div>
@@ -191,3 +189,19 @@ Full documentation lives on the [ageval docs site](https://zju-real.github.io/ag
 | Durable runs & reference | [Single task](https://zju-real.github.io/ageval/en/docs/run/single-task/) · [Suite](https://zju-real.github.io/ageval/en/docs/run/suite/) · [CLI reference](https://zju-real.github.io/ageval/en/docs/reference/cli/) · [Config fields](https://zju-real.github.io/ageval/en/docs/reference/config-fields/) · [Results & PASS](https://zju-real.github.io/ageval/en/docs/reference/results-and-pass/) |
 | Viewer, Hub & hosted runs | [Local viewer](https://zju-real.github.io/ageval/en/docs/run/local-viewer/) · [Hub](https://zju-real.github.io/ageval/en/docs/share/hub/) · [Hosted jobs](https://zju-real.github.io/ageval/en/docs/share/hosted/) · [Registry](https://zju-real.github.io/ageval/en/docs/share/registry/) |
 | Codebase & contributing | [Contributing & codebase map](https://zju-real.github.io/ageval/en/docs/contribute/contributing/) · [`examples/README.md`](examples/README.md) · [`ARCHITECTURE.md`](ARCHITECTURE.md) · [`AGENTS.md`](AGENTS.md) |
+
+## Citation
+
+If you use ageval in your research, please cite our [preprint](https://arxiv.org/abs/2612.28044).
+
+```bibtex
+@misc{zhuo2026agevalcomposabledurableframework,
+  title={Ageval: Composable and Durable Framework for Evaluating Long-Running Agents},
+  author={Junhao Zhuo and Yuchen Yan and Luhao Zhu and Xinyin Ma and Kaitao Song and Xudong Cai and Xinyu Dong and Weiming Lu and Jun Xiao and Yueting Zhuang and Yongliang Shen},
+  year={2026},
+  eprint={2612.28044},
+  archivePrefix={arXiv},
+  primaryClass={cs.AI},
+  url={https://arxiv.org/abs/2612.28044},
+}
+```
