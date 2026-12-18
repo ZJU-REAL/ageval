@@ -10,7 +10,7 @@
 <br/>
 
 <a href="https://arxiv.org/abs/2612.28044"><img alt="arXiv:2612.28044" src="https://img.shields.io/badge/arXiv-2612.28044-B31B1B?style=for-the-badge&logo=arxiv&logoColor=white&labelColor=20242D"></a>
-<a href="https://github.com/ZJU-REAL/ageval/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/ZJU-REAL/ageval?style=for-the-badge&logo=github&color=E3B341&labelColor=20242D"></a>
+<a href="https://huggingface.co/papers/2612.28044"><img alt="Hugging Face Papers" src="https://img.shields.io/badge/Hugging%20Face-Papers-FFD21E?style=for-the-badge&logo=huggingface&logoColor=FFD21E&labelColor=20242D"></a>
 <a href="https://github.com/ZJU-REAL/ageval/releases"><img alt="release" src="https://img.shields.io/github/v/release/ZJU-REAL/ageval?style=for-the-badge&logo=github&color=1B54E8&labelColor=20242D"></a>
 <a href="https://github.com/ZJU-REAL/ageval/blob/main/LICENSE"><img alt="license" src="https://img.shields.io/github/license/ZJU-REAL/ageval?style=for-the-badge&logo=opensourceinitiative&logoColor=white&color=34D399&labelColor=20242D"></a>
 <a href="https://youtu.be/tdUOzvXwLx0"><img alt="demo" src="https://img.shields.io/badge/demo-YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white&labelColor=20242D"></a>
