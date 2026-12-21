@@ -675,49 +675,67 @@ html.dark .ageval-landing {
   line-height: 1.58;
 }
 
-/* Actions Row (4 buttons) */
+/* Hero actions */
 .ageval-landing .fn-actions {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 11px;
+  gap: clamp(4px, 2vw - 2px, 11px);
   margin: 24px auto 0;
 }
 
 .ageval-landing .fn-btn {
-  display: inline-flex;
+  --icon-size: 20px;
+  display: inline-grid;
+  grid-template-columns: var(--icon-size) 0fr;
+  column-gap: 0;
   align-items: center;
-  gap: 8px;
   height: 44px;
-  padding: 0 18px;
-  border-radius: 5px;
+  padding: 0 11px;
+  white-space: nowrap;
+  border-radius: 10px;
   font-size: 14.5px;
   font-weight: 590;
-  border: 1px solid var(--line);
-  background: var(--btn-bg);
+  border: 1px solid transparent;
   transition:
+    grid-template-columns 0.22s ease,
+    column-gap 0.22s ease,
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease,
     transform 0.2s ease,
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
+    box-shadow 0.2s ease;
 }
 
-.ageval-landing .fn-btn-primary {
-  background: var(--color);
-  color: var(--page);
-  border-color: transparent;
+.ageval-landing .fn-btn > span {
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.18s ease;
 }
 
 .ageval-landing .fn-btn svg,
 .ageval-landing .fn-btn img {
-  width: 16px;
-  height: 16px;
-  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
 
-.ageval-landing .fn-btn:hover {
+.ageval-landing .fn-btn:is(:hover, :focus-visible) {
+  grid-template-columns: var(--icon-size) 1fr;
+  column-gap: 8px;
+  border-color: var(--line);
+  background: var(--btn-bg);
   transform: translateY(-2px);
   box-shadow: var(--btn-hover-shadow);
+}
+
+.ageval-landing .fn-btn-primary:is(:hover, :focus-visible) {
+  border-color: transparent;
+  background: var(--color);
+  color: var(--page);
+}
+
+.ageval-landing .fn-btn:is(:hover, :focus-visible) > span {
+  opacity: 1;
 }
 
 /* Tabbed 2-line Install Code Block below buttons */
@@ -1732,19 +1750,6 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
     transform: skewX(-5deg);
   }
 
-  .ageval-landing .fn-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: min(420px, 100%);
-    gap: 10px;
-  }
-
-  .ageval-landing .fn-btn {
-    justify-content: center;
-    padding: 0 12px;
-    white-space: nowrap;
-  }
-
   .ageval-landing .fn-start-snippet {
     font-size: 12px;
     padding: 11px 13px;
@@ -1771,10 +1776,40 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
     padding: 3px;
   }
 
-  .ageval-landing .fn-btn {
-    font-size: 13.5px;
-    padding: 0 10px;
-    gap: 6px;
+  /* Keep all six targets in place when an inline label would overflow. */
+  .ageval-landing .fn-actions {
+    margin-top: 32px;
+  }
+
+  .ageval-landing .fn-btn,
+  .ageval-landing .fn-btn:is(:hover, :focus-visible) {
+    position: relative;
+    width: 44px;
+    padding: 0;
+    grid-template-columns: var(--icon-size);
+    justify-content: center;
+    column-gap: 0;
+  }
+
+  .ageval-landing .fn-btn > span {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    justify-self: center;
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: var(--color);
+    color: var(--page);
+    font-size: 13px;
+    line-height: 18px;
+    pointer-events: none;
+  }
+
+  .ageval-landing .fn-btn:first-child > span {
+    justify-self: start;
+  }
+
+  .ageval-landing .fn-btn:last-child > span {
+    justify-self: end;
   }
 
   .ageval-landing .fn-legend {
@@ -1900,6 +1935,8 @@ html.dark .ageval-landing .fn-plate:not([aria-pressed="true"]) .fn-sketch {
   }
 
   .ageval-landing .fn-header::before,
+  .ageval-landing .fn-btn,
+  .ageval-landing .fn-btn > span,
   .ageval-landing .fn-callout-body,
   .ageval-landing .fn-plate,
   .ageval-landing .fn-plate .fn-sketch,

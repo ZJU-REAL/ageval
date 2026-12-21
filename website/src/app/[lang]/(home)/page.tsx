@@ -24,10 +24,15 @@ import {
 } from "@/components/landing/sketches";
 import { StartCode } from "@/components/landing/start-code";
 import { isSiteLocale, type SiteLocale } from "@/lib/i18n";
-import { gitConfig, hubSiteUrl, sitePath } from "@/lib/shared";
+import { assetPath, gitConfig, hubSiteUrl, sitePath } from "@/lib/shared";
 
 const repoUrl = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
 const hubUrl = hubSiteUrl();
+const paperId = "2612.28044";
+const paperLinks = [
+  { label: "arXiv", icon: "arxiv", href: `https://arxiv.org/abs/${paperId}` },
+  { label: "Hugging Face", icon: "huggingface", href: `https://huggingface.co/papers/${paperId}` },
+];
 
 function GitHubMark() {
   return (
@@ -182,7 +187,7 @@ export default async function HomePage({ params }: { params: Promise<HomeParams>
                 rel="noopener noreferrer"
               >
                 <GitHubMark />
-                {text.hero.repo}
+                <span>{text.hero.repo}</span>
               </a>
               <DemoVideo
                 className="fn-btn"
@@ -199,13 +204,25 @@ export default async function HomePage({ params }: { params: Promise<HomeParams>
                   rel="noopener noreferrer"
                 >
                   <Orbit aria-hidden="true" />
-                  {text.hero.hub}
+                  <span>{text.hero.hub}</span>
                 </a>
               ) : null}
               <a className="fn-btn" href={sitePath(`/${lang}/docs`)}>
                 <BookOpen aria-hidden="true" />
-                {text.hero.docs}
+                <span>{text.hero.docs}</span>
               </a>
+              {paperLinks.map(({ label, icon, href }) => (
+                <a
+                  key={icon}
+                  className="fn-btn"
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <img src={assetPath(`/images/${icon}.svg`)} alt="" />
+                  <span>{label}</span>
+                </a>
+              ))}
             </div>
 
             <StartCode

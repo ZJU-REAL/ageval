@@ -71,7 +71,7 @@ export function DemoVideo({
         onClick={() => setOpen(true)}
       >
         <YoutubeMark />
-        {label}
+        <span>{label}</span>
       </button>
       {open
         ? createPortal(
