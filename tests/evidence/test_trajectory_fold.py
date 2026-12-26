@@ -9,12 +9,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ageval.application.analysis.stats import build_stats
 from ageval.evidence.schema import EVENT_SCHEMA_VERSION
 from ageval.evidence.trajectory import (
     turn_rows,
     write_attempt_trajectory,
     write_evaluation_observation,
 )
+from ageval.evidence.trajectory_events import TrajectoryEventBuilder
 from ageval.evidence.trajectory_events import __file__ as TRAJ_EVENTS_FILE
 from ageval.plugins.contrib.acp.trajectory_map import acp_session_events_to_ageval
 
@@ -119,6 +121,34 @@ def test_no_tool_events_unchanged_shape(tmp_path: Path) -> None:
     assert lines[1]["content"] == "hi there"
     assert lines[1]["session_id"] == "s1"
     assert "tool_call" not in types
+
+
+def test_stats_keep_observations_with_their_call_when_turns_reuse_ids(tmp_path: Path) -> None:
+    turns = []
+    for index, exit_code in enumerate((2, 0, 1), start=1):
+        builder = TrajectoryEventBuilder(source="example", session_id="session")
+        call = builder.tool_call("call_1", function_name="check")
+        builder.observation(call["tool_call_id"], raw_output={"exit_code": exit_code})
+        turns.append(
+            turn_rows(
+                prompt="check",
+                events=builder.events,
+                final_text="",
+                structured=None,
+                usage=None,
+                ok=True,
+                error=None,
+                metadata={"turn_index": index},
+            )
+        )
+    write_attempt_trajectory(tmp_path, turns)
+
+    metrics = build_stats(tmp_path, run_id="run", task_id=None)["metrics"]
+
+    assert metrics["tool_call_count"] == 3
+    assert metrics["tool_failure_count"] == 2
+    assert metrics["tool_failure_rate"] == 0.6667
+    assert metrics["error_codes"] == {"exit_1": 1, "exit_2": 1}
 
 
 def test_tool_call_and_update_merged(tmp_path: Path) -> None:
