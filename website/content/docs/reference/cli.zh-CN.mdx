@@ -62,7 +62,7 @@ ageval results revoke-snapshot <token-or-url>
 ### Harbor 布局与离线分析
 
 - **Harbor 布局（`--layout harbor`）**：直接读取未修改的 Harbor 任务目录或任务集父目录（拒绝 `registry.json` 索引；单个任务目录不可再传 `--task`）。内置运行器将 `instruction.md` 全文单次传给固定角色 `solver`，绑定来自 `profiles.yaml`、`--profiles` 或 `--agent`（三处均缺失时报 `missing_binding`）。传入 `--oracle` 时会在 `environment` 阶段执行 `solution/solve.sh` 且不调用 Agent。`ageval view` 可直接打开 Harbor 目录及其 `.ageval/suite-runs/`。
-- **离线分析（`ageval results analyze`）**：对已落盘的单次运行（`--run`）或整份 suite（`--suite-run`）生成 `analysis/<analyzer>/report.json`（suite 另写 `summary.json`）。默认 analyzer 为 `stats`；`hack` 与 `review` 可通过 `--agent`、`--model`（及可选 `--base-url`）调用 `openai-http` 或 `anthropic-http` 包进行分析。分析报告不改变 `PASS` / `FAIL` 或 `evaluation/checks.json`，也不会上传到 Hub。
+- **离线分析（`ageval results analyze`）**：对已落盘的单次运行（`--run`）或整份 suite（`--suite-run`）生成 `analysis/<analyzer>/report.json`（suite 另写 `summary.json`）。默认的 `stats` 分析器按每次工具调用统计失败次数，即使后续轮次复用了调用 ID，也会分别计数。`hack` 与 `review` 可通过 `--agent`、`--model`（及可选 `--base-url`）调用 `openai-http` 或 `anthropic-http` 包进行分析。分析报告不改变 `PASS` / `FAIL` 或 `evaluation/checks.json`，也不会上传到 Hub。
 
 ## `ageval run` 常用选项
 

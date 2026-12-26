@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ageval.application.analysis.read import attempt_status, read_json_object, read_trajectory
+from ageval.evidence.trajectory import TurnRow
 
 _FAILURE_STATUS = frozenset({"error", "failed", "failure", "cancelled", "canceled", "timeout"})
 _EXIT_CODE = re.compile(r"exit_code[\"'\s:=]+(-?\d+)", re.IGNORECASE)
@@ -17,12 +18,11 @@ _EXIT_CODE = re.compile(r"exit_code[\"'\s:=]+(-?\d+)", re.IGNORECASE)
 def build_stats(run_dir: Path, *, run_id: str, task_id: str | None) -> dict[str, Any]:
     rows = read_trajectory(run_dir)
     summary = read_json_object(run_dir / "summary.json")
-    calls = [row for row in rows if row.get("type") == "tool_call"]
-    observations = _observations_by_id(rows)
+    calls, observations = _tool_activity(rows)
     failures = 0
     codes: Counter[str] = Counter()
-    for call in calls:
-        obs = observations.get(str(call.get("tool_call_id") or ""))
+    for index, call in enumerate(calls):
+        obs = observations.get(index)
         if not _tool_failed(call, obs):
             continue
         failures += 1
@@ -59,15 +59,24 @@ def build_stats(run_dir: Path, *, run_id: str, task_id: str | None) -> dict[str,
     return body
 
 
-def _observations_by_id(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    found: dict[str, dict[str, Any]] = {}
+def _tool_activity(
+    rows: list[TurnRow],
+) -> tuple[list[TurnRow], dict[int, TurnRow]]:
+    """Index observations by call position, since later turns can reuse tool IDs."""
+    calls: list[TurnRow] = []
+    pending: dict[str, int] = {}
+    observations: dict[int, TurnRow] = {}
     for row in rows:
-        if row.get("type") != "observation":
-            continue
         call_id = row.get("tool_call_id")
-        if isinstance(call_id, str) and call_id:
-            found[call_id] = row
-    return found
+        if not isinstance(call_id, str):
+            call_id = ""
+        if row.get("type") == "tool_call":
+            if call_id:
+                pending[call_id] = len(calls)
+            calls.append(row)
+        elif row.get("type") == "observation" and call_id in pending:
+            observations[pending.pop(call_id)] = row
+    return calls, observations
 
 
 def _tool_failed(call: dict[str, Any], obs: dict[str, Any] | None) -> bool:

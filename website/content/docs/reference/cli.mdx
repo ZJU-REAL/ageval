@@ -62,7 +62,7 @@ ageval results revoke-snapshot <token-or-url>
 ### Harbor layout and offline analysis
 
 - **Harbor layout (`--layout harbor`):** Reads unmodified Harbor task directories or a parent directory of Harbor tasks (`registry.json` indexes are rejected; `--task` is disallowed on a single Harbor task). The built-in runner invokes the fixed role `solver` once with `instruction.md`, binding from `profiles.yaml`, `--profiles`, or `--agent` (`missing_binding` if absent from all three). `--oracle` executes `solution/solve.sh` in the `environment` phase without invoking an Agent. `ageval view` opens Harbor directories and their `.ageval/suite-runs/` directly.
-- **Offline analysis (`ageval results analyze`):** Inspects an archived run (`--run`) or suite (`--suite-run`) and writes `analysis/<analyzer>/report.json` (plus `summary.json` for suites). Default analyzer is `stats`; `hack` and `review` can invoke an `openai-http` or `anthropic-http` package via `--agent`, `--model`, and optional `--base-url`. Analysis never alters `PASS` / `FAIL` or `evaluation/checks.json` and is not uploaded to Hub.
+- **Offline analysis (`ageval results analyze`):** Inspects an archived run (`--run`) or suite (`--suite-run`) and writes `analysis/<analyzer>/report.json` (plus `summary.json` for suites). The default `stats` analyzer counts failures per tool call, even when later turns reuse a call ID. `hack` and `review` can invoke an `openai-http` or `anthropic-http` package via `--agent`, `--model`, and optional `--base-url`. Analysis never alters `PASS` / `FAIL` or `evaluation/checks.json` and is not uploaded to Hub.
 
 ## `ageval run` options
 
