@@ -12,17 +12,17 @@ from ageval.application.analysis.read import attempt_status, read_json_object, r
 
 _FAILURE_STATUS = frozenset({"error", "failed", "failure", "cancelled", "canceled", "timeout"})
 _EXIT_CODE = re.compile(r"exit_code[\"'\s:=]+(-?\d+)", re.IGNORECASE)
+type _Row = dict[str, Any]
 
 
 def build_stats(run_dir: Path, *, run_id: str, task_id: str | None) -> dict[str, Any]:
     rows = read_trajectory(run_dir)
     summary = read_json_object(run_dir / "summary.json")
-    calls = [row for row in rows if row.get("type") == "tool_call"]
-    observations = _observations_by_id(rows)
+    calls, observations = _tool_activity(rows)
     failures = 0
     codes: Counter[str] = Counter()
-    for call in calls:
-        obs = observations.get(str(call.get("tool_call_id") or ""))
+    for index, call in enumerate(calls):
+        obs = observations.get(index)
         if not _tool_failed(call, obs):
             continue
         failures += 1
@@ -59,15 +59,24 @@ def build_stats(run_dir: Path, *, run_id: str, task_id: str | None) -> dict[str,
     return body
 
 
-def _observations_by_id(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    found: dict[str, dict[str, Any]] = {}
+def _tool_activity(rows: list[_Row]) -> tuple[list[_Row], dict[int, _Row]]:
+    calls: list[_Row] = []
+    observations: dict[int, _Row] = {}
+    active: dict[str, int] = {}
     for row in rows:
-        if row.get("type") != "observation":
-            continue
-        call_id = row.get("tool_call_id")
-        if isinstance(call_id, str) and call_id:
-            found[call_id] = row
-    return found
+        kind = row.get("type")
+        if kind == "terminal":
+            active.clear()
+        elif kind == "tool_call":
+            call_id = row.get("tool_call_id")
+            if isinstance(call_id, str) and call_id:
+                active[call_id] = len(calls)
+            calls.append(row)
+        elif kind == "observation":
+            call_id = row.get("tool_call_id")
+            if isinstance(call_id, str) and call_id in active:
+                observations[active[call_id]] = row
+    return calls, observations
 
 
 def _tool_failed(call: dict[str, Any], obs: dict[str, Any] | None) -> bool:

@@ -9,8 +9,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ageval.application.analysis.stats import build_stats
 from ageval.evidence.schema import EVENT_SCHEMA_VERSION
 from ageval.evidence.trajectory import (
+    TrajectoryEventBuilder,
     turn_rows,
     write_attempt_trajectory,
     write_evaluation_observation,
@@ -1125,3 +1127,93 @@ def test_bare_container_import_without_ageval_installed(tmp_path: Path) -> None:
     assert data["dsh"][0]["source"] == "dsh"
     assert data["nooa"][0]["schema"] == EVENT_SCHEMA_VERSION
     assert data["nooa"][0]["source"] == "nooa"
+
+
+def _write_multi_turn_same_call_id(run_dir: Path, exit_codes: tuple[int, ...]) -> None:
+    turns = []
+    for idx, code in enumerate(exit_codes, start=1):
+        builder = TrajectoryEventBuilder(source="dsh")
+        builder.tool_call("call_1", function_name="check")
+        builder.observation("call_1", raw_output={"exit_code": code})
+        turns.append(
+            turn_rows(
+                prompt=f"turn {idx}",
+                events=builder.events,
+                final_text="done",
+                structured=None,
+                usage=None,
+                ok=True,
+                error=None,
+                metadata={"turn_index": idx},
+            )
+        )
+    write_attempt_trajectory(run_dir, turns)
+
+
+def test_stats_pairs_repeated_tool_call_ids_per_turn(tmp_path: Path) -> None:
+    for name, codes in (("end_fail", (2, 0, 1)), ("end_ok", (2, 1, 0))):
+        run_dir = tmp_path / name
+        _write_multi_turn_same_call_id(run_dir, codes)
+        metrics = build_stats(run_dir, run_id=name, task_id=None)["metrics"]
+        assert metrics["invoke_count"] == 3
+        assert metrics["tool_call_count"] == 3
+        assert metrics["tool_failure_count"] == 2
+        assert metrics["tool_failure_rate"] == round(2 / 3, 4)
+        assert metrics["error_codes"] == {"exit_1": 1, "exit_2": 1}
+
+
+def test_stats_keeps_last_observation_for_single_tool_call(tmp_path: Path) -> None:
+    run_dir = tmp_path / "multi_obs"
+    write_attempt_trajectory(
+        run_dir,
+        [
+            [
+                {"type": "tool_call", "tool_call_id": "call_1", "function_name": "check"},
+                {"type": "observation", "tool_call_id": "call_1", "status": "in_progress"},
+                {
+                    "type": "observation",
+                    "tool_call_id": "call_1",
+                    "status": "failed",
+                    "raw_output": {"exit_code": 1},
+                },
+                {"type": "terminal", "ok": True, "error": None},
+            ]
+        ],
+    )
+    metrics = build_stats(run_dir, run_id="multi_obs", task_id=None)["metrics"]
+    assert metrics["tool_call_count"] == 1
+    assert metrics["tool_failure_count"] == 1
+    assert metrics["error_codes"] == {"exit_1": 1}
+
+
+def test_stats_does_not_pair_unobserved_call_with_later_turn_orphan_observation(
+    tmp_path: Path,
+) -> None:
+    run_dir = tmp_path / "orphan_obs"
+    write_attempt_trajectory(
+        run_dir,
+        [
+            [
+                {
+                    "type": "tool_call",
+                    "tool_call_id": "call_1",
+                    "function_name": "check",
+                    "status": "pending",
+                },
+                {"type": "terminal", "ok": True, "error": None},
+            ],
+            [
+                {
+                    "type": "observation",
+                    "tool_call_id": "call_1",
+                    "status": "failed",
+                    "raw_output": {"exit_code": 2},
+                },
+                {"type": "terminal", "ok": True, "error": None},
+            ],
+        ],
+    )
+    metrics = build_stats(run_dir, run_id="orphan_obs", task_id=None)["metrics"]
+    assert metrics["tool_call_count"] == 1
+    assert metrics["tool_failure_count"] == 0
+    assert metrics["error_codes"] == {}
