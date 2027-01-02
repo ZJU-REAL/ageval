@@ -1,5 +1,10 @@
+import { useState } from "react";
+
 import { Chip } from "@/components/ui/chip";
-import type { PackageRelease } from "@/lib/api";
+import { checkPackageSource, type PackageRelease } from "@/lib/api";
+import { toastError } from "@/lib/toast-error";
+import { Button } from "@ageval/shared/components/ui/button";
+import { toast } from "@ageval/shared/components/ui/toast";
 import { EXTERNAL_LINK_CLASS } from "@ageval/shared/lib/links";
 
 const SSH_GIT_URL =
@@ -48,40 +53,85 @@ function gitBlobUrl(release: PackageRelease, path: string): string | null {
 }
 
 export function DatasetGitSourcePanel({
+  datasetId,
   release,
   prepareContent,
+  canCheckSource,
+  token,
+  onChecked,
 }: {
+  datasetId: string;
   release: PackageRelease;
   prepareContent: string | null;
+  canCheckSource: boolean;
+  token: string | null;
+  onChecked?: (updated: PackageRelease) => void;
 }) {
+  const [checking, setChecking] = useState(false);
+
   if (!release.git_url && !release.prepare && !release.source_only) return null;
   const treeHref = gitTreeUrl(release);
   const prepareHref = release.prepare
     ? gitBlobUrl(release, release.prepare)
     : null;
 
+  async function runSourceCheck() {
+    if (!token || checking) return;
+    setChecking(true);
+    try {
+      const updated = await checkPackageSource(
+        datasetId,
+        release.version,
+        token,
+      );
+      onChecked?.(updated);
+      toast(
+        updated.source_available === false
+          ? "Source unreachable"
+          : "Source reachable",
+      );
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setChecking(false);
+    }
+  }
+
   return (
     <div className="blob-panel mb-4 max-w-3xl space-y-2 p-4 text-sm">
       {release.git_url ? (
-        <p className="flex flex-wrap items-center gap-2">
-          <Chip size="sm">git source</Chip>
-          {treeHref ? (
-            <a
-              className={EXTERNAL_LINK_CLASS}
-              href={treeHref}
-              target="_blank"
-              rel="noreferrer"
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="flex flex-wrap items-center gap-2 min-w-0">
+            <Chip size="sm">git source</Chip>
+            {treeHref ? (
+              <a
+                className={EXTERNAL_LINK_CLASS}
+                href={treeHref}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {release.git_url}@{release.commit?.slice(0, 12)}
+                {release.subdir ? ` · ${release.subdir}` : ""}
+              </a>
+            ) : (
+              <span>{release.git_url}</span>
+            )}
+            {release.source_available === false ? (
+              <span className="text-error">source unavailable</span>
+            ) : null}
+          </p>
+          {canCheckSource && token ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={checking}
+              onClick={() => void runSourceCheck()}
             >
-              {release.git_url}@{release.commit?.slice(0, 12)}
-              {release.subdir ? ` · ${release.subdir}` : ""}
-            </a>
-          ) : (
-            <span>{release.git_url}</span>
-          )}
-          {release.source_available === false ? (
-            <span className="text-error">source unavailable</span>
+              {checking ? "Checking…" : "Check source"}
+            </Button>
           ) : null}
-        </p>
+        </div>
       ) : null}
       {release.prepare ? (
         <div className="space-y-2">

@@ -437,7 +437,9 @@ export function ResultOwnerOps({
       ) : null}
 
       {kind === "suite" &&
-      ((complete && boundKind === "release" && !boardListed) ||
+      ((complete &&
+        (boundKind === "release" || boundKind === "source") &&
+        !boardListed) ||
         pendingListing) ? (
         <div className="space-y-2">
           <FieldLabel>Public board</FieldLabel>

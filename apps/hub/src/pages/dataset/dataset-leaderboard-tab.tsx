@@ -81,11 +81,12 @@ function compareBoardVersions(
   return b.localeCompare(a, undefined, { numeric: true });
 }
 
+function isRankedBoundKind(kind: string | undefined): boolean {
+  return kind === "release" || kind === "source";
+}
+
 function isInternalSuite(suite: SuiteRow): boolean {
-  return (
-    suite.complete !== true ||
-    (suite.bound_kind !== "release" && suite.bound_kind !== "source")
-  );
+  return suite.complete !== true || !isRankedBoundKind(suite.bound_kind);
 }
 
 export function DatasetLeaderboardTab({
@@ -134,7 +135,7 @@ export function DatasetLeaderboardTab({
     const awaiting = jobSuites.filter(
       (row) =>
         Boolean(row.complete) &&
-        row.bound_kind === "release" &&
+        isRankedBoundKind(row.bound_kind) &&
         !row.board_listed &&
         (row.uploaded_by || "").toLowerCase() === login,
     );
@@ -312,9 +313,9 @@ export function DatasetLeaderboardTab({
       visibleAwaitingListing.length > 0 ? (
         <div className="space-y-2">
           <p className="text-xs text-mute">
-            Your complete release-bound suites that are not listed yet. Request
-            listing from the settings menu Share modal; Dataset org owners
-            decide in Inbox.
+            Your complete release- or source-bound suites that are not listed
+            yet. Request listing from the settings menu Share modal; Dataset org
+            owners decide in Inbox.
           </p>
           <LeaderboardTable
             suites={visibleAwaitingListing}

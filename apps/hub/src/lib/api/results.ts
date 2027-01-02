@@ -77,7 +77,7 @@ export type SuiteRow = {
   uploaded_by?: string;
   /** Stored at upload; complete != suite PASS. */
   complete?: boolean;
-  bound_kind?: "release" | "draft" | "unknown" | string;
+  bound_kind?: "release" | "source" | "draft" | "unknown" | string;
   task_set_digest?: string;
   /** Dataset-org listing approval; public != listed. */
   board_listed?: boolean;

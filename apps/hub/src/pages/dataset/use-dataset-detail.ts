@@ -8,6 +8,7 @@ import {
   isPluginPackage,
   listPackageFiles,
   listPackageTasks,
+  listPackageTasksByVersion,
   listPackageVersions,
   listSuites,
   pickPackageVersion,
@@ -60,6 +61,7 @@ export function useDatasetDetail(opts: {
   const [prepareContent, setPrepareContent] = useState<string | null>(null);
   const [overlayPrefixes, setOverlayPrefixes] = useState<string[]>([]);
   const [canEditName, setCanEditName] = useState(false);
+  const [canCheckSource, setCanCheckSource] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -83,15 +85,20 @@ export function useDatasetDetail(opts: {
         }
         if (cancelled) return;
         setVersions(listed);
+        const selectedIsSourceOnly = Boolean(
+          selected.source_only || !selected.package_digest,
+        );
         let meta: PackageRelease = selected;
-        try {
-          meta = await getPackageByDigest(
-            datasetId,
-            selected.package_digest,
-            token,
-          );
-        } catch {
-          /* version list fields may already include package_kind */
+        if (!selectedIsSourceOnly) {
+          try {
+            meta = await getPackageByDigest(
+              datasetId,
+              selected.package_digest,
+              token,
+            );
+          } catch {
+            /* version list fields may already include package_kind */
+          }
         }
         if (isPluginPackage(meta) || isPluginPackage(selected)) {
           throw new RegistryHttpError(
@@ -113,29 +120,42 @@ export function useDatasetDetail(opts: {
           try {
             const org = await getOrg(chosen.org_id, token);
             if (!cancelled) {
-              setCanEditName((org.role || "").toLowerCase() === "owner");
+              const role = (org.role || "").toLowerCase();
+              setCanEditName(role === "owner");
+              setCanCheckSource(role === "owner" || role === "member");
             }
           } catch {
-            if (!cancelled) setCanEditName(false);
+            if (!cancelled) {
+              setCanEditName(false);
+              setCanCheckSource(false);
+            }
           }
         } else if (!cancelled) {
           setCanEditName(false);
+          setCanCheckSource(false);
         }
         if (!cancelled) setShellLoading(false);
 
-        setReadmeLoading(true);
-        try {
-          const readmeFile = await getPackageFile(
-            datasetId,
-            chosen.package_digest,
-            "README.md",
-            token,
-          );
-          if (!cancelled) setReadme(decodeFileContent(readmeFile));
-        } catch {
-          if (!cancelled) setReadme(null);
-        } finally {
-          if (!cancelled) setReadmeLoading(false);
+        if (chosen.source_only || !chosen.package_digest) {
+          if (!cancelled) {
+            setReadme(null);
+            setReadmeLoading(false);
+          }
+        } else {
+          setReadmeLoading(true);
+          try {
+            const readmeFile = await getPackageFile(
+              datasetId,
+              chosen.package_digest,
+              "README.md",
+              token,
+            );
+            if (!cancelled) setReadme(decodeFileContent(readmeFile));
+          } catch {
+            if (!cancelled) setReadme(null);
+          } finally {
+            if (!cancelled) setReadmeLoading(false);
+          }
         }
       } catch (err) {
         if (cancelled) return;
@@ -158,11 +178,16 @@ export function useDatasetDetail(opts: {
     if (!release) return;
     let cancelled = false;
     setTasksLoading(true);
-    listPackageTasks(datasetId, release.package_digest, token, {
+    const taskOpts = {
       limit: TASK_PAGE_SIZE,
       offset: taskOffset,
       q: taskQuery,
-    })
+    };
+    const taskReq =
+      release.source_only || !release.package_digest
+        ? listPackageTasksByVersion(datasetId, release.version, token, taskOpts)
+        : listPackageTasks(datasetId, release.package_digest, token, taskOpts);
+    taskReq
       .then((page) => {
         if (cancelled) return;
         setTaskRows(page.items);
@@ -210,7 +235,14 @@ export function useDatasetDetail(opts: {
   }, [datasetId, token, tab, release]);
 
   useEffect(() => {
-    if (!release || tab !== "shared") return;
+    if (
+      !release ||
+      tab !== "shared" ||
+      release.source_only ||
+      !release.package_digest
+    ) {
+      return;
+    }
     let cancelled = false;
     listPackageFiles(datasetId, release.package_digest, token)
       .then((files) => {
@@ -250,7 +282,14 @@ export function useDatasetDetail(opts: {
   }, [datasetId, release, token]);
 
   useEffect(() => {
-    if (!release || !sharedSelected || tab !== "shared" || !hasShared) {
+    if (
+      !release ||
+      !sharedSelected ||
+      tab !== "shared" ||
+      !hasShared ||
+      release.source_only ||
+      !release.package_digest
+    ) {
       setSharedContent(null);
       return;
     }
@@ -318,5 +357,6 @@ export function useDatasetDetail(opts: {
     sharedFileLoading,
     prepareContent,
     canEditName,
+    canCheckSource,
   };
 }

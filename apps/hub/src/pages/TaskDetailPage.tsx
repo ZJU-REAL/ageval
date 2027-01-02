@@ -88,6 +88,10 @@ export function TaskDetailPage() {
     error,
   } = useTaskDetail({ datasetId, taskId, token, requestedVersion, tab });
 
+  const isSourceOnly = Boolean(
+    release && (release.source_only || !release.package_digest),
+  );
+
   const runCmd = useMemo(() => {
     if (!release) return `ageval run ${datasetId} --task ${taskId}`;
     return `ageval run ${datasetId}@${release.version} --task ${taskId}`;
@@ -183,6 +187,11 @@ export function TaskDetailPage() {
           <p className="text-sm text-mute">Loading README…</p>
         ) : readme ? (
           <Markdown source={readme} />
+        ) : isSourceOnly ? (
+          <div className="blob-panel p-6 text-sm text-mute">
+            This version is registered from a git source without an uploaded
+            package archive.
+          </div>
         ) : (
           <div className="blob-panel p-6 text-sm text-mute">
             No <code className="font-mono">tasks/{taskId}/README.md</code>;
@@ -192,23 +201,32 @@ export function TaskDetailPage() {
       ) : null}
 
       {tab === "files" ? (
-        <FileSplitPanel
-          tree={tree}
-          treeLoading={treeLoading}
-          selectedPath={selectedPath}
-          onSelect={setSelectedPath}
-          fileContent={
-            filesScope === "shared" && !sharedPresent
-              ? "This Dataset has no shared/ tree in the published package digest."
-              : fileContent
-          }
-          fileLoading={fileLoading}
-          fileNote={
-            filesScope === "shared" && !sharedPresent ? "no shared/" : fileNote
-          }
-          rootPrefix={prefix}
-          headerEnd={filesScopeSwitch}
-        />
+        isSourceOnly ? (
+          <div className="blob-panel p-6 text-sm text-mute">
+            Files are not archived on Hub for git-source-only versions; inspect
+            the pinned commit in the source repository.
+          </div>
+        ) : (
+          <FileSplitPanel
+            tree={tree}
+            treeLoading={treeLoading}
+            selectedPath={selectedPath}
+            onSelect={setSelectedPath}
+            fileContent={
+              filesScope === "shared" && !sharedPresent
+                ? "This Dataset has no shared/ tree in the published package digest."
+                : fileContent
+            }
+            fileLoading={fileLoading}
+            fileNote={
+              filesScope === "shared" && !sharedPresent
+                ? "no shared/"
+                : fileNote
+            }
+            rootPrefix={prefix}
+            headerEnd={filesScopeSwitch}
+          />
+        )
       ) : null}
 
       {tab === "jobs" ? (

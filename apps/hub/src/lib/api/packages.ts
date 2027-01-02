@@ -286,9 +286,8 @@ export async function listPackageFiles(
   );
 }
 
-export async function listPackageTasks(
-  datasetId: string,
-  digest: string,
+async function fetchPackageTasks(
+  path: string,
   token: string | null,
   opts?: { limit?: number; offset?: number; q?: string },
 ): Promise<PackageTaskPage> {
@@ -298,7 +297,7 @@ export async function listPackageTasks(
   const query = (opts?.q || "").trim();
   if (query) q.set("q", query);
   const data = await requestJson<Partial<PackageTaskPage>>(
-    `/v1/packages/${packageIdPath(datasetId)}/by-digest/${digestPath(digest)}/tasks?${q.toString()}`,
+    `${path}?${q.toString()}`,
     { token },
   );
   return {
@@ -308,9 +307,48 @@ export async function listPackageTasks(
     offset: typeof data.offset === "number" ? data.offset : 0,
     has_shared: Boolean(data.has_shared),
     overlay_prefixes: Array.isArray(data.overlay_prefixes)
-      ? data.overlay_prefixes.filter((item): item is string => typeof item === "string")
+      ? data.overlay_prefixes.filter(
+          (item): item is string => typeof item === "string",
+        )
       : [],
   };
+}
+
+export async function listPackageTasks(
+  datasetId: string,
+  digest: string,
+  token: string | null,
+  opts?: { limit?: number; offset?: number; q?: string },
+): Promise<PackageTaskPage> {
+  return fetchPackageTasks(
+    `/v1/packages/${packageIdPath(datasetId)}/by-digest/${digestPath(digest)}/tasks`,
+    token,
+    opts,
+  );
+}
+
+export async function listPackageTasksByVersion(
+  datasetId: string,
+  version: string,
+  token: string | null,
+  opts?: { limit?: number; offset?: number; q?: string },
+): Promise<PackageTaskPage> {
+  return fetchPackageTasks(
+    `/v1/packages/${packageIdPath(datasetId)}/versions/${encodeURIComponent(version)}/tasks`,
+    token,
+    opts,
+  );
+}
+
+export async function checkPackageSource(
+  datasetId: string,
+  version: string,
+  token: string | null,
+): Promise<PackageRelease> {
+  return requestJson(
+    `/v1/packages/${packageIdPath(datasetId)}/versions/${encodeURIComponent(version)}/source-check`,
+    { token, method: "POST" },
+  );
 }
 
 export async function listBuiltinPackageFiles(

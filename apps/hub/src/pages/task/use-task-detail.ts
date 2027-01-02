@@ -95,16 +95,20 @@ export function useTaskDetail(opts: {
         if (cancelled) return;
         setVersions(listed);
         setRelease(latest);
-        try {
-          const r = await getPackageFile(
-            datasetId,
-            latest.package_digest,
-            `${localPrefix}/README.md`,
-            token,
-          );
-          if (!cancelled) setReadme(decodeFileContent(r));
-        } catch {
+        if (latest.source_only || !latest.package_digest) {
           if (!cancelled) setReadme(null);
+        } else {
+          try {
+            const r = await getPackageFile(
+              datasetId,
+              latest.package_digest,
+              `${localPrefix}/README.md`,
+              token,
+            );
+            if (!cancelled) setReadme(decodeFileContent(r));
+          } catch {
+            if (!cancelled) setReadme(null);
+          }
         }
       } catch (err) {
         if (cancelled) return;
@@ -125,6 +129,13 @@ export function useTaskDetail(opts: {
 
   useEffect(() => {
     if (!release || tab !== "files") return;
+    if (release.source_only || !release.package_digest) {
+      setFileItems([]);
+      setTree([]);
+      setSelectedPath(null);
+      setTreeLoading(false);
+      return;
+    }
     let cancelled = false;
     setTreeLoading(true);
     listPackageFiles(datasetId, release.package_digest, token)
@@ -149,7 +160,12 @@ export function useTaskDetail(opts: {
   }, [datasetId, release, token, tab, localPrefix]);
 
   useEffect(() => {
-    if (!release || !fileItems.length) {
+    if (
+      !release ||
+      !fileItems.length ||
+      release.source_only ||
+      !release.package_digest
+    ) {
       setOverlayPrefixes([]);
       return;
     }
@@ -301,7 +317,12 @@ export function useTaskDetail(opts: {
   }, [filesScope, localPresent, overlaysPresent, sharedPresent]);
 
   useEffect(() => {
-    if (!release || !selectedPath) {
+    if (
+      !release ||
+      !selectedPath ||
+      release.source_only ||
+      !release.package_digest
+    ) {
       setFileContent(null);
       return;
     }

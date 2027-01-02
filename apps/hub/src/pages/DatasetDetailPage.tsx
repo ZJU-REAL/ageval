@@ -101,6 +101,7 @@ export function DatasetDetailPage() {
     sharedFileLoading,
     prepareContent,
     canEditName,
+    canCheckSource,
   } = useDatasetDetail({
     datasetId,
     token,
@@ -115,6 +116,9 @@ export function DatasetDetailPage() {
     return `ageval run ${datasetId}@${release.version}`;
   }, [datasetId, release]);
 
+  const isSourceOnly = Boolean(
+    release && (release.source_only || !release.package_digest),
+  );
   const sharedPresent = hasShared;
   const overlaysPresent = overlayPrefixes.length > 0;
   const suiteQuery = (search.get("suite") || "").trim();
@@ -134,12 +138,13 @@ export function DatasetDetailPage() {
     setSearch(n, { replace: true });
   }
 
-  // Stale ?tab=shared|overlays when the package has neither -> fall back to README.
+  // Stale ?tab=shared|overlays|hosted when unsupported -> fall back to README.
   useEffect(() => {
     if (!flagsReady) return;
     if (tab === "shared" && !sharedPresent) setTab("readme");
     if (tab === "overlays" && !overlaysPresent) setTab("readme");
-  }, [flagsReady, tab, sharedPresent, overlaysPresent]);
+    if (tab === "hosted" && isSourceOnly) setTab("readme");
+  }, [flagsReady, tab, sharedPresent, overlaysPresent, isSourceOnly]);
 
   function setTaskOffset(next: number) {
     const n = new URLSearchParams(search);
@@ -289,7 +294,7 @@ export function DatasetDetailPage() {
               onChange={setVersion}
             />
           ) : null}
-          {release ? (
+          {release && !isSourceOnly ? (
             <PackageOwnerOps
               packageId={datasetId}
               release={release}
@@ -323,8 +328,19 @@ export function DatasetDetailPage() {
 
       {release ? (
         <DatasetGitSourcePanel
+          datasetId={datasetId}
           release={release}
           prepareContent={prepareContent}
+          canCheckSource={Boolean(token && canCheckSource)}
+          token={token}
+          onChecked={(updated) => {
+            setRelease((prev) => (prev ? { ...prev, ...updated } : updated));
+            setVersions((prev) =>
+              prev.map((v) =>
+                v.version === updated.version ? { ...v, ...updated } : v,
+              ),
+            );
+          }}
         />
       ) : null}
 
@@ -342,7 +358,9 @@ export function DatasetDetailPage() {
           ...(overlaysPresent
             ? ([{ id: "overlays" as const, label: "Overlays" }] as const)
             : []),
-          { id: "hosted", label: "Hosted" },
+          ...(!isSourceOnly
+            ? ([{ id: "hosted" as const, label: "Hosted" }] as const)
+            : []),
           { id: "leaderboard", label: "Leaderboard" },
         ]}
       />
@@ -380,7 +398,9 @@ export function DatasetDetailPage() {
           <Markdown source={readme} />
         ) : (
           <div className="blob-panel p-6 text-sm text-mute">
-            No README.md in this package.
+            {isSourceOnly
+              ? "No archived README.md for git-source-only versions. View the repository at the pinned commit above."
+              : "No README.md in this package."}
           </div>
         )
       ) : tab === "tasks" ? (
@@ -418,12 +438,17 @@ export function DatasetDetailPage() {
           />
         </div>
       ) : tab === "hosted" ? (
-        release ? (
+        release && !isSourceOnly ? (
           <HostedRunPanel
             datasetId={datasetId}
             version={release.version}
             releaseOrgId={release.org_id}
           />
+        ) : release && isSourceOnly ? (
+          <div className="blob-panel p-6 text-sm text-mute">
+            Hosted runs require an uploaded package archive and are unavailable
+            for git-source-only versions.
+          </div>
         ) : (
           <p className="text-sm text-mute">Loading dataset…</p>
         )
