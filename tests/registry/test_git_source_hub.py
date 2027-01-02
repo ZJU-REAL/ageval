@@ -280,3 +280,132 @@ def test_lock_summary_carries_eval_digest(tmp_path: Path) -> None:
     payload = json.loads(result.output)
     assert payload["eval_digest"] == compute_eval_digest(root)
     assert "source" not in payload
+
+
+def test_source_only_catalog_tasks_official_and_marketplace_patch(tmp_path: Path) -> None:
+    packages, results = _services(tmp_path)
+    packages.orgs.create_org(name="official", owner_user_id="alice", display_name="Official")
+    packages.orgs.add_member("official", "member1", role="member")
+    alice = TokenInfo(scopes=frozenset({"registry:publish", "results:upload"}), user_id="alice")
+    member = TokenInfo(scopes=frozenset({"registry:publish"}), user_id="member1")
+    bob = TokenInfo(scopes=frozenset(), user_id="bob")
+
+    reg = packages.register_source(
+        body={
+            "dataset_id": "official/src-bench",
+            "version": "1.0.0",
+            "org_id": "official",
+            "git_url": "https://github.com/org/repo.git",
+            "commit": COMMIT,
+            "eval_digest": DIGEST,
+            "task_ids": ["beta", "alpha"],
+        },
+        auth=alice,
+    )
+    assert reg["official"] is True
+
+    # Non-official source carries official=False.
+    non_off = _register(packages)
+    assert non_off["official"] is False
+
+    # Catalog list & versions preserve task_count == len(task_ids) and official flag.
+    listed = packages.list_packages(
+        auth=bob, prefix="official/src-bench", visibility=None, version=None, package_kind="dataset"
+    )
+    assert len(listed["items"]) == 1
+    assert listed["items"][0]["task_count"] == 2
+    assert listed["items"][0]["official"] is True
+    versions = packages.list_versions(dataset_id="official/src-bench", auth=bob)
+    assert versions["items"][0]["task_count"] == 2
+    assert versions["items"][0]["official"] is True
+
+    # Upload a suite so task job stats populate on /versions/{ver}/tasks.
+    archive = b"suite-src-stats"
+    blob_path = tmp_path / "suite_src_stats.bin"
+    blob_path.write_bytes(archive)
+    results.upload_suite(
+        meta={
+            "suite_run_id": "suite_src_stats",
+            "dataset_id": "official/src-bench",
+            "dataset_version": "1.0.0",
+            "visibility": "public",
+            "blob_digest": f"sha256:{hashlib.sha256(archive).hexdigest()}",
+            "size": len(archive),
+            "pass_rate": 0.5,
+            "mean_score": 0.5,
+            "eval_digest": DIGEST,
+            "metrics": {},
+            "task_refs": [
+                {"task_id": "alpha", "status": "PASS", "score": 1.0},
+                {"task_id": "beta", "status": "FAIL", "score": 0.0},
+            ],
+        },
+        archive=blob_path,
+        auth=alice,
+    )
+
+    tasks_all = packages.list_tasks(dataset_id="official/src-bench", version="1.0.0", auth=bob)
+    assert tasks_all["total"] == 2
+    assert tasks_all["digest"] == ""
+    assert [t["task_id"] for t in tasks_all["items"]] == ["alpha", "beta"]
+    assert tasks_all["items"][0]["job_count"] == 1
+    assert tasks_all["items"][0]["last_status"] == "PASS"
+
+    tasks_q = packages.list_tasks(
+        dataset_id="official/src-bench", version="1.0.0", auth=bob, q="bet", limit=1, offset=0
+    )
+    assert tasks_q["total"] == 1
+    assert [t["task_id"] for t in tasks_q["items"]] == ["beta"]
+
+    # Org owner can patch display_name and description on source_only dataset; non-owner gets 403.
+    patched = packages.patch_marketplace(
+        dataset_id="official/src-bench",
+        auth=alice,
+        display_name="Source Bench",
+        description="Git-backed official benchmark",
+        has_display_name=True,
+        has_description=True,
+    )
+    assert patched["source_only"] is True
+    assert patched["official"] is True
+    assert patched["display_name"] == "Source Bench"
+    assert patched["description"] == "Git-backed official benchmark"
+    assert patched["task_count"] == 2
+
+    meta = packages.serve_meta(
+        dataset_id="official/src-bench", version="1.0.0", package_digest=None, auth=bob
+    )
+    assert meta["display_name"] == "Source Bench"
+    assert meta["description"] == "Git-backed official benchmark"
+    assert meta["task_count"] == 2
+    assert meta["official"] is True
+
+    for unauthorized in (member, bob):
+        with pytest.raises(RegistryAppError) as err:
+            packages.patch_marketplace(
+                dataset_id="official/src-bench",
+                auth=unauthorized,
+                description="nope",
+                has_description=True,
+            )
+        assert err.value.http_status == 403
+
+    # Private source_only tasks are hidden from outsiders (404) and visible to org members.
+    packages.register_source(
+        body={
+            "dataset_id": "official/priv-bench",
+            "version": "1.0.0",
+            "org_id": "official",
+            "visibility": "private",
+            "git_url": "https://github.com/org/private.git",
+            "commit": COMMIT,
+            "eval_digest": DIGEST,
+            "task_ids": ["secret-task"],
+        },
+        auth=alice,
+    )
+    with pytest.raises(RegistryAppError) as hidden:
+        packages.list_tasks(dataset_id="official/priv-bench", version="1.0.0", auth=bob)
+    assert hidden.value.http_status == 404
+    priv_tasks = packages.list_tasks(dataset_id="official/priv-bench", version="1.0.0", auth=member)
+    assert [t["task_id"] for t in priv_tasks["items"]] == ["secret-task"]

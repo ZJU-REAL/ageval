@@ -192,7 +192,10 @@ class RuntimeService:
         return out
 
     def _suite_scan(self, auth: TokenInfo) -> _SuiteScan:
-        official = official_dataset_ids(self.packages.list_releases(include_private=True))
+        official = official_dataset_ids(
+            self.packages.list_releases(include_private=True),
+            self.packages.list_sources(),
+        )
         listed = self.results.list_suites(auth=auth, dataset_id=None)
         items = [s for s in (listed.get("items") or []) if isinstance(s, Mapping)]
         suite_ids = [str(s.get("suite_run_id") or "") for s in items]

@@ -680,3 +680,93 @@ def test_approve_performance_without_canonical_fails_closed(tmp_path: Path) -> N
     rows = runtimes.performances_for_agent("official/pi-default", alice)
     assert rows[0]["canonical_model"] == "alibaba/qwen-max"
     assert rows[0]["model"] == "dashscope/qwen-max"
+
+
+def test_source_only_dataset_listing_and_official_performances(tmp_path: Path) -> None:
+    packages, results, requests, runtimes = _svcs(tmp_path)
+    packages.orgs.create_org(name="official", owner_user_id="alice", display_name="Official")
+    _publish_agent(
+        packages, tmp_path, package_id="official/pi-default", org_id="official", owner="alice"
+    )
+    alice = TokenInfo(scopes=frozenset({"registry:publish", "results:upload"}), user_id="alice")
+    bob = TokenInfo(scopes=frozenset({"results:upload"}), user_id="bob")
+    eval_digest = "sha256:" + "d" * 64
+    packages.register_source(
+        body={
+            "dataset_id": "official/git-gaia",
+            "version": "0.1.0",
+            "org_id": "official",
+            "git_url": "https://github.com/org/git-gaia.git",
+            "commit": "a" * 40,
+            "eval_digest": eval_digest,
+            "task_ids": ["hello"],
+        },
+        auth=alice,
+    )
+
+    archive = b"suite-git-source"
+    suite_path = _as_path(tmp_path, archive, "s_src.bin")
+    uploaded = results.upload_suite(
+        meta={
+            "suite_run_id": "s_src",
+            "dataset_id": "official/git-gaia",
+            "dataset_version": "0.1.0",
+            "visibility": "public",
+            "blob_digest": f"sha256:{hashlib.sha256(archive).hexdigest()}",
+            "size": len(archive),
+            "pass_rate": 1.0,
+            "mean_score": 1.0,
+            "eval_digest": eval_digest,
+            "metrics": {"pass_rate": 1.0, "n_attempts": 1},
+            "task_refs": [{"task_id": "hello", "status": "PASS", "score": 1.0}],
+            "job_overlay": {"agent_profiles": {"solver": dict(PI)}},
+            "config_fingerprint": "sha256:srcfp",
+        },
+        archive=suite_path,
+        auth=bob,
+    )
+    assert uploaded["bound_kind"] == "source"
+    assert uploaded["complete"] is True
+
+    # Listing request falls back to source.org_id and approves cleanly onto the public board.
+    listing = requests.apply(kind="leaderboard_list", suite_run_id="s_src", auth=bob)
+    assert listing["status"] == "pending"
+    assert listing["owner_org_id"] == "official"
+    requests.decide(request_ids=[listing["request_id"]], action="approve", auth=alice)
+    board = results.list_suites(auth=bob, dataset_id="official/git-gaia", board=True)
+    assert [i["suite_run_id"] for i in board["items"]] == ["s_src"]
+
+    # Official source-only dataset qualifies across all 4 official_dataset_ids callers:
+    # RuntimeService, agent_attach (skip_owner_check approve), serve_suite_meta, and list_suites.
+    perf_req = requests.apply(
+        kind="agent_performance",
+        suite_run_id="s_src",
+        auth=bob,
+        agent="official/pi-default@0.1.0",
+        canonical_model="openai/gpt-5",
+    )
+    requests.decide(
+        request_ids=[perf_req["request_id"]],
+        action="approve",
+        auth=alice,
+        canonical_model="openai/gpt-5",
+    )
+    attached = results.attach_agent(
+        suite_run_id="s_src",
+        agent="official/pi-default@0.1.0",
+        auth=alice,
+        skip_owner_check=True,
+    )
+    assert any(ref["package_id"] == "official/pi-default" for ref in attached.get("agent_refs", []))
+
+    meta = results.serve_suite_meta(suite_run_id="s_src", auth=bob)
+    assert any(ref["package_id"] == "official/pi-default" for ref in meta.get("agent_refs", []))
+
+    listed = results.list_suites(auth=bob, dataset_id="official/git-gaia", board=True)
+    assert any(
+        ref["package_id"] == "official/pi-default"
+        for ref in listed["items"][0].get("agent_refs", [])
+    )
+
+    perf_rows = runtimes.performances_for_agent("official/pi-default", bob)
+    assert [r["suite_run_id"] for r in perf_rows] == ["s_src"]

@@ -27,7 +27,7 @@ from services.registry.packages.dto import (
     source_to_dict,
 )
 from services.registry.packages.protocol import PackageStoreProtocol
-from services.registry.packages.rows import DraftRow, ReleaseRow
+from services.registry.packages.rows import DraftRow, ReleaseRow, SourceRow
 
 MARKETPLACE_DESCRIPTION_MAX = 500
 
@@ -144,7 +144,7 @@ def attach_task_counts(packages: PackageStoreProtocol, items: list[dict[str, Any
     digests = [
         str(item.get("package_digest") or "")
         for item in items
-        if item.get("package_kind") == "dataset"
+        if item.get("package_kind") == "dataset" and str(item.get("package_digest") or "")
     ]
     counts = packages.package_task_counts(digests)
     descriptions = packages.package_manifest_descriptions(digests)
@@ -152,6 +152,13 @@ def attach_task_counts(packages: PackageStoreProtocol, items: list[dict[str, Any
         if item.get("package_kind") != "dataset":
             continue
         digest = str(item.get("package_digest") or "")
+        if not digest:
+            task_ids = item.get("task_ids")
+            if isinstance(task_ids, list):
+                item["task_count"] = len(task_ids)
+            else:
+                item.setdefault("task_count", 0)
+            continue
         item["task_count"] = counts.get(digest, 0)
         description = descriptions.get(digest)
         if description:
@@ -176,6 +183,8 @@ def effective_description(
     override = packages.get_package_description(dataset_id)
     if override:
         return override
+    if not package_digest:
+        return ""
     manifest = packages.package_manifest_descriptions([package_digest])
     return manifest.get(package_digest, "")
 
@@ -315,7 +324,7 @@ def latest_managed_release(
     access: AccessPolicy,
     dataset_id: str,
     auth: TokenInfo,
-) -> ReleaseRow:
+) -> ReleaseRow | SourceRow:
     rows = packages.list_releases(
         dataset_id_prefix=dataset_id,
         include_private=True,
@@ -325,6 +334,16 @@ def latest_managed_release(
         draft = packages.get_draft(dataset_id)
         if draft is not None and access.can_write_draft(draft, org_id=draft.org_id, auth=auth):
             return draft.as_release()
+        sources = [
+            s
+            for s in packages.list_sources()
+            if s.dataset_id == dataset_id
+            and s.org_id
+            and access.org_owner_status(org_id=s.org_id, auth=auth) == "ok"
+        ]
+        if sources:
+            sources.sort(key=lambda s: s.created_at, reverse=True)
+            return sources[0]
         raise RegistryAppError("forbidden", "org owner required", http_status=403)
     owned.sort(key=lambda r: r.created_at, reverse=True)
     return owned[0]
@@ -477,13 +496,15 @@ def patch_marketplace(
         packages.set_package_icon(dataset_id, icon_key=key or "", icon_github=github or "")
     if has_description:
         packages.set_package_description(dataset_id, next_description or "")
-    payload = with_download_count(packages, release_to_dict(row), auth)
+    base = source_to_dict(row) if isinstance(row, SourceRow) else release_to_dict(row)
+    payload = with_download_count(packages, base, auth)
     label = (
         stored_name if stored_name is not None else packages.get_package_display_name(dataset_id)
     )
     if label:
         payload["display_name"] = label
     apply_icons(packages, [payload])
+    attach_task_counts(packages, [payload])
     description_value = effective_description(
         packages, dataset_id, str(payload.get("package_digest") or "")
     )

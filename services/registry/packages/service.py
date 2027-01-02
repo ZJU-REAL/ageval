@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -35,7 +36,7 @@ from services.registry.packages.dto import (
     source_to_dict,
 )
 from services.registry.packages.protocol import PackageStoreProtocol
-from services.registry.packages.rows import ReleaseRow
+from services.registry.packages.rows import ReleaseRow, SourceRow
 from services.registry.paging import page_slice
 
 
@@ -217,7 +218,18 @@ class PackageService:
                     source.visibility == "public"
                     or (auth.user_id and source.uploaded_by == auth.user_id)
                 ):
-                    return source_to_dict(source)
+                    payload = catalog.with_download_count(
+                        self.packages, source_to_dict(source), auth
+                    )
+                    label = self.packages.get_package_display_name(dataset_id)
+                    if label:
+                        payload["display_name"] = label
+                    catalog.apply_icons(self.packages, [payload])
+                    catalog.attach_task_counts(self.packages, [payload])
+                    description_value = self.packages.get_package_description(dataset_id)
+                    if description_value:
+                        payload["description"] = description_value
+                    return payload
             raise
         payload = catalog.with_download_count(self.packages, release_to_dict(row), auth)
         source = self.packages.get_source(dataset_id, row.version)
@@ -304,14 +316,37 @@ class PackageService:
         offset: int = 0,
         q: str | None = None,
     ) -> PackageTasksResult:
-        row = catalog.visible_release(
-            self.packages,
-            self.access,
-            dataset_id=dataset_id,
-            auth=auth,
-            package_digest=package_digest,
-            version=version,
-        )
+        try:
+            row = catalog.visible_release(
+                self.packages,
+                self.access,
+                dataset_id=dataset_id,
+                auth=auth,
+                package_digest=package_digest,
+                version=version,
+            )
+        except RegistryAppError:
+            if version and not package_digest:
+                source = self.packages.get_source(dataset_id, version)
+                if source is not None and (
+                    source.visibility == "public"
+                    or AccessPolicy.is_admin(auth.scopes)
+                    or bool(auth.user_id and source.uploaded_by == auth.user_id)
+                    or (
+                        auth.user_id is not None
+                        and source.org_id is not None
+                        and bool(source.org_id)
+                        and self.orgs.membership(source.org_id, auth.user_id) is not None
+                    )
+                ):
+                    return self._list_source_tasks(
+                        source,
+                        auth=auth,
+                        limit=limit,
+                        offset=offset,
+                        q=q,
+                    )
+            raise
         summary = self.packages.get_package_task_summary(row.package_digest)
         if summary is None:
             summary = artifacts.backfill_task_summary(
@@ -335,6 +370,46 @@ class PackageService:
             "offset": offset,
             "has_shared": has_shared,
             "overlay_prefixes": overlay_prefixes,
+        }
+
+    def _list_source_tasks(
+        self,
+        source: SourceRow,
+        *,
+        auth: TokenInfo,
+        limit: int | None,
+        offset: int,
+        q: str | None,
+    ) -> PackageTasksResult:
+        try:
+            raw_ids = json.loads(source.tasks_json)
+        except (TypeError, json.JSONDecodeError):
+            raw_ids = []
+        task_ids = sorted(
+            {str(item).strip() for item in raw_ids if str(item).strip()}
+            if isinstance(raw_ids, list)
+            else set()
+        )
+        tasks: list[dict[str, Any]] = [
+            {"task_id": task_id, "has_readme": False} for task_id in task_ids
+        ]
+        needle = (q or "").strip().casefold()
+        if needle:
+            tasks = [item for item in tasks if needle in str(item.get("task_id") or "").casefold()]
+        page, total = page_slice(tasks, limit=limit, offset=offset)
+        catalog.attach_task_job_stats(
+            self.packages, self.access, page, dataset_id=source.dataset_id, auth=auth
+        )
+        return {
+            "dataset_id": source.dataset_id,
+            "digest": "",
+            "version": source.version,
+            "items": page,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "has_shared": False,
+            "overlay_prefixes": [],
         }
 
     def read_file(

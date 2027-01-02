@@ -304,7 +304,10 @@ def list_suites(
         ]
     page, total = page_slice(visible, limit=limit, offset=offset)
     attempt_ids = suite_visible_attempt_ids(results, access, page, auth=auth)
-    official = official_dataset_ids(packages.list_releases(include_private=True))
+    official = official_dataset_ids(
+        packages.list_releases(include_private=True),
+        packages.list_sources(),
+    )
     consents = inbox.list_agent_consents_for_suites([r.suite_run_id for r in page])
     payload: dict[str, Any] = {
         "items": [
@@ -334,7 +337,10 @@ def serve_suite_meta(
 ) -> dict[str, Any]:
     row = require_visible_suite(results, access, suite_run_id, auth)
     attempt_ids = suite_visible_attempt_ids(results, access, [row], auth=auth)
-    official = official_dataset_ids(packages.list_releases(include_private=True))
+    official = official_dataset_ids(
+        packages.list_releases(include_private=True),
+        packages.list_sources(),
+    )
     consented = set(inbox.list_agent_consents(suite_run_id))
     return attach_agent_refs(
         suite_to_dict(row, attempt_content_ids=attempt_ids),

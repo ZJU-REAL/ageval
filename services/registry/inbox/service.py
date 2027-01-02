@@ -324,13 +324,16 @@ class RequestService:
 
     def _dataset_org_id(self, dataset_id: str, version: str) -> str:
         release = self.packages.get_by_version(dataset_id, version)
-        if release is None or not release.org_id:
-            raise RegistryAppError(
-                "invalid_request",
-                "dataset package org is missing",
-                http_status=400,
-            )
-        return release.org_id
+        if release is not None and release.org_id:
+            return release.org_id
+        source = self.packages.get_source(dataset_id, version)
+        if source is not None and source.org_id:
+            return source.org_id
+        raise RegistryAppError(
+            "invalid_request",
+            "dataset package org is missing",
+            http_status=400,
+        )
 
     def _owner_org_ids(self, auth: TokenInfo) -> set[str]:
         if not auth.user_id:

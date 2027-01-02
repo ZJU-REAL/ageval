@@ -110,6 +110,8 @@ def release_to_dict(row: ReleaseRow) -> dict[str, Any]:
 
 def source_to_dict(row: SourceRow) -> dict[str, Any]:
     """Source-only registration payload (no blob was uploaded)."""
+    from services.registry.orgs.official import is_official_upload_org
+
     try:
         task_ids = json.loads(row.tasks_json)
     except (TypeError, json.JSONDecodeError):
@@ -128,6 +130,7 @@ def source_to_dict(row: SourceRow) -> dict[str, Any]:
         "media_type": "",
         "package_kind": "dataset",
         "created_at": row.created_at,
+        "official": is_official_upload_org(row.org_id),
         "source_only": True,
         "git_url": row.git_url,
         "commit": row.commit,

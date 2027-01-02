@@ -303,3 +303,98 @@ def test_append_slot_refuses_foreign_run_and_fingerprint(tmp_path: Path) -> None
             },
             auth=auth,
         )
+
+
+def test_append_slot_preserves_completeness_for_source_bound_suite(tmp_path: Path) -> None:
+    meta_db = open_sqlite_stores(tmp_path / "src_meta.sqlite3")
+    blobs = MemoryBlobStore()
+    access = AccessPolicy(orgs=meta_db.orgs, packages=meta_db.packages, results=meta_db.results)
+    packages = PackageService(
+        meta_db.packages, meta_db.orgs, blobs, access, max_upload=64 * 1024 * 1024
+    )
+    results = ResultService(
+        meta_db.results,
+        meta_db.packages,
+        meta_db.orgs,
+        meta_db.inbox,
+        blobs,
+        access,
+        max_upload=64 * 1024 * 1024,
+    )
+    packages.orgs.create_org(name="acme", owner_user_id="alice", display_name="Acme")
+    auth = TokenInfo(scopes=frozenset({"registry:publish", "results:upload"}), user_id="alice")
+    eval_digest = "sha256:" + "e" * 64
+    packages.register_source(
+        body={
+            "dataset_id": "acme/src-only",
+            "version": "1.0.0",
+            "org_id": "acme",
+            "git_url": "https://github.com/acme/src-only.git",
+            "commit": "f" * 40,
+            "eval_digest": eval_digest,
+            "task_ids": ["hello"],
+        },
+        auth=auth,
+    )
+
+    raw = b"source-suite-archive"
+    uploaded = results.upload_suite(
+        meta={
+            "suite_run_id": "suite_src_slot",
+            "dataset_id": "acme/src-only",
+            "dataset_version": "1.0.0",
+            "visibility": "public",
+            "blob_digest": _blob(raw),
+            "size": len(raw),
+            "pass_rate": 0.0,
+            "mean_score": 0.0,
+            "exit_code": 2,
+            "eval_digest": eval_digest,
+            "metrics": {"n_tasks": 1, "n_pass": 0, "n_error": 1},
+            "task_refs": [
+                {"task_id": "hello", "status": "ERROR", "score": None, "run_id": "old_src"}
+            ],
+            "config_fingerprint": "sha256:src-fp",
+        },
+        archive=_as_path(tmp_path, raw, "suite_src_slot.bin"),
+        auth=auth,
+    )
+    assert uploaded["bound_kind"] == "source"
+    assert uploaded["complete"] is True
+
+    _upload_attempt(
+        results,
+        tmp_path,
+        "new_src",
+        auth=auth,
+        status="PASS",
+        suite_run_id="suite_src_slot",
+        dataset_id="acme/src-only",
+    )
+    amended = results.append_suite_slot(
+        suite_run_id="suite_src_slot",
+        body={
+            "task_id": "hello",
+            "run_id": "new_src",
+            "attempt_index": 0,
+            "pass_rate": 1.0,
+            "mean_score": 1.0,
+            "exit_code": 0,
+            "metrics": {"n_tasks": 1, "n_pass": 1, "n_error": 0},
+            "task_refs": [
+                {
+                    "task_id": "hello",
+                    "status": "PASS",
+                    "score": 1.0,
+                    "run_id": "new_src",
+                    "previous": [{"run_id": "old_src", "status": "ERROR", "attempt_index": 0}],
+                }
+            ],
+            "config_fingerprint": "sha256:src-fp",
+        },
+        auth=auth,
+    )
+    assert amended["amended"] is True
+    assert amended["bound_kind"] == "source"
+    assert amended["complete"] is True
+    assert amended["pass_rate"] == 1.0

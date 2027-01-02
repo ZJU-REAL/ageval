@@ -584,8 +584,17 @@ def append_suite_slot(
         exit_code = _parse_int(body.get("exit_code", existing.exit_code))
     except (TypeError, ValueError):
         exit_code = existing.exit_code
+    stored_eval_digest = (
+        str(stored_cfg.get("eval_digest") or "").strip() if isinstance(stored_cfg, dict) else ""
+    )
     _bound_kind, bound_ids = bound_task_ids(
-        packages, blobs, access, existing.dataset_id, existing.dataset_version, auth=auth
+        packages,
+        blobs,
+        access,
+        existing.dataset_id,
+        existing.dataset_version,
+        auth=auth,
+        eval_digest=stored_eval_digest or None,
     )
     complete = suite_is_complete(bound_task_ids=bound_ids, task_refs=task_refs)
     row = results.update_suite_slot(
