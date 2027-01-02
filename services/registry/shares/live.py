@@ -34,6 +34,7 @@ from ageval.registry.share_snapshot import (
     ShareArchiveTooLarge,
     iter_archive_files,
     scrub_member_bytes,
+    text_has_plaintext_secret,
 )
 
 
@@ -73,6 +74,12 @@ def _append_live_member(
         return 0
     seen.add(path)
     data = scrub_member_bytes(path, raw)
+    if text_has_plaintext_secret(data):
+        raise RegistryAppError(
+            "secret_scan_failed",
+            "snapshot contains a plaintext secret",
+            http_status=400,
+        )
     size = len(data)
     if total + size > max_upload:
         raise RegistryAppError(

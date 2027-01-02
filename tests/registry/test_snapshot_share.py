@@ -478,3 +478,59 @@ def test_live_patch_scrubs_files_and_rejects_non_owners(registry_server, tmp_pat
     with pytest.raises(RegistryError) as missing:
         anon.get_snapshot_share(token)
     assert missing.value.code == "not_found"
+
+
+@pytest.mark.parametrize(
+    ("rel_path", "secret_bytes"),
+    [
+        (".ageval/runs/run000002/eval.py", b'api_key = "sk-supersecretvalue"\n'),
+        (".ageval/runs/run000002/run.sh", b'export API_KEY="sk-supersecretvalue"\n'),
+        (".ageval/runs/run000002/cert.pem", b"-----BEGIN PRIVATE KEY-----\nabc\n"),
+        (".ageval/runs/run000002/id_rsa", b"-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n"),
+        (".ageval/runs/run000002/credentials", b"access_token=ghp_1234567890abcdef\n"),
+    ],
+)
+def test_live_patch_rejects_unscrubbed_secrets_fail_closed(
+    registry_server,
+    tmp_path: Path,
+    rel_path: str,
+    secret_bytes: bytes,
+) -> None:
+    state = registry_server["state"]
+    owner = RegistryClient(registry_server["url"], token=registry_server["token"])
+    created = _upload_live(owner, _archive(tmp_path, name="live.tar.gz"))
+    token = created["token"]
+    files_before = _count(state, "snapshot_share_files")
+    blobs_before = set(state.blobs._data)
+
+    sibling_path = ".ageval/runs/run000002/clean.txt"
+    leaked_archive = tmp_path / "leaked.tar.gz"
+    leaked_archive.write_bytes(
+        _gzip_tar(
+            {
+                sibling_path: b"harmless\n",
+                rel_path: secret_bytes,
+            }
+        )
+    )
+    advanced = _summary()
+    advanced["task_refs"] = [
+        {"task_id": "hello", "status": "PASS", "score": 1, "run_id": "run000001"},
+        {"task_id": "next", "status": "FAIL", "score": 0, "run_id": "run000002"},
+    ]
+    with pytest.raises(RegistryError) as blocked:
+        owner.patch_snapshot_share(token, summary=advanced, archive=leaked_archive)
+    assert blocked.value.status == 400
+    assert blocked.value.code == "secret_scan_failed"
+    assert _count(state, "snapshot_share_files") == files_before
+    assert set(state.blobs._data) == blobs_before
+
+    anon = RegistryClient(registry_server["url"], token=None)
+    for denied_path in (rel_path, sibling_path):
+        with pytest.raises(RegistryError) as not_found:
+            anon._request(
+                "GET",
+                f"/v1/shares/{token}/attempts/run000002/files/{denied_path}",
+                auth=False,
+            )
+        assert not_found.value.status == 404

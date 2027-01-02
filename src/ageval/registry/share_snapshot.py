@@ -49,7 +49,6 @@ _ASSIGNED_VALUE = re.compile(
 )
 _PRIVATE_KEY = re.compile(rb"(?i)-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----")
 _LOCATOR = re.compile(rb"\$\{[A-Za-z_][A-Za-z0-9_]*\}")
-_ENV_NAME = re.compile(rb"[A-Za-z_][A-Za-z0-9_]{0,63}")
 _TOKEN_VALUE_BYTES = re.compile(rb"(?:sk-|ghp_|github_pat_|AKIA)")
 
 
@@ -86,8 +85,6 @@ def _value_is_plaintext_secret(value: bytes) -> bool:
     """True for a token-shaped value. Source text that merely uses the key name is not."""
     text = value.strip()
     if not text or text == b"[redacted]" or _LOCATOR.fullmatch(text):
-        return False
-    if _ENV_NAME.fullmatch(text) is not None:
         return False
     return _TOKEN_VALUE_BYTES.search(text) is not None
 
@@ -224,6 +221,8 @@ def _keep_secret_value(value: str) -> bool:
     text = value.strip()
     if not text or text == "[redacted]" or _LOCATOR_TEXT.fullmatch(text):
         return True
+    if _TOKEN_VALUE.search(text) is not None:
+        return False
     return _ENV_NAME_TEXT.fullmatch(text) is not None
 
 
