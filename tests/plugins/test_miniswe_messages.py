@@ -21,7 +21,9 @@ from miniswe_plugin.llm_client import post_messages_api  # noqa: E402
 from ageval.model.errors import TransportStall  # noqa: E402
 from ageval.plugins.http_transport.sse_anthropic import (  # noqa: E402
     anthropic_tools,
+    assemble_messages_from_lines,
     convert_messages_to_anthropic,
+    parse_anthropic_content,
 )
 
 BASH = {
@@ -348,3 +350,153 @@ def test_empty_stream_is_transport_stall() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def _sse_lines(events: list[dict[str, Any]]) -> list[str]:
+    out: list[str] = []
+    for event in events:
+        out.append(f"event: {event['type']}")
+        out.append(f"data: {json.dumps(event)}")
+        out.append("")
+    return out
+
+
+def test_assemble_messages_requires_message_stop() -> None:
+    lines = _sse_lines(
+        [
+            {"type": "message_start", "message": {"id": "msg_trunc", "model": "claude"}},
+            {
+                "type": "content_block_start",
+                "index": 0,
+                "content_block": {"type": "text", "text": ""},
+            },
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "text_delta", "text": "partial answer"},
+            },
+        ]
+    )
+    with pytest.raises(TransportStall, match="messages_stream_incomplete"):
+        assemble_messages_from_lines(lines)
+
+
+@pytest.mark.parametrize(
+    ("partial_json", "match"),
+    [
+        ('{"command": "ls', "messages_stream_tool_json_invalid"),
+        ("[1, 2]", "messages_stream_tool_input_not_object"),
+        ('"plain"', "messages_stream_tool_input_not_object"),
+    ],
+)
+def test_assemble_messages_rejects_bad_tool_json(partial_json: str, match: str) -> None:
+    lines = _sse_lines(
+        [
+            {"type": "message_start", "message": {"id": "msg_bad_tool", "model": "claude"}},
+            {
+                "type": "content_block_start",
+                "index": 0,
+                "content_block": {"type": "tool_use", "id": "t1", "name": "bash", "input": {}},
+            },
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "input_json_delta", "partial_json": partial_json},
+            },
+            {"type": "content_block_stop", "index": 0},
+            {"type": "message_delta", "delta": {"stop_reason": "tool_use"}},
+            {"type": "message_stop"},
+        ]
+    )
+    with pytest.raises(TransportStall, match=match):
+        assemble_messages_from_lines(lines)
+
+
+@pytest.mark.parametrize("deltas", [[], [""], ["   "]])
+def test_assemble_messages_allows_zero_arg_tool_and_thinking_blocks(deltas: list[str]) -> None:
+    events: list[dict[str, Any]] = [
+        {"type": "message_start", "message": {"id": "msg_ok", "model": "claude"}},
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "thinking", "thinking": ""},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "thinking_delta", "thinking": "plan"},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "signature_delta", "signature": "sig_abc"},
+        },
+        {"type": "content_block_stop", "index": 0},
+        {
+            "type": "content_block_start",
+            "index": 1,
+            "content_block": {"type": "redacted_thinking", "data": "opaque"},
+        },
+        {"type": "content_block_stop", "index": 1},
+        {
+            "type": "content_block_start",
+            "index": 2,
+            "content_block": {"type": "tool_use", "id": "toolu_0", "name": "noop", "input": {}},
+        },
+        *[
+            {
+                "type": "content_block_delta",
+                "index": 2,
+                "delta": {"type": "input_json_delta", "partial_json": piece},
+            }
+            for piece in deltas
+        ],
+        {"type": "content_block_stop", "index": 2},
+        {"type": "message_delta", "delta": {"stop_reason": "tool_use"}},
+        {"type": "message_stop"},
+    ]
+    assembled = assemble_messages_from_lines(_sse_lines(events))
+    content = assembled["content"]
+    assert isinstance(content, list)
+    assert [b["type"] for b in content] == ["thinking", "redacted_thinking", "tool_use"]
+    assert content[0] == {"type": "thinking", "thinking": "plan", "signature": "sig_abc"}
+    assert content[1] == {"type": "redacted_thinking", "data": "opaque"}
+    assert content[2] == {"type": "tool_use", "id": "toolu_0", "name": "noop", "input": {}}
+    text, thought, calls = parse_anthropic_content(content)
+    assert text == ""
+    assert thought == "plan"
+    assert calls == ({"id": "toolu_0", "name": "noop", "arguments": {}},)
+
+
+def test_assemble_messages_thinking_only_stream_is_empty() -> None:
+    lines = _sse_lines(
+        [
+            {"type": "message_start", "message": {"id": "msg_think_only", "model": "claude"}},
+            {
+                "type": "content_block_start",
+                "index": 0,
+                "content_block": {"type": "thinking", "thinking": ""},
+            },
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "thinking_delta", "thinking": "only thought"},
+            },
+            {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {"type": "signature_delta", "signature": "sig"},
+            },
+            {"type": "content_block_stop", "index": 0},
+            {
+                "type": "content_block_start",
+                "index": 1,
+                "content_block": {"type": "redacted_thinking", "data": "opaque"},
+            },
+            {"type": "content_block_stop", "index": 1},
+            {"type": "message_delta", "delta": {"stop_reason": "end_turn"}},
+            {"type": "message_stop"},
+        ]
+    )
+    with pytest.raises(TransportStall, match="messages_stream_empty"):
+        assemble_messages_from_lines(lines)

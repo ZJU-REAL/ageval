@@ -583,6 +583,18 @@ class MessagesAssembler(BaseStreamAssembler):
         return raw
 
 
+def _parse_stream_tool_input(raw: str) -> dict[str, object]:
+    if not raw.strip():
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise TransportStall("messages_stream_tool_json_invalid", kind="transport") from exc
+    if not isinstance(parsed, dict):
+        raise TransportStall("messages_stream_tool_input_not_object", kind="transport")
+    return parsed
+
+
 def assemble_messages_from_lines(lines: Iterable[str]) -> dict[str, object]:
     """Fold Anthropic Messages SSE lines into one non-stream-shaped message dict (for miniswe)."""
     usage_out: dict[str, object] = {}
@@ -590,6 +602,7 @@ def assemble_messages_from_lines(lines: Iterable[str]) -> dict[str, object]:
     blocks: dict[int, dict[str, object]] = {}
     tool_json: dict[int, list[str]] = {}
     stop_reason: str | None = None
+    saw_stop = False
     for raw_line in lines:
         line = raw_line.strip() if isinstance(raw_line, str) else ""
         if not line.startswith("data:") or not (body := line[5:].strip()) or body == "[DONE]":
@@ -610,28 +623,46 @@ def assemble_messages_from_lines(lines: Iterable[str]) -> dict[str, object]:
         elif kind == "content_block_start":
             idx = int(obj.get("index") or 0)
             blk = obj["content_block"] if isinstance(obj.get("content_block"), dict) else {}
-            wtype = str(blk.get("type") or "text")
+            wtype = str(blk.get("type") or "")
             if wtype == "text":
                 blocks[idx] = {"type": "text", "text": str(blk.get("text") or "")}
             elif wtype == "tool_use":
-                blocks[idx] = {
+                block: dict[str, object] = {
                     "type": "tool_use",
                     "id": str(blk.get("id") or ""),
                     "name": str(blk.get("name") or ""),
                 }
+                if isinstance(blk_input := blk.get("input"), dict) and blk_input:
+                    block["input"] = blk_input
+                blocks[idx] = block
+            elif wtype == "thinking":
+                block = {"type": "thinking", "thinking": str(blk.get("thinking") or "")}
+                if isinstance(sig := blk.get("signature"), str) and sig:
+                    block["signature"] = sig
+                blocks[idx] = block
+            elif wtype == "redacted_thinking":
+                blocks[idx] = copy.deepcopy(blk)
         elif kind == "content_block_delta" and isinstance(delta := obj.get("delta"), dict):
             idx = int(obj.get("index") or 0)
-            cur = blocks.setdefault(idx, {"type": "text", "text": ""})
-            if delta.get("type") == "text_delta" and isinstance(delta.get("text"), str):
+            dtype = delta.get("type")
+            if dtype == "text_delta" and isinstance(delta.get("text"), str):
+                cur = blocks.setdefault(idx, {"type": "text", "text": ""})
                 cur["text"] = str(cur.get("text") or "") + delta["text"]
-            elif delta.get("type") == "input_json_delta" and isinstance(
-                delta.get("partial_json"), str
-            ):
+            elif dtype == "thinking_delta" and isinstance(delta.get("thinking"), str):
+                cur = blocks.setdefault(idx, {"type": "thinking", "thinking": ""})
+                cur["thinking"] = str(cur.get("thinking") or "") + delta["thinking"]
+            elif dtype == "signature_delta" and isinstance(delta.get("signature"), str):
+                cur = blocks.setdefault(idx, {"type": "thinking", "thinking": ""})
+                cur["signature"] = str(cur.get("signature") or "") + delta["signature"]
+            elif dtype == "input_json_delta" and isinstance(delta.get("partial_json"), str):
                 tool_json.setdefault(idx, []).append(delta["partial_json"])
         elif kind == "content_block_stop":
             idx = int(obj.get("index") or 0)
             if isinstance(cur := blocks.get(idx), dict) and cur.get("type") == "tool_use":
-                cur["input"] = parse_json_object("".join(tool_json.get(idx, ())))
+                has_deltas = idx in tool_json
+                raw_tool_json = "".join(tool_json.pop(idx, ()))
+                if has_deltas or "input" not in cur:
+                    cur["input"] = _parse_stream_tool_input(raw_tool_json)
         elif kind == "message_delta":
             if isinstance(delta := obj.get("delta"), dict) and delta.get("stop_reason"):
                 stop_reason = str(delta["stop_reason"])
@@ -644,17 +675,25 @@ def assemble_messages_from_lines(lines: Iterable[str]) -> dict[str, object]:
                 ):
                     if u.get(key) is not None:
                         usage_out[key] = u[key]
+        elif kind == "message_stop":
+            saw_stop = True
         elif kind == "error":
             err = obj["error"] if isinstance(obj.get("error"), dict) else {}
             msg_text = f"messages_stream_error:{json.dumps(err)[:400]}"
             if str(err.get("type") or "") in {"overloaded_error", "api_error", "rate_limit_error"}:
                 raise TransportStall(msg_text, kind="http")
             raise_protocol_error(msg_text)
-    if not blocks:
+    if not saw_stop:
+        raise TransportStall("messages_stream_incomplete", kind="transport")
+    if not any(
+        (cur.get("type") == "text" and bool(str(cur.get("text") or "").strip()))
+        or cur.get("type") == "tool_use"
+        for cur in blocks.values()
+    ):
         raise TransportStall("messages_stream_empty", kind="transport")
     for idx, cur in blocks.items():
-        if cur.get("type") == "tool_use" and "input" not in cur:
-            cur["input"] = parse_json_object("".join(tool_json.get(idx, ())))
+        if cur.get("type") == "tool_use" and (idx in tool_json or "input" not in cur):
+            cur["input"] = _parse_stream_tool_input("".join(tool_json.pop(idx, ())))
     message["content"] = [blocks[i] for i in sorted(blocks)]
     message["stop_reason"] = stop_reason or "end_turn"
     return message
