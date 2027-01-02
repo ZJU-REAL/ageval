@@ -13,6 +13,7 @@ import importlib
 import json
 import pkgutil
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -26,15 +27,17 @@ def _fail(message: str) -> int:
     return 1
 
 
-def _contrib_register_fns() -> list[object]:
+def _contrib_register_fns() -> list[Callable[[Any], object]]:
     import ageval.plugins.contrib as contrib_pkg
 
-    fns: list[object] = []
+    fns: list[Callable[[Any], object]] = []
     for info in pkgutil.iter_modules(contrib_pkg.__path__):
         mod = importlib.import_module(f"{contrib_pkg.__name__}.{info.name}")
         for attr in dir(mod):
             if attr.startswith("register_") and attr.endswith("_contrib"):
-                fns.append(getattr(mod, attr))
+                fn = getattr(mod, attr)
+                if callable(fn):
+                    fns.append(fn)
     return fns
 
 
@@ -107,7 +110,10 @@ def main() -> int:
         plugin_id = getattr(mod, "PLUGIN_ID", None)
         if not isinstance(plugin_id, str):
             continue
-        root = Path(mod.__file__).resolve().parent
+        mod_file = mod.__file__
+        if mod_file is None:
+            return _fail(f"{plugin_id}: module has no __file__")
+        root = Path(mod_file).resolve().parent
         manifest = root / "plugin.yaml"
         readme = root / "README.md"
         if not manifest.is_file():

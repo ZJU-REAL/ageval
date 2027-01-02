@@ -50,14 +50,18 @@ def build_asgi_app(state: Any) -> Any:
         work = Path(tempfile.mkdtemp(prefix="ageval-asgi-", dir=str(root)))
         dest = work / "body.spool"
         written = 0
+        too_large = False
         try:
             with dest.open("wb") as out:
                 async for chunk in request.stream():
                     written += len(chunk)
                     if written > state.max_upload:
-                        raise OSError("payload_too_large")
+                        too_large = True
+                        break
                     out.write(chunk)
         except OSError:
+            too_large = True
+        if too_large:
             shutil.rmtree(work, ignore_errors=True)
             return json_result(
                 413,

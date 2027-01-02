@@ -8,7 +8,7 @@
     "plugins/miniswe/src/miniswe_plugin/model.py": 1,
     "plugins/miniswe/src/miniswe_plugin/stall.py": 2,
     "plugins/nooa/src/nooa_plugin/container.py": 1,
-    "plugins/nooa/worker/ageval_executor_nooa.py": 4,
+    "plugins/nooa/worker/ageval_executor_nooa.py": 3,
     "plugins/terminus-2/src/terminus2_plugin/factory.py": 1,
     "plugins/terminus-2/src/terminus2_plugin/model_client.py": 2,
     "src/ageval/model/wire.py": 1,
@@ -27,7 +27,7 @@
     "scripts": 6,
     "services/registry": 200,
     "src/ageval/agents": 6,
-    "src/ageval/application": 341,
+    "src/ageval/application": 338,
     "src/ageval/attempt": 17,
     "src/ageval/cli": 1,
     "src/ageval/control": 1,
@@ -39,7 +39,7 @@
     "src/ageval/plugins": 177,
     "src/ageval/registry": 62,
     "src/ageval/runtime": 27,
-    "src/ageval/viewer": 95,
+    "src/ageval/viewer": 65,
     "src/ageval_sdk": 8
   },
   "locator_regex": {

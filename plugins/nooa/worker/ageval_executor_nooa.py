@@ -300,7 +300,7 @@ def _to_result(
     }
 
 
-async def _invoke(
+def _call_method(
     agent: Any,
     method_name: str,
     prompt: str,
@@ -310,9 +310,18 @@ async def _invoke(
     if method is None or not callable(method):
         raise RuntimeError(f"nooa_method_missing:{method_name}")
     try:
-        out = method(prompt, workdir=workdir)
+        return method(prompt, workdir=workdir)
     except TypeError:
-        out = method(prompt)
+        return method(prompt)
+
+
+async def _invoke(
+    agent: Any,
+    method_name: str,
+    prompt: str,
+    workdir: str,
+) -> Any:
+    out = _call_method(agent, method_name, prompt, workdir)
     if inspect.isawaitable(out):
         return await out
     return out
@@ -387,13 +396,7 @@ def main() -> int:
         if llm_backed:
             raw = asyncio.run(_invoke(agent, method_name, prompt, workdir))
         else:
-            method = getattr(agent, method_name, None)
-            if method is None or not callable(method):
-                raise RuntimeError(f"nooa_method_missing:{method_name}")
-            try:
-                raw = method(prompt, workdir=workdir)
-            except TypeError:
-                raw = method(prompt)
+            raw = _call_method(agent, method_name, prompt, workdir)
             if inspect.isawaitable(raw):
                 raw = asyncio.run(raw)
         native, mapped = _finish_tap(tap, agent)

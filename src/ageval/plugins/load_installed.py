@@ -47,16 +47,16 @@ def _import_entry(package_root: Path, entry: str, extra_roots: Sequence[Path] = 
     try:
         mod = importlib.import_module(mod_name)
         obj = getattr(mod, attr, None)
-        if obj is None:
-            raise PluginLoadError(
-                f"entry attr missing: {entry}",
-                kind="plugin_entry_missing",
-            )
-        return obj
     except PluginLoadError:
         raise
     except Exception as exc:  # noqa: BLE001
         raise PluginLoadError(f"import failed for {entry}: {exc}") from exc
+    if obj is None:
+        raise PluginLoadError(
+            f"entry attr missing: {entry}",
+            kind="plugin_entry_missing",
+        )
+    return obj
 
 
 def _manifest_with_index_id(manifest: PluginManifest, plugin_id: str) -> PluginManifest:

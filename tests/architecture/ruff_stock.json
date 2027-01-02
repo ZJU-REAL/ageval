@@ -30,8 +30,7 @@
       "T201"
     ],
     "plugins/nooa/worker/ageval_executor_nooa.py": [
-      "T201",
-      "TRY301"
+      "T201"
     ],
     "scripts/attempt_image_release.py": [
       "TRY003"
@@ -44,8 +43,7 @@
       "TRY003"
     ],
     "services/registry/asgi.py": [
-      "TRY003",
-      "TRY301"
+      "TRY003"
     ],
     "services/registry/backend.py": [
       "TRY003"
@@ -54,9 +52,7 @@
       "TRY003"
     ],
     "services/registry/content/files.py": [
-      "TRY003",
-      "TRY300",
-      "TRY301"
+      "TRY003"
     ],
     "services/registry/db/schema.py": [
       "TRY003"
@@ -93,8 +89,7 @@
     ],
     "services/registry/spool.py": [
       "TRY003",
-      "TRY004",
-      "TRY301"
+      "TRY004"
     ],
     "src/ageval/application/analysis/review.py": [
       "TRY003"
@@ -142,9 +137,6 @@
     "src/ageval/plugins/contrib/acp/hooks.py": [
       "TRY003"
     ],
-    "src/ageval/plugins/contrib/daytona/host.py": [
-      "TRY301"
-    ],
     "src/ageval/plugins/contrib/docker/attempt/build.py": [
       "T201",
       "TRY003"
@@ -159,9 +151,7 @@
       "TRY003"
     ],
     "src/ageval/plugins/load_installed.py": [
-      "TRY003",
-      "TRY300",
-      "TRY301"
+      "TRY003"
     ],
     "src/ageval/plugins/manifest.py": [
       "TRY003"
@@ -204,9 +194,7 @@
     ],
     "src/ageval/runtime/eval_worker.py": [
       "TRY003",
-      "TRY004",
-      "TRY300",
-      "TRY301"
+      "TRY004"
     ],
     "src/ageval/runtime/task_launch.py": [
       "TRY003",

@@ -211,14 +211,16 @@ class DaytonaHost(BaseEnvironment):
         try:
             result = await asyncio.to_thread(self._sandbox.process.exec, mkdir)
             code = getattr(result, "exit_code", None)
-            if code is None or int(code) != 0:
-                raise EnvironmentFailure(
-                    "environment_start_failed",
-                    f"could not create {BOX_ROOT}: {getattr(result, 'result', '')!s}"[:300],
-                )
+            failed = code is None or int(code) != 0
         except Exception:
             await self.stop(delete=True)
             raise
+        if failed:
+            await self.stop(delete=True)
+            raise EnvironmentFailure(
+                "environment_start_failed",
+                f"could not create {BOX_ROOT}: {getattr(result, 'result', '')!s}"[:300],
+            )
 
     async def stop(self, *, delete: bool) -> None:
         del delete

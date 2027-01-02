@@ -321,11 +321,14 @@ def file_payload(
     truncated: bool = False,
 ) -> FilePayload:
     """JSON envelope for file content (UTF-8 text or base64)."""
-    try:
-        text = data.decode("utf-8")
-        # Reject if too many NULs (likely binary)
-        if "\x00" in text:
-            raise UnicodeDecodeError("utf-8", data, 0, 1, "nul")
+    text: str | None = None
+    # Reject NUL bytes (likely binary) before decoding as UTF-8.
+    if b"\x00" not in data:
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            text = None
+    if text is not None:
         return {
             "path": path,
             "size": size,
@@ -333,13 +336,12 @@ def file_payload(
             "content": text,
             "truncated": truncated,
         }
-    except UnicodeDecodeError:
-        import base64
+    import base64
 
-        return {
-            "path": path,
-            "size": size,
-            "encoding": "base64",
-            "content": base64.b64encode(data).decode("ascii"),
-            "truncated": truncated,
-        }
+    return {
+        "path": path,
+        "size": size,
+        "encoding": "base64",
+        "content": base64.b64encode(data).decode("ascii"),
+        "truncated": truncated,
+    }

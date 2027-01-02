@@ -212,8 +212,13 @@ def _map_provider_model(
 MODALITY_VALUES = ("text", "audio", "image", "video", "pdf")
 
 
+def _as_dict(mapping: dict, key: str) -> dict:
+    value = mapping.get(key)
+    return value if isinstance(value, dict) else {}
+
+
 def _modalities(row: dict) -> dict[str, list[str]]:
-    raw = row.get("modalities") if isinstance(row.get("modalities"), dict) else {}
+    raw = _as_dict(row, "modalities")
 
     def take(side: str) -> list[str]:
         items = raw.get(side)
@@ -270,7 +275,7 @@ def build_pin(models: dict, api: dict, litellm: dict | None, allowed_labs: set[s
             "name": LAB_NAMES.get(lab, lab),
             "logo": "",
         }
-        limit = row.get("limit") if isinstance(row.get("limit"), dict) else {}
+        limit = _as_dict(row, "limit")
         slim: dict = {
             "name": str(row.get("name") or cid.rsplit("/", 1)[-1]),
             "description": str(row.get("description") or ""),
@@ -297,7 +302,7 @@ def build_pin(models: dict, api: dict, litellm: dict | None, allowed_labs: set[s
         _add_lookup(lookup, cid, cid)
         _add_lookup(lookup, cid.rsplit("/", 1)[-1], cid)
 
-    prefixes = set(EXTRA_PREFIXES)
+    prefixes: set[str] = set(EXTRA_PREFIXES)
     for provider_id, provider in api.items():
         if not isinstance(provider_id, str) or not isinstance(provider, dict):
             continue
@@ -442,17 +447,17 @@ def resolve_logos(
 
 def retain_labs(pin: dict, allowed: set[str]) -> None:
     """Drop labs without a logo, and the models, lookup keys, and prices that follow them."""
-    models = pin.get("models") if isinstance(pin.get("models"), dict) else {}
+    models = _as_dict(pin, "models")
     keep_ids = {
         cid
         for cid, row in models.items()
         if isinstance(cid, str) and isinstance(row, dict) and row.get("lab") in allowed
     }
     pin["models"] = {cid: models[cid] for cid in sorted(keep_ids)}
-    labs = pin.get("labs") if isinstance(pin.get("labs"), dict) else {}
+    labs = _as_dict(pin, "labs")
     pin["labs"] = {lab: labs[lab] for lab in sorted(allowed) if lab in labs}
     lookup: dict[str, list[str]] = {}
-    raw_lookup = pin.get("lookup") if isinstance(pin.get("lookup"), dict) else {}
+    raw_lookup = _as_dict(pin, "lookup")
     for key, hits in raw_lookup.items():
         if not isinstance(key, str) or not isinstance(hits, list):
             continue
@@ -460,7 +465,7 @@ def retain_labs(pin: dict, allowed: set[str]) -> None:
         if kept_hits:
             lookup[key] = kept_hits
     pin["lookup"] = {key: lookup[key] for key in sorted(lookup)}
-    prices = pin.get("prices") if isinstance(pin.get("prices"), dict) else {}
+    prices = _as_dict(pin, "prices")
     pin["prices"] = {cid: prices[cid] for cid in sorted(prices) if cid in keep_ids}
 
 

@@ -32,17 +32,13 @@ def spool_body(
                     break
                 written += len(block)
                 if written > max_bytes:
-                    raise RegistryAppError(
-                        "payload_too_large",
-                        f"max {max_bytes} bytes",
-                        http_status=413,
-                    )
+                    break
                 out.write(block)
                 remaining -= len(block)
     except Exception:
         dest.unlink(missing_ok=True)
         raise
-    if written <= 0:
+    if written <= 0 or written > max_bytes:
         dest.unlink(missing_ok=True)
         raise RegistryAppError(
             "payload_too_large",

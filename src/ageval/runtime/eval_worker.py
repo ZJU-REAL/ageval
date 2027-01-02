@@ -12,6 +12,7 @@ import asyncio
 import json
 import os
 import traceback
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -125,6 +126,50 @@ def _maybe_agent(attempt_id: str) -> Any:
     return Agent(attempt_id=attempt_id)
 
 
+def _execute_evaluator(
+    frames: _Frames,
+    launch: Mapping[str, Any],
+    *,
+    task_root: Path,
+    dataset_root: Path | None,
+    attempt_id: str,
+    artifacts_dir: Path,
+    workspace_dir: Path,
+    evaluation_dir: Path,
+) -> Any:
+    published = _published(artifacts_dir)
+    missing = _missing_inputs(launch.get("evaluation_inputs"), published)
+    if missing:
+        # The run never published what the evaluator reads: fail before user code.
+        from ageval_sdk.errors import ScriptError
+
+        raise ScriptError(
+            "missing_evaluation_input",
+            "run did not publish evaluation input artifact(s): " + ", ".join(missing),
+        )
+    func = load_entry(task_root, str(launch["entrypoint"]), dataset_root)
+    inputs: dict[str, Any] = {
+        "artifacts": published,
+        "artifacts_dir": str(artifacts_dir),
+        "workspace_dir": str(workspace_dir),
+        "evaluation_dir": str(evaluation_dir),
+        "inputs": launch.get("evaluation_inputs") or [],
+        "parameters": launch.get("parameters") or {},
+    }
+    agent = _maybe_agent(attempt_id)
+    if agent is not None:
+        inputs["agent"] = agent
+    inputs["scoring"] = ScoringFacade(frames)
+    verdict = func(inputs)
+    if asyncio.iscoroutine(verdict):
+        verdict = asyncio.run(verdict)
+    if not isinstance(verdict, dict):
+        raise RuntimeError("evaluator verdict must be a JSON object")
+    payload = json.dumps(verdict, sort_keys=True, ensure_ascii=False)
+    (artifacts_dir / RESULT_NAME).write_text(payload, encoding="utf-8")
+    return verdict
+
+
 def _run(frames: _Frames) -> int:
     launch = frames.recv()
     task_root = Path(launch["task_root"])
@@ -136,38 +181,16 @@ def _run(frames: _Frames) -> int:
     workspace_dir = _box_dir("AGEVAL_WORKSPACE")
     evaluation_dir = _box_dir("AGEVAL_EVALUATION")
     try:
-        published = _published(artifacts_dir)
-        missing = _missing_inputs(launch.get("evaluation_inputs"), published)
-        if missing:
-            # The run never published what the evaluator reads: fail before user code.
-            from ageval_sdk.errors import ScriptError
-
-            raise ScriptError(
-                "missing_evaluation_input",
-                "run did not publish evaluation input artifact(s): " + ", ".join(missing),
-            )
-        func = load_entry(task_root, str(launch["entrypoint"]), dataset_root)
-        inputs: dict[str, Any] = {
-            "artifacts": published,
-            "artifacts_dir": str(artifacts_dir),
-            "workspace_dir": str(workspace_dir),
-            "evaluation_dir": str(evaluation_dir),
-            "inputs": launch.get("evaluation_inputs") or [],
-            "parameters": launch.get("parameters") or {},
-        }
-        agent = _maybe_agent(attempt_id)
-        if agent is not None:
-            inputs["agent"] = agent
-        inputs["scoring"] = ScoringFacade(frames)
-        verdict = func(inputs)
-        if asyncio.iscoroutine(verdict):
-            verdict = asyncio.run(verdict)
-        if not isinstance(verdict, dict):
-            raise RuntimeError("evaluator verdict must be a JSON object")
-        payload = json.dumps(verdict, sort_keys=True, ensure_ascii=False)
-        (artifacts_dir / RESULT_NAME).write_text(payload, encoding="utf-8")
-        frames.send({"ok": True, "verdict": verdict, "attempt_id": attempt_id})
-        return 0
+        verdict = _execute_evaluator(
+            frames,
+            launch,
+            task_root=task_root,
+            dataset_root=dataset_root,
+            attempt_id=attempt_id,
+            artifacts_dir=artifacts_dir,
+            workspace_dir=workspace_dir,
+            evaluation_dir=evaluation_dir,
+        )
     except Exception as exc:  # noqa: BLE001 — envelope is the parent's only report
         frames.send(
             {
@@ -178,6 +201,8 @@ def _run(frames: _Frames) -> int:
             }
         )
         return 1
+    frames.send({"ok": True, "verdict": verdict, "attempt_id": attempt_id})
+    return 0
 
 
 def main() -> int:
