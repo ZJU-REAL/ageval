@@ -999,3 +999,56 @@ def test_watchdog_fires_while_stall_frozen(
 def test_watchdog_zero_is_rejected() -> None:
     with pytest.raises(ValueError, match="miniswe_watchdog_invalid"):
         wrap_model_query(lambda *_args, **_kwargs: None, None, watchdog=0)
+
+
+def test_run_agent_timeout_does_not_hang_on_stuck_thread(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """_run_agent must shutdown(wait=False) on timeout instead of hanging in __exit__."""
+    import threading
+
+    release = threading.Event()
+    entered = threading.Event()
+
+    class FakeModel:
+        def __init__(self, **_kwargs: object) -> None:
+            pass
+
+        def query(self, messages: list[dict[str, Any]], **_kwargs: object) -> dict[str, Any]:
+            del messages
+            return {"role": "assistant", "content": "ok", "extra": {"actions": [], "cost": 0}}
+
+    class StuckAgent:
+        def __init__(self, model: FakeModel, env: object, **_kwargs: object) -> None:
+            del model, env
+            self.messages: list[dict[str, Any]] = []
+            self.n_calls = 0
+            self.cost = 0
+
+        def run(self, _task: str = "") -> dict[str, str]:
+            entered.set()
+            release.wait(10.0)
+            return {"exit_status": "Submitted", "submission": "late"}
+
+    for name in ("minisweagent", "minisweagent.agents", "minisweagent.models"):
+        if name not in sys.modules:
+            module = types.ModuleType(name)
+            module.__path__ = []  # type: ignore[attr-defined]
+            monkeypatch.setitem(sys.modules, name, module)
+    agents = types.ModuleType("minisweagent.agents.default")
+    agents.DefaultAgent = StuckAgent  # type: ignore[attr-defined]
+    models = types.ModuleType("minisweagent.models.litellm_model")
+    models.LitellmModel = FakeModel  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "minisweagent.agents.default", agents)
+    monkeypatch.setitem(sys.modules, "minisweagent.models.litellm_model", models)
+
+    spi = _spi(monkeypatch)
+    started = time.monotonic()
+    try:
+        with pytest.raises(TimeoutError, match="miniswe_timeout"):
+            spi._run_agent("hang forever", timeout=0.2)
+        elapsed = time.monotonic() - started
+        assert entered.is_set()
+        assert elapsed < 0.6, f"_run_agent hung on stuck thread: {elapsed:.3f}s"
+    finally:
+        release.set()

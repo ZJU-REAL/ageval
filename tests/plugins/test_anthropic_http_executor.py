@@ -431,3 +431,67 @@ def test_invalid_extra_body() -> None:
         build_anthropic_http_executor(
             model={"id": "claude-sonnet-4-6", "reasoning": {"effort": "high"}},
         )
+
+
+def test_non_streaming_cancel_before_and_during_invoke() -> None:
+    import contextlib
+    import threading
+    import time
+
+    entered = threading.Event()
+    release = threading.Event()
+    hits = {"n": 0}
+
+    class SlowHandler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            hits["n"] += 1
+            length = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(length)
+            entered.set()
+            release.wait(10.0)
+            raw = json.dumps({"content": [{"type": "text", "text": "late"}]}).encode("utf-8")
+            with contextlib.suppress(OSError):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A003
+            del format, args
+
+    server, base = _serve(SlowHandler)
+    try:
+        ex = AnthropicHTTPExecutor(model={"id": "mock"}, base_url=base, options={"stream": False})
+
+        # 1) Pre-call cancel short-circuits without hitting the server.
+        ex.cancel_invoke()
+        pre = ex.invoke("hi", timeout=10.0)
+        assert pre.ok is False
+        assert pre.error == "invoke_cancelled"
+        assert pre.repeatable is False
+        assert hits["n"] == 0
+
+        # 2) In-flight non-streaming request aborts promptly when cancel_invoke fires.
+        ex.prepare_invoke()
+
+        def _cancel_once_connected() -> None:
+            if entered.wait(5.0):
+                ex.cancel_invoke()
+
+        canceller = Thread(target=_cancel_once_connected, daemon=True)
+        canceller.start()
+        started = time.monotonic()
+        res = ex.invoke("hi", timeout=30.0)
+        elapsed = time.monotonic() - started
+        canceller.join(timeout=2.0)
+
+        assert res.ok is False
+        assert res.error == "invoke_cancelled"
+        assert res.repeatable is False
+        assert hits["n"] == 1
+        assert elapsed < 1.0, f"non-streaming cancel took {elapsed:.3f}s"
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()

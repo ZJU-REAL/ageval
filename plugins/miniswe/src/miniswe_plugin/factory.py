@@ -467,7 +467,7 @@ class MinisweExecutorSPI(BaseExecutor):
         from miniswe_plugin.activity_replay import install_activity
 
         install_activity(model, env, self)
-        wait = max(1.0, float(timeout))
+        wait = max(0.0, float(timeout))
 
         def _go() -> dict[str, Any]:
             if stall is not None:
@@ -490,7 +490,8 @@ class MinisweExecutorSPI(BaseExecutor):
                 )
             return payload
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        try:
             fut = pool.submit(_go)
             try:
                 if stall is None:
@@ -498,6 +499,8 @@ class MinisweExecutorSPI(BaseExecutor):
                 return wait_excluding_stall(fut, stall, wait)
             except concurrent.futures.TimeoutError as exc:
                 raise TimeoutError("miniswe_timeout") from exc
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
 
 
 def build_executor(**kwargs: Any) -> MinisweExecutorSPI:

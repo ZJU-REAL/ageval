@@ -277,7 +277,7 @@ class AnthropicHTTPExecutor(BaseExecutor):
         self._stream_events = []
         self._stream_meta = {}
         self._stream_partial_usage = {}
-        if self.options.stream and self._invoke_cancel.is_set():
+        if self._invoke_cancel.is_set():
             return self._fail("invoke_cancelled", repeatable=False)
         messages = messages_for_turn(self, prompt, messages)
         key = os.environ.get(self.api_key_env or _DEFAULT_KEY_ENV, "")
@@ -334,6 +334,7 @@ class AnthropicHTTPExecutor(BaseExecutor):
                     http_timeout=self.http_timeout,
                     total_timeout=total_timeout,
                     watchdog_ceiling=watchdog_ceiling,
+                    cancel=self._invoke_cancel,
                     thread_name="anthropic-http",
                 )
         except Exception:  # noqa: BLE001 — a transport crash still closes the model turn
