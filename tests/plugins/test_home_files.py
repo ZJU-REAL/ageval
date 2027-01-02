@@ -11,7 +11,13 @@ _SRC = Path(__file__).resolve().parents[2] / "plugins" / "home-files" / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from home_files.hooks import HomeFilesError, apply_files, expand_embedded_env_refs  # noqa: E402
+from home_files.hooks import (  # noqa: E402
+    PLUGIN_ID,
+    HomeFilesError,
+    apply_files,
+    build_home_overlay,
+    expand_embedded_env_refs,
+)
 
 
 def _ctx(tmp: Path) -> dict[str, Path]:
@@ -215,3 +221,71 @@ def test_dest_root_required(tmp_path: Path) -> None:
             {k: str(v) for k, v in ctx.items()},
         )
     assert ei.value.kind == "home_files_dest_invalid"
+
+
+def _overlay_ctx(
+    package_root: Path, files: list[dict[str, str]]
+) -> tuple[object, list[tuple[Path, str]]]:
+    from types import SimpleNamespace
+
+    uploads: list[tuple[Path, str]] = []
+
+    class _Host:
+        async def upload(self, src: Path, dest: str) -> None:
+            uploads.append((src, dest))
+
+    class _Bindings:
+        def chain(self, slot: str) -> list[object]:
+            if slot != "after_environment_ready":
+                return []
+            return [SimpleNamespace(plugin_id=PLUGIN_ID, options={"files": files})]
+
+    ctx = SimpleNamespace(
+        bindings=_Bindings(),
+        host=_Host(),
+        dataset_root=package_root,
+        task_root=package_root,
+    )
+    return ctx, uploads
+
+
+@pytest.mark.asyncio
+async def test_build_home_overlay_rejects_symlink_escape_and_evaluation_dest(
+    tmp_path: Path,
+) -> None:
+    package_root = tmp_path / "pkg"
+    (package_root / "overlays").mkdir(parents=True)
+    outside = tmp_path / "host-secret.txt"
+    outside.write_text("top-secret\n", encoding="utf-8")
+    (package_root / "overlays" / "escape.txt").symlink_to(outside)
+    (package_root / "overlays" / "ok.json").write_text('{"ok": true}\n', encoding="utf-8")
+
+    async def _nxt(payload: dict[str, object]) -> dict[str, object]:
+        return payload
+
+    ctx_escape, uploads_escape = _overlay_ctx(
+        package_root,
+        [{"src": "overlays/escape.txt", "dest": ".secret", "dest_root": "home"}],
+    )
+    with pytest.raises(HomeFilesError, match="src_escapes_package") as escape_err:
+        await build_home_overlay(ctx_escape, {}, _nxt)
+    assert escape_err.value.kind == "home_files_path_invalid"
+    assert uploads_escape == []
+
+    for bad_dest in ("evaluation/gold.json", "nested/evaluation/gold.json"):
+        ctx_eval, uploads_eval = _overlay_ctx(
+            package_root,
+            [{"src": "overlays/ok.json", "dest": bad_dest, "dest_root": "workspace"}],
+        )
+        with pytest.raises(HomeFilesError, match="dest_under_evaluation") as eval_err:
+            await build_home_overlay(ctx_eval, {}, _nxt)
+        assert eval_err.value.kind == "home_files_dest_invalid"
+        assert uploads_eval == []
+
+    ctx_ok, uploads_ok = _overlay_ctx(
+        package_root,
+        [{"src": "overlays/ok.json", "dest": ".config/ok.json", "dest_root": "home"}],
+    )
+    result = await build_home_overlay(ctx_ok, {"k": "v"}, _nxt)
+    assert result == {"k": "v"}
+    assert [dest for _, dest in uploads_ok] == ["/attempt/home/.config/ok.json"]

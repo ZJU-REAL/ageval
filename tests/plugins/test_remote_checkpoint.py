@@ -18,7 +18,7 @@ import pytest
 
 from ageval.attempt.recover import capture_box, publish_environment_handle
 from ageval.environments import remote_state
-from ageval.environments.protocol import BoxSpec, ExecResult
+from ageval.environments.protocol import BoxSpec, EnvironmentFailure, ExecResult
 from ageval.environments.remote_state import (
     CHECKPOINT_SYNC_NAME,
     CHECKPOINT_SYNC_SCRIPT,
@@ -30,6 +30,7 @@ from ageval.environments.remote_state import (
 from ageval.evidence.activity_log import ActivityLog
 from ageval.plugins.contrib.daytona.host import DaytonaHost
 from ageval.plugins.contrib.e2b.host import E2BHost, attempt_tree_command
+from ageval.plugins.contrib.local.host import LocalHost
 from ageval.plugins.contrib.ssh.host import SSHHost
 from ageval.runtime.activity_bridge import activity_usage as _activity_usage
 
@@ -470,3 +471,24 @@ def test_wrapper_line_preserves_multiline_and_metachars_under_dash(
     last_quoted = json.loads((state / "last_exit.json").read_text(encoding="utf-8"))
     assert last_quoted["request_id"] == req_id
     assert last_quoted["stdout"] == expected
+
+
+@pytest.mark.parametrize(
+    "lookalike",
+    ["/attempt-logs/out.json", "/attempts/report.txt", "/attempt-evil/foo"],
+)
+def test_local_and_ssh_reject_attempt_prefix_lookalikes(tmp_path: Path, lookalike: str) -> None:
+    local = LocalHost(spec=_spec(tmp_path / "local"))
+    ssh = SSHHost(spec=_spec(tmp_path / "ssh"), options={"host": "example.invalid"})
+    assert local.host_path("/attempt") == local.root
+    assert local.host_path("/attempt/workspace/a.txt") == local.root / "workspace" / "a.txt"
+    assert ssh._remote_path("/attempt") == ssh._remote_root
+    assert ssh._remote_path("/attempt/workspace/a.txt") == f"{ssh._remote_root}/workspace/a.txt"
+
+    with pytest.raises(EnvironmentFailure) as local_err:
+        local.host_path(lookalike)
+    assert local_err.value.kind == "environment_path_invalid"
+
+    with pytest.raises(EnvironmentFailure) as ssh_err:
+        ssh._remote_path(lookalike)
+    assert ssh_err.value.kind == "environment_path_invalid"

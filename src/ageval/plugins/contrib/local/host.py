@@ -391,7 +391,7 @@ class LocalHost(BaseEnvironment):
         text = str(box_path or "").strip()
         if not text:
             raise EnvironmentFailure("environment_path_invalid", "empty box path")
-        if not text.startswith(_BOX_ROOT):
+        if text != _BOX_ROOT and not text.startswith(f"{_BOX_ROOT}/"):
             raise EnvironmentFailure(
                 "environment_path_invalid",
                 f"box paths must start with {_BOX_ROOT}/: {box_path!r}",

@@ -508,7 +508,7 @@ class SSHHost(BaseEnvironment):
 
     def _remote_path(self, box_path: str) -> str:
         text = str(box_path or "").strip()
-        if not text.startswith(BOX_ROOT):
+        if text != BOX_ROOT and not text.startswith(f"{BOX_ROOT}/"):
             raise EnvironmentFailure(
                 "environment_path_invalid",
                 f"box paths must start with {BOX_ROOT}/: {box_path!r}",
