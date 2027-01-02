@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import secrets
 import sys
-import time
 from typing import Any
 
 from services.registry.auth.oauth_github import (
@@ -35,7 +34,6 @@ class AuthService:
         self.github_client_id = github_client_id
         self.github_client_secret = github_client_secret
         self.github_login_allowlist = github_login_allowlist
-        self.oauth_web_states: dict[str, dict[str, Any]] = {}
 
     def auth_for(self, raw_token: str | None) -> TokenInfo:
         return self.tokens.auth_for(raw_token)
@@ -147,15 +145,11 @@ class AuthService:
                 "extend via AGEVAL_GITHUB_WEB_REDIRECT_URIS)",
                 http_status=400,
             )
-        self._purge_stale_oauth_states()
         state_token = secrets.token_urlsafe(24)
-        self.oauth_web_states[state_token] = {
-            "redirect_uri": redirect_uri,
-            "created_at": time.time(),
-        }
+        pending = self.tokens.put_oauth_web_state(state_token, redirect_uri)
         sys.stderr.write(
-            f"oauth web start state={state_token[:8]}... "
-            f"redirect={redirect_uri!r} pending={len(self.oauth_web_states)}\n"
+            f"oauth web start state={state_token[:8]}... redirect={redirect_uri!r} "
+            f"pending={pending}\n"
         )
         url = build_web_authorize_url(
             client_id=self.github_client_id,
@@ -177,15 +171,13 @@ class AuthService:
                 "code and state required",
                 http_status=400,
             )
-        self._purge_stale_oauth_states()
-        pending = self.oauth_web_states.get(state)
-        if pending is None:
+        expected_redirect = self.tokens.consume_oauth_web_state(state)
+        if expected_redirect is None:
             raise RegistryAppError(
                 "invalid_state",
                 "unknown or expired OAuth state; start login again",
                 http_status=400,
             )
-        expected_redirect = str(pending.get("redirect_uri") or "")
         if redirect_uri and redirect_uri != expected_redirect:
             raise RegistryAppError(
                 "invalid_redirect_uri",
@@ -203,7 +195,6 @@ class AuthService:
         except GitHubOAuthError as exc:
             sys.stderr.write(f"oauth web callback failed code={exc.code} msg={exc.message!r}\n")
             raise RegistryAppError(exc.code, exc.message, http_status=400) from exc
-        self.oauth_web_states.pop(state, None)
         sys.stderr.write(
             f"oauth web authorized github_user={identity.login!r} (issuing registry token)\n"
         )
@@ -225,13 +216,3 @@ class AuthService:
             if p:
                 defaults.add(p)
         return uri in defaults
-
-    def _purge_stale_oauth_states(self, *, ttl_s: float = 600.0) -> None:
-        now_ts = time.time()
-        stale = [
-            k
-            for k, v in self.oauth_web_states.items()
-            if now_ts - float(v.get("created_at") or 0) > ttl_s
-        ]
-        for k in stale:
-            self.oauth_web_states.pop(k, None)

@@ -12,7 +12,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
+from services.registry.clock import now
 from services.registry.orgs.rows import normalize_user_id
+
+OAUTH_WEB_STATE_TTL_SECONDS = 600.0
 
 # Do not bind created_at. Pre-unification Postgres token tables are
 # TIMESTAMPTZ DEFAULT now(); an epoch float fails to insert. New tables
@@ -27,6 +30,15 @@ CREATE TABLE IF NOT EXISTS api_tokens (
 )
 """
 
+OAUTH_WEB_STATES_DDL = """
+CREATE TABLE IF NOT EXISTS oauth_web_states (
+    state_hash TEXT PRIMARY KEY,
+    redirect_uri TEXT NOT NULL,
+    created_at DOUBLE PRECISION NOT NULL,
+    expires_at DOUBLE PRECISION NOT NULL
+)
+"""
+
 UPSERT_TOKEN = """
 INSERT INTO api_tokens(token_hash, scopes, github_user)
 VALUES (?, ?, ?)
@@ -37,6 +49,25 @@ ON CONFLICT(token_hash) DO UPDATE SET
 """
 
 SELECT_TOKEN = "SELECT scopes, github_user, revoked_at FROM api_tokens WHERE token_hash=?"
+
+UPSERT_OAUTH_STATE = """
+INSERT INTO oauth_web_states(state_hash, redirect_uri, created_at, expires_at)
+VALUES (?, ?, ?, ?)
+ON CONFLICT(state_hash) DO UPDATE SET
+    redirect_uri=excluded.redirect_uri,
+    created_at=excluded.created_at,
+    expires_at=excluded.expires_at
+"""
+
+DELETE_EXPIRED_OAUTH_STATES = "DELETE FROM oauth_web_states WHERE expires_at <= ?"
+
+CONSUME_OAUTH_STATE = """
+DELETE FROM oauth_web_states
+WHERE state_hash = ? AND expires_at > ?
+RETURNING redirect_uri
+"""
+
+COUNT_OAUTH_STATES = "SELECT COUNT(*) AS n FROM oauth_web_states"
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +119,22 @@ class TokenStoreProtocol(Protocol):
 
     def scopes_for(self, raw_token: str | None) -> frozenset[str]: ...
 
+    def put_oauth_web_state(
+        self,
+        state: str,
+        redirect_uri: str,
+        *,
+        ttl_s: float = OAUTH_WEB_STATE_TTL_SECONDS,
+        now_ts: float | None = None,
+    ) -> int: ...
+
+    def consume_oauth_web_state(
+        self,
+        state: str,
+        *,
+        now_ts: float | None = None,
+    ) -> str | None: ...
+
 
 class PersistentTokenStore(TokenStoreProtocol):
     """One token repository; SQLite / Postgres only differ in the adapter."""
@@ -107,6 +154,7 @@ class PersistentTokenStore(TokenStoreProtocol):
         with self._connect() as conn:
             self._adapter.lock_schema(conn)
             self._exec(conn, API_TOKENS_DDL)
+            self._exec(conn, OAUTH_WEB_STATES_DDL)
             conn.commit()
 
     def hash_token(self, raw: str) -> str:
@@ -148,6 +196,50 @@ class PersistentTokenStore(TokenStoreProtocol):
 
     def scopes_for(self, raw_token: str | None) -> frozenset[str]:
         return self.auth_for(raw_token).scopes
+
+    def put_oauth_web_state(
+        self,
+        state: str,
+        redirect_uri: str,
+        *,
+        ttl_s: float = OAUTH_WEB_STATE_TTL_SECONDS,
+        now_ts: float | None = None,
+    ) -> int:
+        ts = now() if now_ts is None else now_ts
+        expires_at = ts + ttl_s
+        with self._connect() as conn:
+            self._exec(conn, DELETE_EXPIRED_OAUTH_STATES, (ts,))
+            self._exec(
+                conn,
+                UPSERT_OAUTH_STATE,
+                (self.hash_token(state), redirect_uri, ts, expires_at),
+            )
+            cur = self._exec(conn, COUNT_OAUTH_STATES)
+            row = cur.fetchone()
+            conn.commit()
+        return int(row["n"]) if row is not None else 0
+
+    def consume_oauth_web_state(
+        self,
+        state: str,
+        *,
+        now_ts: float | None = None,
+    ) -> str | None:
+        if not state:
+            return None
+        ts = now() if now_ts is None else now_ts
+        with self._connect() as conn:
+            self._exec(conn, DELETE_EXPIRED_OAUTH_STATES, (ts,))
+            cur = self._exec(
+                conn,
+                CONSUME_OAUTH_STATE,
+                (self.hash_token(state), ts),
+            )
+            row = cur.fetchone()
+            conn.commit()
+        if row is None:
+            return None
+        return str(row["redirect_uri"])
 
 
 class SqliteTokenStore(PersistentTokenStore):
