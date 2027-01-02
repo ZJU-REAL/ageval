@@ -260,3 +260,105 @@ def test_http_jobs_and_task_endpoints_backed_by_sqlite_index(
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_overlay_file_redacts_secrets_rejects_credentials_and_caps_reads(tmp_path: Path) -> None:
+    from ageval.config.errors import ConfigError
+    from ageval.viewer.overlays import list_overlay_files, read_overlay_file
+    from ageval.viewer.trials.constants import MAX_FILE_BYTES
+
+    overlays = tmp_path / "overlays"
+    (overlays / "cfg").mkdir(parents=True)
+    (overlays / "cfg" / ".env").write_text("API_KEY=sk-secret-value-999\n", encoding="utf-8")
+    (overlays / "cfg" / ".env.local").write_text("TOKEN=ghp_supersecret12345\n", encoding="utf-8")
+    (overlays / "cfg" / ".env.example").write_text("API_KEY=${API_KEY}\n", encoding="utf-8")
+    (overlays / "cfg" / "credentials").mkdir()
+    (overlays / "cfg" / "credentials" / "token.txt").write_text("plain-cred\n", encoding="utf-8")
+    (overlays / "cfg" / "alias.txt").symlink_to(overlays / "cfg" / ".env")
+    (overlays / "cfg" / "blob.bin").write_bytes(
+        b"\x89PNG\x00\x01" + b"\xff" * (MAX_FILE_BYTES + 64)
+    )
+    (overlays / "cfg" / "disguised.txt").write_bytes(b"head\x00" + b"x" * (MAX_FILE_BYTES + 64))
+    (overlays / "cfg" / "big.txt").write_text("a" * (MAX_FILE_BYTES + 128), encoding="utf-8")
+
+    prefixes = ["overlays/cfg"]
+    listed = list_overlay_files(tmp_path, prefixes)
+    listed_paths = {item["path"] for item in listed["items"]}
+    assert "overlays/cfg/credentials/token.txt" not in listed_paths
+    assert "overlays/cfg/.env.example" in listed_paths
+
+    for secret_rel in ("overlays/cfg/.env", "overlays/cfg/.env.local", "overlays/cfg/alias.txt"):
+        redacted = read_overlay_file(tmp_path, secret_rel, prefixes)
+        assert redacted["encoding"] == "redacted"
+        assert redacted["content"] is None
+        assert redacted["truncated"] is False
+        assert "sk-secret" not in json.dumps(redacted)
+        assert "ghp_supersecret" not in json.dumps(redacted)
+
+    example = read_overlay_file(tmp_path, "overlays/cfg/.env.example", prefixes)
+    assert example["encoding"] == "utf-8"
+    assert example["content"] == "API_KEY=${API_KEY}\n"
+    assert example["truncated"] is False
+
+    with pytest.raises(ConfigError, match="credentials are not served"):
+        read_overlay_file(tmp_path, "overlays/cfg/credentials/token.txt", prefixes)
+
+    binary = read_overlay_file(tmp_path, "overlays/cfg/blob.bin", prefixes)
+    assert binary["encoding"] == "binary"
+    assert binary["content"] is None
+    assert binary["truncated"] is False
+    assert binary["size"] == MAX_FILE_BYTES + 70
+
+    disguised = read_overlay_file(tmp_path, "overlays/cfg/disguised.txt", prefixes)
+    assert disguised["encoding"] == "binary"
+    assert disguised["content"] is None
+    assert disguised["truncated"] is False
+
+    big = read_overlay_file(tmp_path, "overlays/cfg/big.txt", prefixes)
+    assert big["encoding"] == "utf-8"
+    assert big["truncated"] is True
+    assert big["size"] == MAX_FILE_BYTES + 128
+    assert len(big["content"]) == MAX_FILE_BYTES
+    assert str(MAX_FILE_BYTES) in big["note"]
+
+
+def test_http_malformed_content_length_returns_400(viewer_server: str) -> None:
+    import socket
+    from urllib.parse import urlparse
+
+    parsed = urlparse(viewer_server)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 80
+
+    def _raw_post(header_lines: str) -> tuple[int, dict[str, object]]:
+        raw_req = (
+            f"POST /api/jobs/demo/share HTTP/1.1\r\n"
+            f"Host: {host}:{port}\r\n"
+            f"{header_lines}"
+            f"Connection: close\r\n"
+            f"\r\n"
+        ).encode("ascii")
+        with socket.create_connection((host, port), timeout=5) as sock:
+            sock.sendall(raw_req)
+            chunks: list[bytes] = []
+            while True:
+                chunk = sock.recv(4096)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        head, _, body = b"".join(chunks).partition(b"\r\n\r\n")
+        status_line = head.split(b"\r\n", 1)[0].decode("ascii")
+        status_code = int(status_line.split()[1])
+        return status_code, json.loads(body.decode("utf-8"))
+
+    for bad_headers in (
+        "Content-Length: not-a-number\r\n",
+        "Content-Length: -5\r\n",
+        "Content-Length: 4\r\nContent-Length: 8\r\n",
+    ):
+        status, payload = _raw_post(bad_headers)
+        assert status == 400
+        assert payload["error"] == "invalid_request"
+
+    # Server stays healthy after malformed requests.
+    assert _get_json(f"{viewer_server}/api/health")["ok"] is True

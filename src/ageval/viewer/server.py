@@ -9,6 +9,7 @@ import sys
 import threading
 import webbrowser
 from collections.abc import Mapping
+from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -77,11 +78,28 @@ def _write_json(
     handler.send_header("Content-Type", "application/json; charset=utf-8")
     handler.send_header("Content-Length", str(len(body)))
     handler.send_header("Cache-Control", "no-store")
+    if getattr(handler, "close_connection", False):
+        handler.send_header("Connection", "close")
     cors = getattr(handler, "_cors", None)
     if callable(cors):
         cors()
     handler.end_headers()
     handler.wfile.write(body)
+
+
+def _parse_content_length(headers: Message) -> int | None:
+    """Parse ``Content-Length`` strictly as a non-negative integer, or ``None``."""
+    values = headers.get_all("Content-Length") or []
+    if not values:
+        return 0
+    if len(values) > 1:
+        return None
+    text = str(values[0]).strip()
+    if not text:
+        return 0
+    if not text.isascii() or not text.isdigit():
+        return None
+    return int(text)
 
 
 def normalize_open_path(raw: str | None) -> str:
@@ -124,12 +142,21 @@ def make_handler(
         def _dispatch(self, method: str) -> None:
             parsed = urlparse(self.path)
             path = unquote(parsed.path)
+            content_length = _parse_content_length(self.headers)
+            if content_length is None:
+                self.close_connection = True
+                _write_json(
+                    self,
+                    400,
+                    {"error": "invalid_request", "message": "invalid Content-Length header"},
+                )
+                return
             req = ViewerRequest(
                 method=method,
                 path=path,
                 query=parsed.query,
                 session=bound,
-                content_length=int(self.headers.get("Content-Length") or "0"),
+                content_length=content_length,
                 read_body=self.rfile.read,
             )
             resp = dispatch_api(req)
