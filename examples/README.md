@@ -7,9 +7,11 @@ one abbreviated popular-bench conversion.
 examples/
 ├── agents/           # ageval.agent/1 (dsh / nooa / miniswe / terminus-2 / openhands; builtin ACP is --agent pi)
 └── datasets/
-    ├── minimal-demo/   # dataset official/minimal-demo — case-class fidelity
-    ├── tau3-airline-5/   # dataset official/tau3-airline-5 — 5-task airline cut
-    └── terminus-2-min/   # dataset examples/terminus-2-min — tmux host loop
+    ├── concurrent-research/  # dataset official/concurrent-research — concurrent multi-session fan-out
+    ├── harbor-hello/         # native Harbor task (--layout harbor)
+    ├── minimal-demo/         # dataset official/minimal-demo — case-class fidelity (incl. MCP)
+    ├── tau3-airline-5/       # dataset official/tau3-airline-5 — 5-task airline cut
+    └── terminus-2-min/       # dataset examples/terminus-2-min — tmux host loop
 ```
 
 There is no product `executor: mock`. Offline lock uses the real kinds; a missing
@@ -48,11 +50,12 @@ uv run ageval lock examples/datasets/minimal-demo --task does-not-exist   # exit
 
 ## `datasets/minimal-demo/` (`dataset_id: official/minimal-demo`)
 
-| Task                                                                         | Case class                  |
-| ---------------------------------------------------------------------------- | --------------------------- |
-| [`multiagent-env-min`](datasets/minimal-demo/tasks/multiagent-env-min/)     | Multi-session + SQL tools   |
-| [`tau2-dialog-min`](datasets/minimal-demo/tasks/tau2-dialog-min/)           | Dual-role dialog + tools    |
-| [`terminal-jsonl-agg`](datasets/minimal-demo/tasks/terminal-jsonl-agg/)     | workspace file + clean eval |
+| Task                                                                         | Case class                                                   |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| [`multiagent-env-min`](datasets/minimal-demo/tasks/multiagent-env-min/)     | Multi-session + SQL tools                                    |
+| [`tau2-dialog-min`](datasets/minimal-demo/tasks/tau2-dialog-min/)           | Dual-role dialog + tools                                     |
+| [`tau2-mcp-min`](datasets/minimal-demo/tasks/tau2-mcp-min/)                 | Stateful dialog + environment-scoped MCP server (HTTP + ACP) |
+| [`terminal-jsonl-agg`](datasets/minimal-demo/tasks/terminal-jsonl-agg/)     | workspace file + clean eval                                  |
 
 ### External nooa plugin (optional profiles)
 
@@ -160,6 +163,17 @@ ageval run examples/datasets/concurrent-research --task fanout
 ```
 
 Needs `glm_coding_api_key`. Detail: [`datasets/concurrent-research/README.md`](datasets/concurrent-research/README.md).
+
+## `datasets/harbor-hello/` (`--layout harbor`)
+
+One native Harbor task (`task.toml`, `instruction.md`, `tests/test.sh`, `solution/solve.sh`). `--oracle` runs `solution/solve.sh`; omitting `--oracle` sends `instruction.md` once to role `solver`.
+
+```bash
+ageval lock examples/datasets/harbor-hello --layout harbor
+ageval run  examples/datasets/harbor-hello --layout harbor --oracle
+```
+
+Detail: [`datasets/harbor-hello/README.md`](datasets/harbor-hello/README.md).
 
 ## `datasets/terminus-2-min/` (`dataset_id: examples/terminus-2-min`)
 

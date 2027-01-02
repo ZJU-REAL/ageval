@@ -1,7 +1,7 @@
 name: Feature / change
 description: New capability, behavior change, or design-alignment request
 title: "feat: "
-labels: ["type:feat"]
+labels: ["Feat"]
 body:
   - type: textarea
     id: problem

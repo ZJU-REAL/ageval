@@ -18,7 +18,7 @@ from ageval.config.schema_types import (
 DATASET_FORMAT = "ageval.dataset/1"
 DEFAULT_TASKS_ROOT = "tasks"
 
-# dataset_id charset (case-sensitive; prefer lowercase). See docs/design/02.
+# dataset_id charset (case-sensitive; prefer lowercase).
 _DATASET_ID_RE = re.compile(r"^[a-z0-9]([a-z0-9._/-]*[a-z0-9])?$")
 
 # Task fields belong to a member ``task.yaml``, never to the dataset root.

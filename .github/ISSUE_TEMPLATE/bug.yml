@@ -1,7 +1,7 @@
 name: Bug
 description: Reproducible behavior error (CLI / runtime / package / docs mismatch)
 title: "bug: "
-labels: ["type:bug"]
+labels: ["Bug"]
 body:
   - type: textarea
     id: summary
@@ -18,7 +18,7 @@ body:
       label: Repro
       description: Minimal command and environment. Do not paste secrets or tokens.
       placeholder: |
-        uv run ageval run examples/core/... --task ...
+        uv run ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg
         # versions: ageval / executor / OS
     validations:
       required: true

@@ -47,8 +47,8 @@ Two-process contract: API port (`--port`, default 8765) + UI port (`--ui-port`, 
 
 ```bash
 # Deep-link a job/task/run after ageval run
-uv run ageval view examples/core --open /jobs/<suite_or_run_id>
-uv run ageval view examples/core --dev --open /jobs/<id>/tasks/<task>/trials/<run>
+uv run ageval view examples/datasets/minimal-demo --open /jobs/<suite_or_run_id>
+uv run ageval view examples/datasets/minimal-demo --dev --open /jobs/<id>/tasks/<task>/trials/<run>
 ```
 
 If the port is already in use, stop the other `ageval view` process or pass `--port <free>` (`--port 0` = ephemeral). The CLI error includes a concrete `http://host:port/` URL.

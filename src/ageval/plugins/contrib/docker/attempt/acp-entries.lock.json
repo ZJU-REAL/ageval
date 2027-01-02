@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "source": "docs/design/05 ACP inlet + docker/attempt BOM pins",
+  "source": "ACP inlet + docker/attempt BOM pins",
   "python_sdk": {
     "package": "agent-client-protocol",
     "version": "0.12.0",

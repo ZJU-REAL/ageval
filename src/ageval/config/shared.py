@@ -1,7 +1,4 @@
-"""Dataset-level ``shared/`` layout helpers (#65 layout, #68 import namespaces).
-
-Design authority: ``docs/design/02-schemas-and-config.md`` (Dataset 级 shared/).
-"""
+"""Dataset-level ``shared/`` layout helpers (#65 layout, #68 import namespaces)."""
 
 from __future__ import annotations
 

@@ -1,7 +1,7 @@
 # minimal-demo (ageval Dataset)
 
-Smallest end-to-end dataset in the repo: three tasks, one per agent-eval
-**case class**. Used by docs, acceptance tests, and the Hub as the canonical
+Smallest end-to-end dataset in the repo: four tasks, one per agent-eval
+**case class** (including environment-scoped MCP). Used by docs, acceptance tests, and the Hub as the canonical
 "does a binding work?" package.
 
 | Field | Value |
@@ -18,6 +18,7 @@ Smallest end-to-end dataset in the repo: three tasks, one per agent-eval
 | --- | --- |
 | [`terminal-jsonl-agg`](tasks/terminal-jsonl-agg/) | workspace file + clean eval (single session) |
 | [`tau2-dialog-min`](tasks/tau2-dialog-min/) | dual-role dialog + tools |
+| [`tau2-mcp-min`](tasks/tau2-mcp-min/) | stateful dialog + environment-scoped MCP server (HTTP + ACP) |
 | [`multiagent-env-min`](tasks/multiagent-env-min/) | multi-session + SQL tools |
 
 Provenance is a **reimplementation**: parity claimed at the protocol level only

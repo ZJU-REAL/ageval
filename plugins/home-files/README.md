@@ -58,10 +58,12 @@ published set; this plugin still copies only its own `files[].src`.
 
 ## Run
 
+Save an `ageval.profiles/1` file using the `home-files` extension snippet above (for example, `profiles.home-files.yaml`), then lock and run against `minimal-demo` (which ships `overlays/opencode.litellm.json`):
+
 ```bash
 ageval plugin install plugins/home-files
 ageval lock examples/datasets/minimal-demo --task terminal-jsonl-agg \
-  --profiles examples/datasets/minimal-demo/acp-profiles/profiles.acp.opencode.glm-5.2.yaml
+  --profiles profiles.home-files.yaml
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
-  --profiles examples/datasets/minimal-demo/acp-profiles/profiles.acp.opencode.glm-5.2.yaml
+  --profiles profiles.home-files.yaml
 ```

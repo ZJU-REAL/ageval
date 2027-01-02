@@ -81,10 +81,12 @@ them on this role as `overlays:` (for example `overlays/skills/jsonl-agg` and
 
 ## Run
 
+Save an `ageval.profiles/1` file using the `agent-skills` extension snippet above (for example, `profiles.agent-skills.yaml`), then lock and run against `minimal-demo` (which ships `overlays/skills/jsonl-agg` and `overlays/AGENTS.md`):
+
 ```bash
 ageval plugin install plugins/agent-skills
 ageval lock examples/datasets/minimal-demo --task terminal-jsonl-agg \
-  --profiles examples/datasets/minimal-demo/acp-profiles/profiles.acp.grok-build.agent-skills.yaml
+  --profiles profiles.agent-skills.yaml
 ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
-  --profiles examples/datasets/minimal-demo/acp-profiles/profiles.acp.grok-build.agent-skills.yaml
+  --profiles profiles.agent-skills.yaml
 ```

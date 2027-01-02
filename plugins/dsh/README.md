@@ -52,7 +52,7 @@ A kind that cannot `exec` / `upload` fails at `ageval lock`, not mid-invoke.
 ```bash
 uv tool install 'ageval-cli[dsh]'   # or: uv sync --extra dsh in this repo checkout
 ageval plugin install plugins/dsh
-ageval lock examples/datasets/minimal-demo --task terminal-jsonl-agg \
+ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
   --profiles examples/datasets/minimal-demo/profiles.dsh.yaml --probe
 ```
 
@@ -115,7 +115,8 @@ ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
   --profiles examples/datasets/minimal-demo/profiles.dsh.yaml
 # file-effect policy (file-tool writes denied; bash can still write):
 # ageval run examples/datasets/minimal-demo --task terminal-jsonl-agg \
-#   --profiles examples/datasets/minimal-demo/profiles.dsh.read-only.yaml
+#   --profiles examples/datasets/minimal-demo/profiles.dsh.yaml \
+#   --set '/agent_profiles/solver/options/permission="read-only"'
 ```
 
 Evidence for a successful invoke includes worker metadata

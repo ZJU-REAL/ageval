@@ -1,6 +1,5 @@
 """Dataset draft slot, task-set fingerprint, and suite completeness.
 
-Authority: docs/design/08-hub-registry-and-agents.md.
 Complete ≠ suite PASS. FAIL/ERROR still count as a result.
 """
 
