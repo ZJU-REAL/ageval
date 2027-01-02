@@ -107,6 +107,142 @@ def test_http_api_matches_asgi_health(tmp_path: Path) -> None:
     assert json.loads(result.body.decode())["service"] == "ageval-registry"
 
 
+def test_oauth_web_state_persists_across_worker_instances(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from services.registry.auth import service as auth_service
+    from services.registry.auth.oauth_github import GitHubIdentity
+    from services.registry.auth.tokens import (
+        CONSUME_OAUTH_STATE,
+        UPSERT_OAUTH_STATE,
+        SqliteTokenStore,
+    )
+    from services.registry.db.dialect import pg_sql
+
+    assert "?" not in pg_sql(UPSERT_OAUTH_STATE)
+    assert "?" not in pg_sql(CONSUME_OAUTH_STATE)
+
+    monkeypatch.setenv("AGEVAL_GITHUB_CLIENT_ID", "client-id")
+    monkeypatch.setenv("AGEVAL_GITHUB_CLIENT_SECRET", "client-secret")
+    monkeypatch.setattr(auth_service, "exchange_web_code", lambda **_kw: "gho_live")
+    monkeypatch.setattr(
+        auth_service,
+        "fetch_user",
+        lambda _tok: GitHubIdentity(login="octocat", id=42, name="Octo Cat"),
+    )
+
+    data = tmp_path / "shared-reg"
+    worker_a, _ = build_default_state(data, bootstrap_token="boot", memory_blob=True)
+    worker_b, _ = build_default_state(data, bootstrap_token="boot", memory_blob=True)
+    app_a = build_asgi_app(worker_a)
+    app_b = build_asgi_app(worker_b)
+    redirect_uri = "http://127.0.0.1:8080/login/callback"
+
+    # Worker A issues state; Worker B completes callback with separate in-memory state.
+    start_status, start_raw = _asgi_call(
+        app_a,
+        "POST",
+        "/v1/auth/github/web/start",
+        headers={"Content-Type": "application/json"},
+        body=json.dumps({"redirect_uri": redirect_uri}).encode(),
+    )
+    assert start_status == 200
+    state_tok = json.loads(start_raw.decode())["state"]
+    assert state_tok
+
+    cb_status, cb_raw = _asgi_call(
+        app_b,
+        "POST",
+        "/v1/auth/github/web/callback",
+        headers={"Content-Type": "application/json"},
+        body=json.dumps(
+            {"code": "gh-code", "state": state_tok, "redirect_uri": redirect_uri}
+        ).encode(),
+    )
+    assert cb_status == 200
+    issued = json.loads(cb_raw.decode())
+    assert issued["github_user"] == "octocat"
+    assert issued["token"]
+
+    # Issued token authenticates on Worker A immediately.
+    orgs_status, _ = _asgi_call(
+        app_a,
+        "GET",
+        "/v1/orgs",
+        headers={"Authorization": f"Bearer {issued['token']}"},
+    )
+    assert orgs_status == 200
+
+    # Single-use: replaying the same state on either worker fails closed with 400 invalid_state.
+    for target_app in (app_a, app_b):
+        replay_status, replay_raw = _asgi_call(
+            target_app,
+            "POST",
+            "/v1/auth/github/web/callback",
+            headers={"Content-Type": "application/json"},
+            body=json.dumps(
+                {"code": "gh-code", "state": state_tok, "redirect_uri": redirect_uri}
+            ).encode(),
+        )
+        assert replay_status == 400
+        assert json.loads(replay_raw.decode())["error"] == "invalid_state"
+
+    # Redirect URI mismatch consumes state and rejects with 400 invalid_redirect_uri.
+    s2_status, s2_raw = _asgi_call(
+        app_a,
+        "POST",
+        "/v1/auth/github/web/start",
+        headers={"Content-Type": "application/json"},
+        body=json.dumps({"redirect_uri": redirect_uri}).encode(),
+    )
+    assert s2_status == 200
+    state2 = json.loads(s2_raw.decode())["state"]
+    bad_status, bad_raw = _asgi_call(
+        app_b,
+        "POST",
+        "/v1/auth/github/web/callback",
+        headers={"Content-Type": "application/json"},
+        body=json.dumps(
+            {
+                "code": "gh-code",
+                "state": state2,
+                "redirect_uri": "http://localhost:5174/login/callback",
+            }
+        ).encode(),
+    )
+    assert bad_status == 400
+    assert json.loads(bad_raw.decode())["error"] == "invalid_redirect_uri"
+    after_bad_status, after_bad_raw = _asgi_call(
+        app_a,
+        "POST",
+        "/v1/auth/github/web/callback",
+        headers={"Content-Type": "application/json"},
+        body=json.dumps(
+            {"code": "gh-code", "state": state2, "redirect_uri": redirect_uri}
+        ).encode(),
+    )
+    assert after_bad_status == 400
+    assert json.loads(after_bad_raw.decode())["error"] == "invalid_state"
+
+    # TTL cleanup & atomic single-use consume across independent SQLite store handles.
+    store_a = SqliteTokenStore(data / "meta.sqlite3")
+    store_b = SqliteTokenStore(data / "meta.sqlite3")
+    store_a.put_oauth_web_state("expired-state", redirect_uri, ttl_s=60.0, now_ts=1000.0)
+    assert store_b.consume_oauth_web_state("expired-state", now_ts=1060.0) is None
+    assert store_a.consume_oauth_web_state("expired-state", now_ts=1001.0) is None
+
+    store_a.put_oauth_web_state("race-state", redirect_uri, ttl_s=60.0, now_ts=2000.0)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futs = [
+            pool.submit(store_a.consume_oauth_web_state, "race-state", now_ts=2001.0),
+            pool.submit(store_b.consume_oauth_web_state, "race-state", now_ts=2001.0),
+            pool.submit(store_a.consume_oauth_web_state, "race-state", now_ts=2001.0),
+            pool.submit(store_b.consume_oauth_web_state, "race-state", now_ts=2001.0),
+        ]
+        winners = [f.result(timeout=10) for f in futs if f.result(timeout=10) is not None]
+    assert winners == [redirect_uri]
+
+
 def _free_port() -> int:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.bind(("127.0.0.1", 0))
