@@ -12,6 +12,7 @@ anything from ``ageval``.
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import select
 import signal
@@ -22,6 +23,8 @@ from collections.abc import Sequence
 from urllib.parse import urlsplit
 
 PROXY_PORT = 3128
+CONNECT_TIMEOUT_SECONDS = 30.0
+IDLE_TIMEOUT_SECONDS = 600.0
 
 
 class AllowlistProxy:
@@ -33,10 +36,16 @@ class AllowlistProxy:
         *,
         bind_host: str = "127.0.0.1",
         port: int = 0,
+        connect_timeout: float = CONNECT_TIMEOUT_SECONDS,
+        idle_timeout: float = IDLE_TIMEOUT_SECONDS,
     ) -> None:
+        if connect_timeout <= 0 or idle_timeout <= 0:
+            raise ValueError("timeouts must be positive")
         self._allow = frozenset(_hostname(item) for item in allowlist if _hostname(item))
         self._bind_host = bind_host
         self._bind_port = port
+        self.connect_timeout = float(connect_timeout)
+        self.idle_timeout = float(idle_timeout)
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._closed = threading.Event()
@@ -84,7 +93,7 @@ class AllowlistProxy:
     def _serve(self, conn: socket.socket) -> None:
         remote: socket.socket | None = None
         try:
-            conn.settimeout(30.0)
+            conn.settimeout(self.connect_timeout)
             head = _read_headers(conn)
             if not head:
                 return
@@ -99,13 +108,14 @@ class AllowlistProxy:
             if host is None or not self.allowed(host):
                 conn.sendall(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
                 return
-            remote = socket.create_connection((host, port), timeout=30.0)
+            remote = socket.create_connection((host, port), timeout=self.connect_timeout)
             if method == "CONNECT":
                 conn.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
-                _tunnel(conn, remote)
-                return
-            remote.sendall(head)
-            _tunnel(conn, remote)
+            else:
+                remote.sendall(head)
+            conn.settimeout(self.idle_timeout)
+            remote.settimeout(self.idle_timeout)
+            _tunnel(conn, remote, idle_timeout=self.idle_timeout)
         except OSError:
             return
         finally:
@@ -161,10 +171,15 @@ def _read_headers(conn: socket.socket) -> bytes:
     return buf
 
 
-def _tunnel(left: socket.socket, right: socket.socket) -> None:
+def _tunnel(
+    left: socket.socket,
+    right: socket.socket,
+    *,
+    idle_timeout: float = IDLE_TIMEOUT_SECONDS,
+) -> None:
     sockets = [left, right]
     while sockets:
-        readable, _, _errored = select.select(sockets, [], sockets, 30.0)
+        readable, _, _errored = select.select(sockets, [], sockets, idle_timeout)
         if not readable:
             return
         for sock in readable:
@@ -175,28 +190,48 @@ def _tunnel(left: socket.socket, right: socket.socket) -> None:
             other.sendall(data)
 
 
-def main() -> int:
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="egress.py")
+    parser.add_argument("bind")
+    parser.add_argument("port", type=int)
+    parser.add_argument("allow")
+    parser.add_argument(
+        "--connect-timeout",
+        type=float,
+        default=CONNECT_TIMEOUT_SECONDS,
+    )
+    parser.add_argument(
+        "--idle-timeout",
+        type=float,
+        default=IDLE_TIMEOUT_SECONDS,
+    )
+    args = parser.parse_args(None if argv is None else list(argv))
+    if args.connect_timeout <= 0 or args.idle_timeout <= 0:
+        parser.error("timeouts must be positive")
+    return args
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     """Sidecar entry: ``<bind-address> <port> <comma-separated allowlist>``.
 
-    Configuration is hostnames and a bind address, never a key. It arrives as
-    argv so the proxy core reads no environment of its own.
+    Configuration is hostnames, bind address, and optional timeouts, never a
+    key. It arrives as argv so the proxy core reads no environment of its own.
     """
-    if len(sys.argv) != 4:
-        sys.stderr.write("usage: egress.py <bind> <port> <allow,allow>\n")
-        return 2
-    bind, port_text, allow_text = sys.argv[1:4]
-    allow = [item.strip() for item in allow_text.split(",")]
+    args = _parse_args(argv)
+    allow = [item.strip() for item in args.allow.split(",")]
     proxy = AllowlistProxy(
         [item for item in allow if item],
-        bind_host=bind,
-        port=int(port_text),
+        bind_host=args.bind,
+        port=args.port,
+        connect_timeout=args.connect_timeout,
+        idle_timeout=args.idle_timeout,
     )
     try:
         port = proxy.start()
     except (RuntimeError, OSError) as exc:
         sys.stderr.write(f"ageval-egress: {exc}\n")
         return 1
-    sys.stdout.write(f"ageval-egress listening {bind}:{port}\n")
+    sys.stdout.write(f"ageval-egress listening {args.bind}:{port}\n")
     sys.stdout.flush()
 
     stopped = threading.Event()

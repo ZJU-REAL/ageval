@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import socket
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 import pytest
 
-from ageval.plugins.contrib.docker.egress import AllowlistProxy
+from ageval.plugins.contrib.docker.egress import (
+    CONNECT_TIMEOUT_SECONDS,
+    IDLE_TIMEOUT_SECONDS,
+    AllowlistProxy,
+)
 
 
 def test_proxy_allows_listed_host_and_forbids_others() -> None:
@@ -72,8 +78,6 @@ def test_docker_host_llm_egress_without_hosts_fails_closed(tmp_path: Path) -> No
 
 def test_proxy_binds_only_the_address_it_is_given() -> None:
     """The sidecar must not serve the ordinary bridge it also sits on."""
-    import socket
-
     proxy = AllowlistProxy(["open.bigmodel.cn"], bind_host="127.0.0.1", port=0)
     proxy.start()
     try:
@@ -85,3 +89,104 @@ def test_proxy_binds_only_the_address_it_is_given() -> None:
                 pass
     finally:
         proxy.stop()
+
+
+def _start_delayed_echo_server(delay_sec: float) -> tuple[socket.socket, int, threading.Event]:
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(8)
+    srv.settimeout(0.2)
+    stop = threading.Event()
+    port = int(srv.getsockname()[1])
+
+    def _handle(conn: socket.socket) -> None:
+        try:
+            conn.settimeout(2.0)
+            req = conn.recv(4096)
+            if not req:
+                return
+            if stop.wait(delay_sec):
+                return
+            conn.sendall(b"echo:" + req)
+        except OSError:
+            pass
+        finally:
+            conn.close()
+
+    def _accept() -> None:
+        while not stop.is_set():
+            try:
+                conn, _ = srv.accept()
+            except TimeoutError:
+                continue
+            except OSError:
+                return
+            threading.Thread(target=_handle, args=(conn,), daemon=True).start()
+
+    threading.Thread(target=_accept, daemon=True).start()
+    return srv, port, stop
+
+
+def test_connect_tunnel_survives_slow_ttfb_past_connect_timeout() -> None:
+    assert CONNECT_TIMEOUT_SECONDS == 30.0
+    assert IDLE_TIMEOUT_SECONDS == 600.0
+    default_proxy = AllowlistProxy(["127.0.0.1"])
+    assert default_proxy.connect_timeout == 30.0
+    assert default_proxy.idle_timeout == 600.0
+
+    srv, origin_port, stop = _start_delayed_echo_server(delay_sec=0.6)
+    proxy = AllowlistProxy(
+        ["127.0.0.1"],
+        connect_timeout=0.25,
+        idle_timeout=3.0,
+    )
+    try:
+        proxy.start()
+        with socket.create_connection(("127.0.0.1", proxy.port), timeout=5.0) as client:
+            client.sendall(
+                f"CONNECT 127.0.0.1:{origin_port} HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{origin_port}\r\n\r\n".encode("ascii")
+            )
+            established = b""
+            while b"\r\n\r\n" not in established:
+                chunk = client.recv(4096)
+                assert chunk
+                established += chunk
+            assert established.startswith(b"HTTP/1.1 200 ")
+            client.sendall(b"slow-reasoning\n")
+            reply = client.recv(4096)
+            assert reply == b"echo:slow-reasoning\n"
+    finally:
+        stop.set()
+        proxy.stop()
+        srv.close()
+
+
+def test_connect_tunnel_closes_after_idle_timeout() -> None:
+    srv, origin_port, stop = _start_delayed_echo_server(delay_sec=2.0)
+    proxy = AllowlistProxy(
+        ["127.0.0.1"],
+        connect_timeout=0.5,
+        idle_timeout=0.2,
+    )
+    try:
+        proxy.start()
+        with socket.create_connection(("127.0.0.1", proxy.port), timeout=5.0) as client:
+            client.settimeout(2.0)
+            client.sendall(
+                f"CONNECT 127.0.0.1:{origin_port} HTTP/1.1\r\n"
+                f"Host: 127.0.0.1:{origin_port}\r\n\r\n".encode("ascii")
+            )
+            established = b""
+            while b"\r\n\r\n" not in established:
+                chunk = client.recv(4096)
+                assert chunk
+                established += chunk
+            assert established.startswith(b"HTTP/1.1 200 ")
+            client.sendall(b"stalled\n")
+            assert client.recv(4096) == b""
+    finally:
+        stop.set()
+        proxy.stop()
+        srv.close()
