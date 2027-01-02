@@ -13,7 +13,7 @@ from tests.helpers.lock import lock_with_profiles
 from ageval.config.errors import ConfigError
 from ageval.config.model import thaw
 from ageval.environments.protocol import HOME_PATH, EnvironmentFailure, ExecResult
-from ageval.plugins.contrib.acp.home import write_lock_overlays
+from ageval.plugins.contrib.acp.home import _ensure_home_dirs, write_lock_overlays
 from ageval.plugins.contrib.acp.hooks import _write_lock_overlays
 from ageval.plugins.contrib.acp.lock_overlay import (
     DISPOSABLE_EVALUATION_KINDS,
@@ -343,6 +343,13 @@ async def test_write_lock_overlays_uploads_under_attempt_home() -> None:
     assert written == [".pi/agent/models.json"]
     assert host.uploads[0][1] == f"{HOME_PATH}/.pi/agent/models.json"
     assert any(cmd[:2] == ["mkdir", "-p"] for cmd in host.commands)
+
+
+@pytest.mark.asyncio
+async def test_ensure_home_dirs_uses_direct_mkdir_argv() -> None:
+    host = _Host()
+    await _ensure_home_dirs(host, [".config", ".local/share", "dir'with'quote"], timeout_sec=10.0)
+    assert host.commands == [["mkdir", "-p", ".config", ".local/share", "dir'with'quote"]]
 
 
 @dataclass

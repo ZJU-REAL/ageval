@@ -8,6 +8,7 @@ attempt directory before the next checkpoint.
 from __future__ import annotations
 
 import json
+import shlex
 import tarfile
 from collections.abc import Awaitable, Callable, Sequence
 from io import BytesIO
@@ -358,4 +359,6 @@ async def push_restored_tree(host: Any, box: Path) -> None:
 def wrapper_line(request_id: str, inner: str) -> str:
     """Run ``inner`` under the helper so stdout is teed into state."""
     script = f"{_STATE}/{CHECKPOINT_SYNC_NAME}"
-    return f"python3 {script} wrap {json.dumps(request_id)} sh -c {json.dumps(inner)}"
+    return (
+        f"python3 {shlex.quote(script)} wrap {shlex.quote(request_id)} sh -c {shlex.quote(inner)}"
+    )

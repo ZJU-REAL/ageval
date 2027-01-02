@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import shutil
 import signal
@@ -327,3 +328,75 @@ def test_stdio_wrapper_is_busy_without_logging_on_stdout(tmp_path: Path) -> None
         proc.terminate()
         proc.wait(timeout=2)
     assert not (tmp_path / "inflight.pid").is_file()
+
+
+def test_docker_exec_wrapper_sigterm_exits_143_cleanly_under_dash(tmp_path: Path) -> None:
+    import json
+    import subprocess
+
+    from ageval.plugins.contrib.docker.host import _exec_pid_wrapper
+
+    grandchild_pid_file = tmp_path / "grandchild.pid"
+    env = os.environ.copy()
+    env["AGEVAL_STATE_DIR"] = str(tmp_path)
+    env["AGEVAL_EXEC_REQUEST"] = "req_sigterm"
+    env["GRANDCHILD_PID_FILE"] = str(grandchild_pid_file)
+    argv = _dash_argv(
+        _exec_pid_wrapper(
+            [
+                "sh",
+                "-c",
+                'sleep 30 & echo $! > "$GRANDCHILD_PID_FILE"; echo ready; wait',
+            ]
+        )
+    )
+    proc = subprocess.Popen(
+        argv,
+        env=env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    grandchild_pid: int | None = None
+    try:
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            out_path = tmp_path / "inflight.output"
+            if (
+                grandchild_pid_file.is_file()
+                and grandchild_pid_file.read_text(encoding="utf-8").strip().isdigit()
+                and out_path.is_file()
+                and "ready" in out_path.read_text(encoding="utf-8")
+            ):
+                grandchild_pid = int(grandchild_pid_file.read_text(encoding="utf-8").strip())
+                break
+            time.sleep(0.05)
+        assert grandchild_pid is not None, "child tree never became ready"
+        proc.send_signal(signal.SIGTERM)
+        stdout, stderr = proc.communicate(timeout=10)
+        assert proc.returncode == 143, stderr.decode("utf-8", errors="replace")
+        assert stderr == b"", stderr.decode("utf-8", errors="replace")
+        assert b"ready" in stdout
+        assert not (tmp_path / "inflight.pid").is_file()
+        assert not (tmp_path / "inflight.request").is_file()
+        last = json.loads((tmp_path / "last_exit.json").read_text(encoding="utf-8"))
+        assert last["request_id"] == "req_sigterm"
+        assert last["exit_code"] == 143
+        assert "ready" in last["stdout"]
+        # Confirm grandchild was terminated via process-group signal.
+        reap_deadline = time.monotonic() + 2.0
+        while time.monotonic() < reap_deadline:
+            try:
+                os.kill(grandchild_pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.05)
+        else:
+            pytest.fail(f"grandchild pid {grandchild_pid} survived SIGTERM")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+        if grandchild_pid is not None:
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(grandchild_pid, signal.SIGKILL)

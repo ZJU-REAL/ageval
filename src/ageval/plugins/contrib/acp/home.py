@@ -115,10 +115,9 @@ async def _ensure_home_dirs(
         with contextlib.suppress(PermissionError):
             maker([f"{HOME_PATH}/{rel}" for rel in rels])
             return
-    if len(rels) == 1:
-        command: list[str] = ["mkdir", "-p", rels[0]]
-    else:
-        command = ["sh", "-c", " ".join(["mkdir", "-p", *(f"'{rel}'" for rel in rels)])]
+    if not rels:
+        return
+    command: list[str] = ["mkdir", "-p", *rels]
     result = await host.exec(command, cwd=HOME_PATH, timeout_sec=timeout_sec)
     if result.exit_code != 0:
         shown = ", ".join(rels)

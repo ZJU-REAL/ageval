@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -336,8 +337,9 @@ def _run_node_gate(
     }
     if after is not None:
         env["NODE_AFTER"] = after
+    shell = shutil.which("dash") or "/bin/sh"
     return subprocess.run(
-        ["/bin/sh", "-c", node_gate_script(entry_id, floor)],
+        [shell, "-c", node_gate_script(entry_id, floor)],
         capture_output=True,
         text=True,
         env=env,
