@@ -171,6 +171,34 @@ async def test_on_phase_observer_on_phase_failure(
 
 
 @pytest.mark.asyncio
+async def test_failed_phase_does_not_log_phase_completed(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ageval.evidence.activity_log import ActivityLog
+
+    order: list[str] = []
+    _patch_phases(monkeypatch, order, fail="evaluate")
+    ctx = _ctx(tmp_path / "eval_fail")
+    log = ActivityLog.open(tmp_path / "eval_fail" / "activity.jsonl")
+    ctx.activity = log
+    await run_attempt(ctx)
+    assert log.has_completed_phase("environment") is True
+    assert log.has_completed_phase("run") is True
+    assert log.has_phase_status("evaluate", "in_flight") is True
+    assert log.has_completed_phase("evaluate") is False
+    assert log.has_completed_phase("record") is True
+
+    order_env: list[str] = []
+    _patch_phases(monkeypatch, order_env, fail="environment")
+    ctx_env = _ctx(tmp_path / "env_fail")
+    log_env = ActivityLog.open(tmp_path / "env_fail" / "activity.jsonl")
+    ctx_env.activity = log_env
+    await run_attempt(ctx_env)
+    assert log_env.has_phase_status("environment", "in_flight") is True
+    assert log_env.has_completed_phase("environment") is False
+
+
+@pytest.mark.asyncio
 async def test_mcp_lifecycle_environment_seal_run_flush_and_cleanup(
     tmp_path: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -189,8 +189,10 @@ def _restore_verdict(ctx: AttemptCtx) -> bool:
     except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return False
     if isinstance(data, dict):
-        ctx.evaluation_result = data
-        return True
+        status = data.get("status")
+        if isinstance(status, str) and status in {"PASS", "FAIL"}:
+            ctx.evaluation_result = data
+            return True
     return False
 
 
@@ -250,8 +252,8 @@ async def _timed(ctx: AttemptCtx, name: str, phase: Phase) -> None:
                 "finished_at": _utc_now(),
             },
         )
-        if not ctx.suspended:
-            _log_phase(ctx, name, "completed")
+    if not ctx.suspended:
+        _log_phase(ctx, name, "completed")
 
 
 __all__ = ["AttemptCtx", "run_attempt", "run_regrade"]

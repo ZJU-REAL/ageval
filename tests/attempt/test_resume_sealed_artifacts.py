@@ -176,3 +176,54 @@ class _HarvestBroke(RuntimeError):
 
 async def _async_none() -> None:
     return None
+
+
+@pytest.mark.asyncio
+async def test_restore_verdict_rejects_invalid_status_and_reruns_evaluate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from ageval.attempt import _restore_verdict
+
+    log = _log(tmp_path, seal=True)
+    log.append(
+        request_id="phase_evaluate",
+        kind="phase",
+        status="completed",
+        payload={
+            "phase": "evaluate",
+            "elapsed_ms": 1.0,
+            "limit_reached": None,
+            "checkpoint_seq": None,
+        },
+    )
+    ctx = _ctx(tmp_path, log, [])
+    raw_path = ctx.evidence.root / "evaluation" / "evaluator_raw.json"
+    raw_path.parent.mkdir(parents=True, exist_ok=True)
+
+    for bad in (
+        {"status": "ERROR"},
+        {"status": "pass"},
+        {"status": None},
+        {"status": ["PASS"]},
+        {"score": 1.0},
+    ):
+        raw_path.write_text(json.dumps(bad), encoding="utf-8")
+        ctx.evaluation_result = None
+        assert _restore_verdict(ctx) is False
+        assert ctx.evaluation_result is None
+
+    # Resume with invalid evaluator_raw.json must re-run evaluate rather than restore it.
+    raw_path.write_text(json.dumps({"status": "ERROR"}), encoding="utf-8")
+    order: list[str] = []
+    _patch(monkeypatch, order)
+    await run_attempt(ctx)
+    assert "evaluate" in order
+
+    # Valid PASS/FAIL verdicts restore cleanly.
+    for status in ("PASS", "FAIL"):
+        raw_path.write_text(json.dumps({"status": status}), encoding="utf-8")
+        ctx.evaluation_result = None
+        assert _restore_verdict(ctx) is True
+        assert ctx.evaluation_result == {"status": status}
