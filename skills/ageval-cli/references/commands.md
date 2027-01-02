@@ -5,10 +5,15 @@ Environment kind is `environment:` in `profiles.yaml`. `--probe` is `ageval run 
 ## `ageval registry`
 
 - `list` / `show <id@version|@sha256:…>`: visible releases; `show` prints digest / size / visibility
-- Org ops (`org-create` / `org-add-member` / `org-set-role` / `org-transfer` / `org-remove-member`): owner or admin; the last owner cannot leave or be demoted
+- Org ops (`org-create` / `org-list` / `org-add-member` / `org-set-role` / `org-transfer` / `org-remove-member`): `org-list` lists orgs you belong to; membership/role changes require owner (or admin); the last owner cannot leave or be demoted
 - `set-visibility <id@version> --visibility public|private`: owner or admin
 - `set-description <org/name> --description '…'`: marketplace description override, no republish; empty string clears the override (falls back to the package manifest description). Server enforces org owner
 - `delete <id@version> --yes`: owner or admin
+
+## `ageval prepare`
+
+- `ageval prepare <package> [--allow-prepare]`: fetches declarative `assets` declared in `ageval.yaml` (verifying `sha256`) and, only when `--allow-prepare` is passed, executes the dataset's declared `prepare` script.
+- Accepts a local dataset root, a registry ref (`<id>@<version>` / `@sha256:…`), or a pinned Git source ref (`github:org/repo@<tag|sha>`). `ageval lock` and `ageval run` also accept `--allow-prepare`.
 
 ## `ageval executors`
 
@@ -44,7 +49,9 @@ Stdout JSON (high level):
 ## `ageval run`
 
 - `--probe` (requires `--task`): same feasibility report; does not start an Attempt.
-- TTY: short recap on stdout (per-task PASS/FAIL, `summary` / `logs`, `ageval view` next). Full document stays on disk. `--json` or a non-TTY stdout keeps one JSON object.
+- TTY: short recap on stdout (per-task PASS/FAIL, `summary` / `logs`, `ageval view` next). Full document stays on disk. `--json` or a non-TTY stdout keeps one JSON object. `--result-file <path>` also writes the JSON result document to that path without changing stdout format.
+- `--layout harbor` (with optional `--oracle`): run an unmodified Harbor task or task-set (`task.toml`, `instruction.md`, `tests/test.sh`). `--oracle` (or `--set /parameters/harbor_oracle=true`) runs `solution/solve.sh` instead of the agent. A single Harbor task directory rejects `--task`.
+- `--fork <attempt_id> --checkpoint <seq> --model <id>`: start a new Attempt from a retained checkpoint cut listed by `ageval checkpoints`. Requires `--checkpoint` and `--model`; cannot be combined with `--resume`, `--agent`, or `--profiles`.
 - One foreground Attempt via production composition root **when** `--task` is set, `-k` defaults to 1, and no `--resume-suite`.
 - Evidence under dataset root `.ageval/runs/<id>/`. `logs` / `evidence_path` are portable relative to the dataset root.
 - **Always-k** (`--n-attempts` / `-k`, integer ≥1): fixed k independent Attempts per task. CLI/job only — not `task.yaml`.
@@ -56,16 +63,17 @@ Stdout JSON (high level):
 - **`--keep-workspace`**: after cleanup, do not delete the environment work root (host residual may still be named `l1-work/` — historical directory name, not an isolation tier). Default off. Docker volumes are still removed. Upload packs never include `l1-work/**`. Does not retain `activity.jsonl` or `checkpoints/`.
 - **`--keep-recovery-state` / `--no-keep-recovery-state`**: after `result.json` and `trajectory.jsonl` both exist, keep or delete `activity.jsonl`, `checkpoints/`, and `replay-input.json` together. Default: delete. Unsealed Attempts always keep that bundle, so `--resume` does not need the flag. Unset falls back to `AGEVAL_KEEP_RECOVERY_STATE` (`1/0`, `true/false`, `yes/no`, `on/off`). Explicit CLI wins. Independent of `--keep-workspace`.
 - **`--keep-vendor-raw`**: after a successful trajectory seal, keep invocation `backend_raw/` and intermediate invocation files (`request.json`, `events.jsonl`, `final-response.json`, `metadata.json`) and `evaluation/evaluator_raw.json`. Default off: those files are dropped; Hub archives skip them even if residuals remain. `task-artifacts/` (the harvest snapshot), `verifier-collect/` (the `evaluation.collect` snapshot), `evaluation/observation.jsonl` (evaluate-phase SDK invoke), and `evaluation/checks.json` (evaluator `checks`) are **kept** either way. Cleanup of the live workspace does not remove `task-artifacts/`. Independent of `--keep-workspace`.
-- `--profiles` replaces the dataset's default `profiles.yaml`. `--agent` and `--profiles` are mutually exclusive. `--agent pi` resolves the shipped catalog tree (no install). `--model` requires `--agent` and writes this run’s overlay model; omit it to keep the package default. Not `ageval results upload-suite --model`. `ageval results analyze --model` is a different flag and still requires `--agent` (`openai-http` or `anthropic-http` only).
+- `--profiles` replaces the dataset's default `profiles.yaml`. `--agent` and `--profiles` are mutually exclusive. `--agent pi` resolves the shipped catalog tree (no install). On normal runs (without `--fork`), `--model` requires `--agent` and writes this run’s overlay model; omit it to keep the package default. With `--fork --checkpoint`, `--model` is required and forbids `--agent` / `--profiles`. Not `ageval results upload-suite --model`. `ageval results analyze --model` is a different flag and still requires `--agent` (`openai-http` or `anthropic-http` only).
 - `--dir <path>`: only with a registry ref. Looks at `<path>/<dataset_id>/` (example: `--dir tmp` + `official/demo@0.1.0` → `tmp/official/demo`). Reuse that child if it already matches; otherwise fetch into it and run. Relative paths are from cwd. Local path + `--dir` is `invalid_override`.
 - Per invocation: Core writes `trajectory.jsonl` (`ageval.trajectory.event/1`) for **run-phase** Agent turns. Evaluate-phase SDK invoke (LLM-as-judge) writes `evaluation/observation.jsonl` instead. Neither file is PASS.
 - Docker kind uses the docker environment plugin + `attach_stdio`; coding entries stay on the parent ACP client.
 
 ## `ageval replay`
 
-- `ageval replay <dataset> --run <attempt_id> [--evaluate]` mints a new Attempt and re-executes retained terminal actions from task initial state. It does not call the solver model and does not restore a source checkpoint.
+- `ageval replay <dataset> --run <attempt_id> [--evaluate] [--profiles <path>] [--mcp-overrides <path|json>] [--comparator mcp_semantic_json|exact_json] [--ignore-field <path>] [--keep-recovery-state/--no-keep-recovery-state] [--json]` mints a new Attempt and re-executes retained terminal or MCP actions from task initial state. It does not call the solver model and does not restore a source checkpoint.
 - Requires the recovery bundle (`--keep-recovery-state` on the source run). Exit 2 before any environment starts when the bundle, arguments, or initial task/image identity cannot be reconstructed.
-- Exit 0 when the new observations match. Exit 1 on the first meaningful divergence (exit status, normalized output, or a declared artifact). Timing, pid, and duration text alone do not count.
+- MCP replay options: `--profiles` swaps the environment/profile document; `--mcp-overrides` overrides declared `mcp_servers` fields via a YAML/JSON file path or inline JSON object (`server_name -> fields`); `--comparator` selects `mcp_semantic_json` (default semantic JSON diff) or `exact_json`; repeatable `--ignore-field` ignores volatile JSON fields or paths during semantic comparison.
+- Exit 0 when the new observations match. Exit 1 on the first meaningful divergence (exit status, normalized output, MCP response diff, or a declared artifact). Timing, pid, and duration text alone do not count.
 - `--evaluate` runs `evaluator.py` on the new artifacts. Without it, `result.status` is `ERROR` / `not_evaluated`; replay completion is not PASS. The `replay` field on `result.json` is the execution outcome. The child `trajectory.jsonl` records the source task text and each re-executed action with the new observation. It does not copy the source model's usage. The terminal records `usage.unavailable: not_reported`.
 - Default pass@k skips the child. The source Attempt is not modified.
 
@@ -138,15 +146,31 @@ ageval run <dataset> [--profiles …]          # omit --task → suite
 ageval results upload-suite <dataset> --suite-run <8-hex> --public [--with-attempts]
 ```
 
+## `ageval results` (query, share, snapshots, admin)
+
+- Query & export: `list [--dataset-id]`, `get <run_id> --out <dir>`, `list-suites [--dataset-id | --local <dataset>]`, `get-suite <suite_run_id> [--out <dir> | --local <dataset>]`, `export-profiles <suite_run_id> [--out <path>] [--local <dataset>]` (re-runnable `ageval.profiles/1`, locator names only).
+- Private shares: `share <id> --kind attempt|suite (--share-org <org> | --share-user <user>)`, `unshare <id> --kind attempt|suite (...)`.
+- Read-only snapshots: `share-snapshot <dataset> (--suite-run <id> | --run <id>) [--hub-url <origin>] [--live]` uploads a read-only Hub snapshot (`/s/{token}`); `--live` keeps updating that token as suite jobs finish. `sync-snapshot <dataset> --suite-run <id> [--heartbeat]` patches a live snapshot; `revoke-snapshot <token|url>` deletes it (local files stay).
+- Visibility, delete, board & consent: `set-visibility <id> --visibility public|private [--kind attempt|suite]`, `delete <id> --yes [--kind attempt|suite] [--with-attempts]`, `attach-agent --suite-run <id> --agent <org/name@ver> [--role <role>]`, `request --kind leaderboard_list|agent_performance --suite-run <id> [--agent ...]`, `inbox`, `decide --id <req_id> --action approve|reject`.
+
 ## `ageval publish` / `ageval release`
 
 - Draft slot overwrites for that `dataset_id`. Reserved version name `draft` is not a release.
+- `ageval publish --repo github:org/repo@<tag|sha> [--org <org>] [--public]` registers a pinned Git source ref without uploading a tarball.
 - `ageval release <dataset_id>` promotes the current draft.
-- Plugin packages do **not** use the draft slot.
+- Plugin packages (`ageval plugin publish`) and agent packages (`ageval agent publish`) do **not** use the draft slot.
 
-## `ageval view` / `ageval jobs delete`
+## `ageval cache` / `ageval plugin` / `ageval agent`
 
-- Local UI. A dataset root or registry ref (`id@version` / `@sha256:…`) opens that one package. A directory that is not a dataset root lists immediate children whose `ageval.yaml` is `ageval.dataset/1` and skips the rest. A unique verified cache hit does not contact Hub.
+- `ageval cache`: `list`, `path <ref>`, `purge [ref|all] --yes`.
+- `ageval plugin`: `install <path|org/id@ver>`, `publish <dir> --org <org> [--public] [--replace]`, `list`, `uninstall <plugin_id>`, `materialize-docs <plugin_id> --target <dir>`.
+- `ageval agent`: `install <path|org/id@ver>`, `publish <dir> --org <org> [--public]`, `list`, `show <id|id@ver>`, `uninstall <id|id@ver>`.
+
+## `ageval view` / `ageval jobs`
+
+- Local UI (`ageval view`). A dataset root or registry ref (`id@version` / `@sha256:…`) opens that one package. A directory that is not a dataset root lists immediate children whose `ageval.yaml` is `ageval.dataset/1` and skips the rest. A unique verified cache hit does not contact Hub.
 - Header: Datasets, Jobs, Agents, Plugins. More than one dataset lands on Datasets; one lands on Jobs. Jobs are only that package's `.ageval/suite-runs/` and `.ageval/runs/`.
 - Agents and Plugins are read-only: builtin packages from this CLI, plus `$AGEVAL_HOME/agents` and `$AGEVAL_HOME/plugins` index rows. No install, uninstall, or yaml edit from the page.
-- `jobs delete --local <dataset> --job <id> --yes` is local Job delete, not Registry `results delete`.
+- `ageval jobs list <dataset>`: lists local suite-runs and unclaimed single Attempts on disk under `<dataset>`.
+- `ageval jobs compose-suite <dataset> [--run <id>...] [--task <id>...] [--status PASS|FAIL|ERROR] [--suite-run <id>] [-k N] [--profiles <path>] [--dry-run]`: composes a local suite-run from existing sealed Attempts without re-running any Agent.
+- `ageval jobs delete --local <dataset> --job <id> --yes`: local Job delete (cascades Attempts for a suite), not Registry `results delete`.

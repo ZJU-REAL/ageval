@@ -6,10 +6,14 @@ Package: `ageval_sdk` (see `src/ageval_sdk/`, same distribution as `ageval`).
 
 | Symbol | Role |
 | --- | --- |
-| `RunContext` | params, workspace, artifact_dir, agent, publish |
+| `RunContext` | `params`, `scope`, `workspace_root`, `artifact_dir`, `dataset_root`, `task_root`, `agent`, `publish_json` / `publish_file` / `publish_tree`, `mcp()` |
 | `RunScope` | attempt/trial/run identity (parent-owned) |
 | `Agent` | factory for sessions bound to attempt |
 | `AgentSession` | `open` / `invoke` / `close` via parent socket |
+| `McpClient` | async client (`ctx.mcp()`) bound to the Attempt's parent MCP recording proxy (`list_tools`, `openai_tools`, `anthropic_tools`, `call_tool`) |
+| `McpToolResult` | frozen result of one MCP `tools/call` (`server`, `tool_name`, `tool_call_id`, `content`, `is_error`, `structured_content`, `raw_output`, `.to_openai_message()`, `.to_anthropic_block()`) |
+| `mcp_tools_for_openai` / `mcp_tools_for_anthropic` | convert MCP `tools/list` dicts into OpenAI function tool definitions (`tools=` for `openai-http` / `anthropic-http`) or Anthropic Messages tool definitions |
+| `format_openai_tool_message` / `format_anthropic_tool_result` | format an `McpToolResult` as an OpenAI `role: "tool"` message or an Anthropic `tool_result` content block |
 | `Tool` / `ToolSet` | local tools |
 | `AllowList` / `CallLimit` | soft local guards |
 | `RunTerminal` | completed / failed |
@@ -22,6 +26,29 @@ Package: `ageval_sdk` (see `src/ageval_sdk/`, same distribution as `ageval`).
 Includes `ok`, `error`, `text`, `structured`, `provider_session_handle`, `invocation_id`, `evidence_relative`, and `tool_calls` (list of `{id, name, arguments}`; empty when the turn is text-only).
 
 Optional invoke kwargs: `tools` (OpenAI-style catalog) and `messages` (chat history). Omit both for prompt-only invoke. Profile / workspace / executor overrides stay rejected. ACP ignores the catalog.
+
+## Environment-scoped MCP (`ctx.mcp()`)
+
+Tasks declaring `mcp_servers` in `task.yaml` use `ctx.mcp()` to drive recorded MCP tool calls over the parent Agent Service socket (zero `ageval` imports):
+
+```python
+mcp = ctx.mcp()
+tools = await mcp.openai_tools()  # or mcp.anthropic_tools() / mcp.list_tools(server=...)
+reply = await session.invoke(prompt, tools=tools, messages=messages)
+for call in reply.get("tool_calls") or []:
+    res = await mcp.call_tool(
+        call["name"],
+        call["arguments"],
+        session=session,
+        tool_call_id=call["id"],
+        invocation_id=reply.get("invocation_id"),
+    )
+    messages.append(res.to_openai_message())  # or format_openai_tool_message(res)
+```
+
+- `call_tool(..., server=None)` resolves the owning server from cached `list_tools()` metadata (auto-fetching once if needed; raises `KeyError` if unknown).
+- Passing `session` and `invocation_id` links the recorded MCP call to that turn in `trajectory.jsonl` and enables deterministic `ageval replay`.
+- On ACP harnesses, declared MCP servers are attached directly to `session/new` via the Attempt's proxy, so `reply["tool_calls"]` is empty once the agent finishes its turn.
 
 ## Offline
 

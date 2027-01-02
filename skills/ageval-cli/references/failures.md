@@ -28,5 +28,7 @@
 | `acp_timeout` while wall time remains | Effective invocation timeout and the task's invocation pattern. See `$eval-ops-pitfalls` |
 | API 400 / no healthy deployments | Model id, required provider prefix, gateway routing, and deployment health. See `$eval-ops-pitfalls` |
 | Nearly all FAIL with empty patches / widespread image resolution failures | Inspect representative evidence for a shared setup failure, fix and verify it, then start a fresh suite. See `$eval-ops-pitfalls` |
+| `unknown_mcp_override_target` on `ageval replay` | `--mcp-overrides` names a server not declared in the task's `mcp_servers` list. Check the server `name` in `task.yaml` |
+| `--fork` rejected | Requires both `--checkpoint <seq>` and `--model <id>`, and cannot combine with `--resume`, `--agent`, or `--profiles`. Inspect forkable cuts with `ageval checkpoints <dataset> --run <attempt_id>` |
 | PEP668 / `externally-managed-environment` during scoring setup | Check the failing install's execution location, interpreter, and virtual environment. See `$eval-ops-pitfalls` |
 
