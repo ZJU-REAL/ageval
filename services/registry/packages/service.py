@@ -339,8 +339,13 @@ class PackageService:
                         and self.orgs.membership(source.org_id, auth.user_id) is not None
                     )
                 ):
-                    return self._list_source_tasks(
-                        source,
+                    return self._finish_list_tasks(
+                        dataset_id=source.dataset_id,
+                        digest="",
+                        version=source.version,
+                        tasks=self._source_task_rows(source),
+                        has_shared=False,
+                        overlay_prefixes=[],
                         auth=auth,
                         limit=limit,
                         offset=offset,
@@ -353,34 +358,21 @@ class PackageService:
                 self.packages, self.blobs, row.package_digest, row.blob_digest
             )
         tasks, has_shared, overlay_prefixes = summary
-        needle = (q or "").strip().casefold()
-        if needle:
-            tasks = [item for item in tasks if needle in str(item.get("task_id") or "").casefold()]
-        page, total = page_slice(tasks, limit=limit, offset=offset)
-        catalog.attach_task_job_stats(
-            self.packages, self.access, page, dataset_id=row.dataset_id, auth=auth
+        return self._finish_list_tasks(
+            dataset_id=row.dataset_id,
+            digest=row.package_digest,
+            version=row.version,
+            tasks=tasks,
+            has_shared=has_shared,
+            overlay_prefixes=overlay_prefixes,
+            auth=auth,
+            limit=limit,
+            offset=offset,
+            q=q,
         )
-        return {
-            "dataset_id": row.dataset_id,
-            "digest": row.package_digest,
-            "version": row.version,
-            "items": page,
-            "total": total,
-            "limit": limit,
-            "offset": offset,
-            "has_shared": has_shared,
-            "overlay_prefixes": overlay_prefixes,
-        }
 
-    def _list_source_tasks(
-        self,
-        source: SourceRow,
-        *,
-        auth: TokenInfo,
-        limit: int | None,
-        offset: int,
-        q: str | None,
-    ) -> PackageTasksResult:
+    @staticmethod
+    def _source_task_rows(source: SourceRow) -> list[Any]:
         try:
             raw_ids = json.loads(source.tasks_json)
         except (TypeError, json.JSONDecodeError):
@@ -390,26 +382,39 @@ class PackageService:
             if isinstance(raw_ids, list)
             else set()
         )
-        tasks: list[dict[str, Any]] = [
-            {"task_id": task_id, "has_readme": False} for task_id in task_ids
-        ]
+        return [{"task_id": task_id, "has_readme": False} for task_id in task_ids]
+
+    def _finish_list_tasks(
+        self,
+        *,
+        dataset_id: str,
+        digest: str,
+        version: str,
+        tasks: list[Any],
+        has_shared: bool,
+        overlay_prefixes: list[str],
+        auth: TokenInfo,
+        limit: int | None,
+        offset: int,
+        q: str | None,
+    ) -> PackageTasksResult:
         needle = (q or "").strip().casefold()
         if needle:
             tasks = [item for item in tasks if needle in str(item.get("task_id") or "").casefold()]
         page, total = page_slice(tasks, limit=limit, offset=offset)
         catalog.attach_task_job_stats(
-            self.packages, self.access, page, dataset_id=source.dataset_id, auth=auth
+            self.packages, self.access, page, dataset_id=dataset_id, auth=auth
         )
         return {
-            "dataset_id": source.dataset_id,
-            "digest": "",
-            "version": source.version,
+            "dataset_id": dataset_id,
+            "digest": digest,
+            "version": version,
             "items": page,
             "total": total,
             "limit": limit,
             "offset": offset,
-            "has_shared": False,
-            "overlay_prefixes": [],
+            "has_shared": has_shared,
+            "overlay_prefixes": overlay_prefixes,
         }
 
     def read_file(
