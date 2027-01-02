@@ -334,3 +334,40 @@ def test_prune_recovery_bundle_keeps_state_and_box(tmp_path: Path) -> None:
     assert state.is_dir()
     assert (box / "workspace" / "note.txt").is_file()
     assert (tmp_path / "result.json").is_file()
+
+
+def test_home_non_utf8_without_nul_falls_back_to_binary_secret_scan(tmp_path: Path) -> None:
+    box = _box(tmp_path)
+    clean_bytes = b"\xff\xfe" + b"latin1-cache-entry-\xe9\xf1-" * 500
+    assert b"\x00" not in clean_bytes[:8192]
+    secret = "sk-abcdefghijklmnop"
+    secret_bytes = b"\xff\xfe" + b"x" * 9000 + secret.encode("ascii")
+    assert b"\x00" not in secret_bytes[:8192]
+    sentinel_bytes = b"\x80\x81" + b"y" * 9000 + b"TOP_SECRET_SENTINEL"
+    assert b"\x00" not in sentinel_bytes[:8192]
+
+    (box / "home" / "clean.cache").write_bytes(clean_bytes)
+    (box / "home" / "leaked_key.cache").write_bytes(secret_bytes)
+    (box / "home" / "leaked_sentinel.cache").write_bytes(sentinel_bytes)
+
+    store = CheckpointStore(tmp_path, box, sentinels=("TOP_SECRET_SENTINEL",))
+    manifest = _manifest(store.capture(1))
+    entries = manifest["entries"]
+    assert isinstance(entries, dict)
+    assert "home/clean.cache" in entries
+    assert "home/leaked_key.cache" not in entries
+    assert "home/leaked_sentinel.cache" not in entries
+    assert "home/leaked_key.cache" in store.redaction_notes
+    assert "home/leaked_sentinel.cache" in store.redaction_notes
+
+    blobs = b"".join(
+        path.read_bytes()
+        for path in (tmp_path / "checkpoints" / "blobs").rglob("*")
+        if path.is_file()
+    )
+    assert secret.encode("ascii") not in blobs
+    assert b"TOP_SECRET_SENTINEL" not in blobs
+
+    (box / "home" / "clean.cache").write_bytes(b"clobbered")
+    store.restore(1)
+    assert (box / "home" / "clean.cache").read_bytes() == clean_bytes

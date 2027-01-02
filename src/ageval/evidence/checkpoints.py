@@ -178,12 +178,17 @@ class CheckpointStore:
         raw = path.read_bytes()
         if not rel.startswith("home/"):
             return raw
-        if _looks_binary(raw):
+        text: str | None = None
+        if not _looks_binary(raw):
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                text = None
+        if text is None:
             if _binary_has_secret(raw, self.sentinels):
                 self.redaction_notes.append(rel)
                 return None
             return raw
-        text = raw.decode("utf-8")
         from ageval.evidence.redaction import redact_text
 
         cleaned = redact_text(text, extra_sentinels=self.sentinels)
