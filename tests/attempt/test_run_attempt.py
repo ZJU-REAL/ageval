@@ -364,3 +364,83 @@ async def test_mcp_lifecycle_environment_seal_run_flush_and_cleanup(
     assert ctx2.mcp_runtime is not None
     await cleanup.run(ctx2)
     assert ctx2.mcp_runtime.stopped is True
+
+
+@pytest.mark.asyncio
+async def test_mcp_start_failure_registers_resolved_sentinels(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from ageval.config.model import freeze
+    from ageval.environments.protocol import BoxSpec, EnvironmentFailure
+    from ageval.evidence.activity_log import ActivityLog
+    from ageval.evidence.redaction import redact_text
+    from ageval.plugins.contrib.local.host import LocalHost
+    from ageval.plugins.protocol import ExtensionGraph
+    from ageval.plugins.registry import ExtensionRegistry
+    from ageval.plugins.services import ServiceTable
+
+    root = Path(tmp_path)
+    seed = root / "data"
+    seed.mkdir()
+    (seed / "failing_mcp.py").write_text(
+        "import os, sys\n"
+        "sys.stderr.write('boot failed with ' + os.environ['MCP_TOKEN'] + '\\n')\n"
+        "sys.stderr.flush()\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    secret = "mcp-boot-failure-secret-999"
+    monkeypatch.setenv("MCP_FAIL_SECRET", secret)
+    host = LocalHost(spec=BoxSpec(attempt_root=root / "box", task_root=root, repo_root=root))
+    lock = SimpleNamespace(
+        force_build=False,
+        limits=freeze({"environment_seconds": 60, "wall_time_seconds": 60}),
+        resolved_references=freeze({}),
+        mcp_servers=(
+            freeze(
+                {
+                    "name": "broken",
+                    "transport": "stdio",
+                    "command": sys.executable,
+                    "args": ["failing_mcp.py"],
+                    "resettable": True,
+                    "env": {"MCP_TOKEN": "${MCP_FAIL_SECRET}"},
+                }
+            ),
+        ),
+    )
+    evidence_dir = root / "evidence"
+    evidence_dir.mkdir()
+    activity = ActivityLog.open(evidence_dir / "activity.jsonl")
+    evidence = SimpleNamespace(
+        root=evidence_dir,
+        sentinels=[],
+        path=lambda rel: evidence_dir / rel,
+    )
+    ctx = AttemptCtx(
+        run_id="r",
+        trial_id="t",
+        attempt_id="a",
+        lock=lock,  # type: ignore[arg-type]
+        profile_id="p",
+        bindings=ExtensionGraph(profile_id="p", winners={}, chains={}, services={}, injects={}),
+        registry=ExtensionRegistry(),
+        services=ServiceTable(),
+        host=host,  # type: ignore[arg-type]
+        evidence=evidence,
+        cancellation=CancellationSignal(),
+        task_root=root,
+        dataset_root=root,
+        seed_dir=seed,
+        activity=activity,
+    )
+    with pytest.raises(EnvironmentFailure) as exc_info:
+        await environment.run(ctx)
+    assert secret in evidence.sentinels
+    assert secret in activity.sentinels
+    assert secret not in redact_text(str(exc_info.value), extra_sentinels=evidence.sentinels)
+    await cleanup.run(ctx)

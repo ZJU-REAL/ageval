@@ -246,7 +246,7 @@ class McpSseClient:
                     event_name = line[6:].strip()
                 elif line.startswith("data:"):
                     data_lines.append(line[5:].lstrip())
-        except (OSError, ValueError):
+        except (OSError, ValueError, AttributeError):
             pass
         finally:
             self._wake_pending()
@@ -290,21 +290,22 @@ class McpSseClient:
         headers = {"Content-Type": "application/json", **self._headers}
         req = urllib.request.Request(self._endpoint, data=body, headers=headers, method="POST")
         try:
-            with urllib.request.urlopen(req, timeout=max(1.0, float(timeout))) as resp:
-                raw = resp.read()
-                if raw.strip():
-                    with contextlib.suppress(json.JSONDecodeError, UnicodeDecodeError):
-                        direct = json.loads(raw.decode("utf-8"))
-                        if isinstance(direct, dict) and direct.get("id") == req_id:
-                            inbox.put(direct)
+            try:
+                with urllib.request.urlopen(req, timeout=max(1.0, float(timeout))) as resp:
+                    raw = resp.read()
+                    if raw.strip():
+                        with contextlib.suppress(json.JSONDecodeError, UnicodeDecodeError):
+                            direct = json.loads(raw.decode("utf-8"))
+                            if isinstance(direct, dict) and direct.get("id") == req_id:
+                                inbox.put(direct)
+            except (urllib.error.URLError, OSError) as exc:
+                err_msg = f"mcp sse {self._name!r} post failed: {exc}"
+                raise McpTransportError(err_msg) from exc
             try:
                 msg = inbox.get(timeout=max(0.5, float(timeout)))
             except Empty as exc:
                 err_msg = f"mcp sse {self._name!r} timed out on {method}"
                 raise TimeoutError(err_msg) from exc
-        except (urllib.error.URLError, OSError) as exc:
-            err_msg = f"mcp sse {self._name!r} post failed: {exc}"
-            raise McpTransportError(err_msg) from exc
         finally:
             with self._lock:
                 self._pending.pop(req_id, None)
@@ -455,6 +456,7 @@ class McpRecordingProxy:
         self._sock_path: Path | None = None
         self._server_sock: socket.socket | None = None
         self._rpc_dir: Path | None = None
+        self._shim_path: Path | None = None
         self._shim_box_path: str | None = None
         self._rpc_box_path: str | None = None
         self._box_python: str = sys.executable
@@ -707,6 +709,7 @@ class McpRecordingProxy:
             rpc_dir.mkdir(parents=True, exist_ok=True)
             with contextlib.suppress(OSError):
                 rpc_dir.chmod(0o777)
+            self._shim_path = shim_dest
             self._rpc_dir = rpc_dir
             self._shim_box_path = f"{ENV_STATE_DIR}/ageval_mcp_stdio_shim.py"
             self._rpc_box_path = f"{ENV_STATE_DIR}/mcp-rpc"
@@ -734,6 +737,15 @@ class McpRecordingProxy:
         if self._sock_dir is not None:
             shutil.rmtree(self._sock_dir, ignore_errors=True)
             self._sock_dir = None
+        if self._rpc_dir is not None:
+            shutil.rmtree(self._rpc_dir, ignore_errors=True)
+            self._rpc_dir = None
+        if self._shim_path is not None:
+            with contextlib.suppress(OSError):
+                self._shim_path.unlink(missing_ok=True)
+            self._shim_path = None
+        self._rpc_box_path = None
+        self._shim_box_path = None
         with self._lock:
             clients = list(self._http_clients.values())
             self._http_clients.clear()
@@ -844,10 +856,21 @@ class McpRecordingProxy:
             for req_path in sorted(self._rpc_dir.glob("req_*.json")):
                 req_id = req_path.stem.removeprefix("req_")
                 try:
-                    envelope = json.loads(req_path.read_text(encoding="utf-8"))
-                    req_path.unlink(missing_ok=True)
-                except (OSError, json.JSONDecodeError):
+                    raw_text = req_path.read_text(encoding="utf-8")
+                except UnicodeDecodeError:
+                    with contextlib.suppress(OSError):
+                        req_path.unlink(missing_ok=True)
                     continue
+                except OSError:
+                    continue
+                try:
+                    envelope = json.loads(raw_text)
+                except json.JSONDecodeError:
+                    with contextlib.suppress(OSError):
+                        req_path.unlink(missing_ok=True)
+                    continue
+                with contextlib.suppress(OSError):
+                    req_path.unlink(missing_ok=True)
                 reply = self._dispatch_envelope(envelope if isinstance(envelope, dict) else {})
                 tmp = self._rpc_dir / f".resp_{req_id}.tmp"
                 dst = self._rpc_dir / f"resp_{req_id}.json"

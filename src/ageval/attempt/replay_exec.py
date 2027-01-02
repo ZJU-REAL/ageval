@@ -337,6 +337,20 @@ def _record_observation(
     )
 
 
+def _extra_sentinels(ctx: Any) -> tuple[str, ...]:
+    collected: list[str] = []
+    for source in (
+        getattr(getattr(ctx, "evidence", None), "sentinels", None),
+        getattr(getattr(ctx, "activity", None), "sentinels", None),
+        getattr(getattr(ctx, "mcp_runtime", None), "sentinels", None),
+    ):
+        if isinstance(source, list | tuple | set | frozenset):
+            for item in source:
+                if isinstance(item, str) and item and item not in collected:
+                    collected.append(item)
+    return tuple(collected)
+
+
 def _store(
     ctx: Any,
     observations: list[dict[str, object]],
@@ -354,9 +368,10 @@ def _store(
     root = ctx.evidence.root
     path = root / REPLAY_OBSERVATIONS_REL
     path.parent.mkdir(parents=True, exist_ok=True)
+    sentinels = _extra_sentinels(ctx)
     lines = []
     for row in observations:
-        cleaned = redact_value(row)
+        cleaned = redact_value(row, extra_sentinels=sentinels)
         lines.append(json.dumps(cleaned, ensure_ascii=False, sort_keys=True))
     path.write_text(("\n".join(lines) + "\n") if lines else "", encoding="utf-8")
     manifest = ctx.replay_plan if isinstance(ctx.replay_plan, Mapping) else {}
@@ -431,12 +446,12 @@ def replay_display_rows(ctx: Any) -> list[dict[str, object]]:
         if action.get("executable") is not True:
             continue
         call_id = str(action.get("tool_call_id") or "")
+        if call_id not in by_id:
+            continue
+        observed = by_id[call_id]
         raw_args = action.get("arguments")
         arguments = dict(raw_args) if isinstance(raw_args, Mapping) else {}
         if is_mcp:
-            if call_id not in by_id:
-                continue
-            observed = by_id[call_id]
             server = str(action.get("server") or observed.get("server") or "")
             tool_name = str(action.get("tool_name") or observed.get("tool_name") or "")
             is_error = bool(observed.get("is_error"))
@@ -474,7 +489,6 @@ def replay_display_rows(ctx: Any) -> list[dict[str, object]]:
             )
             continue
         command = str(arguments.get("command") or "")
-        observed = by_id.get(call_id, {})
         exit_code = observed.get("exit_code")
         status = "completed" if exit_code == 0 else "failed"
         raw = observed.get("raw_output")

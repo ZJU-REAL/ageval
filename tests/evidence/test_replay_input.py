@@ -622,3 +622,80 @@ def test_semantic_comparator_bool_int_wildcards_and_non_masking() -> None:
     assert art_diff["field"] == "semantic_artifact"
     assert art_diff["artifact_id"] == "final-state"
     assert art_diff["path"] == "$.status"
+
+
+def test_aborted_tool_call_clears_open_ids_without_concurrent_actions(tmp_path: Path) -> None:
+    from ageval.evidence.replay_input import pair_tool_calls
+
+    log = _log(tmp_path / "aborted" / ACTIVITY_LOG_REL)
+    log.append(
+        request_id="tool_call_1",
+        kind="tool_call",
+        status="in_flight",
+        payload={
+            "session_id": "s",
+            "invoke_request_id": "req",
+            "tool_call_id": "call_1",
+            "tool_name": "bash",
+            "tool_kind": "execute",
+            "arguments": {"command": "echo first"},
+            "replay_safe": False,
+            "system_effect": False,
+            "timeout_sec": 30.0,
+            "deadline_utc": None,
+        },
+    )
+    log.append(
+        request_id="tool_call_1",
+        kind="tool_call",
+        status="aborted",
+        payload={
+            "session_id": "s",
+            "invoke_request_id": "req",
+            "tool_call_id": "call_1",
+            "reason": "preempted",
+        },
+    )
+    _bash(log, "call_2", "echo second", output="second\n")
+
+    pairs, missing = pair_tool_calls(log.records)
+    assert "concurrent_actions" not in missing
+    assert [pair["tool_call_id"] for pair in pairs] == ["call_1", "call_2"]
+    assert pairs[0]["completed"] is False
+    assert pairs[1]["completed"] is True
+
+    # Retrying an aborted tool call with the same ID completes cleanly without concurrency flags.
+    retry_log = _log(tmp_path / "retried" / ACTIVITY_LOG_REL)
+    retry_log.append(
+        request_id="tool_call_1",
+        kind="tool_call",
+        status="in_flight",
+        payload={
+            "session_id": "s",
+            "invoke_request_id": "req",
+            "tool_call_id": "call_1",
+            "tool_name": "bash",
+            "tool_kind": "execute",
+            "arguments": {"command": "echo first"},
+            "replay_safe": False,
+            "system_effect": False,
+            "timeout_sec": 30.0,
+            "deadline_utc": None,
+        },
+    )
+    retry_log.append(
+        request_id="tool_call_1",
+        kind="tool_call",
+        status="aborted",
+        payload={
+            "session_id": "s",
+            "invoke_request_id": "req",
+            "tool_call_id": "call_1",
+            "reason": "preempted",
+        },
+    )
+    _bash(retry_log, "call_1", "echo first", output="first\n")
+    retried_pairs, retried_missing = pair_tool_calls(retry_log.records)
+    assert retried_missing == ()
+    assert len(retried_pairs) == 1
+    assert retried_pairs[0]["completed"] is True

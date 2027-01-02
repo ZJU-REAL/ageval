@@ -547,3 +547,47 @@ def test_mcp_replay_stops_at_first_semantic_divergence_and_checks_state(tmp_path
     assert ctx.replay_provenance["first_divergence"]["field"] == "semantic_artifact"
     assert ctx.replay_provenance["first_divergence"]["path"] == "$.exchange_completed"
     assert "state_diff_summary" in ctx.replay_provenance
+
+
+def test_replay_redacts_extra_sentinels_and_skips_unexecuted_bash_rows(tmp_path: Path) -> None:
+    from ageval.attempt.replay_exec import execute_recorded_actions, replay_display_rows
+
+    secret = "REPLAY_EXTRA_SENTINEL_42"
+    ctx = _ctx(
+        tmp_path,
+        [
+            {
+                "ordinal": 1,
+                "tool_call_id": "bash_1",
+                "executable": True,
+                "arguments": {"command": f"printf 'leak={secret}\\n'", "cwd": None},
+                "timeout_sec": 30,
+                "recorded_exit_code": 0,
+                "recorded_output": "different\n",
+            },
+            {
+                "ordinal": 2,
+                "tool_call_id": "bash_2",
+                "executable": True,
+                "arguments": {"command": "echo never-ran", "cwd": None},
+                "timeout_sec": 30,
+                "recorded_exit_code": 0,
+                "recorded_output": "never-ran\n",
+            },
+        ],
+    )
+    ctx.evidence.sentinels = [secret]
+
+    outcome = asyncio.run(execute_recorded_actions(ctx))
+    assert outcome == {"ok": True, "replay_status": "diverged"}
+    assert ctx.replay_provenance["actions_executed"] == 1
+
+    obs_text = (tmp_path / "child" / "replay" / "observations.jsonl").read_text(encoding="utf-8")
+    assert secret not in obs_text
+    assert "[REDACTED:secret]" in obs_text
+
+    rows = replay_display_rows(ctx)
+    call_ids = [row["tool_call_id"] for row in rows if row.get("type") == "tool_call"]
+    obs_ids = [row["tool_call_id"] for row in rows if row.get("type") == "observation"]
+    assert call_ids == ["bash_1"]
+    assert obs_ids == ["bash_1"]

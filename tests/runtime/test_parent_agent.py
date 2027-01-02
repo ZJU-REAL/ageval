@@ -758,6 +758,8 @@ async def test_mcp_recording_proxy_pre_effect_redaction_and_transports(
             assert rpc_mode == 0o777
         finally:
             iso_proxy.stop_frontend()
+        assert not (iso_state / "mcp-rpc").exists()
+        assert not (iso_state / "ageval_mcp_stdio_shim.py").exists()
     finally:
         await mgr.stop()
         await host.stop(delete=True)
@@ -1052,3 +1054,77 @@ async def test_tau2_mcp_min_end_to_end_http_and_acp_parity(
         clear_registry_cache()
         httpd.shutdown()
         httpd.server_close()
+
+
+def test_mcp_sse_timeout_and_corrupt_rpc_dir_cleanup(tmp_path: Path) -> None:
+    import threading
+    import time
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from ageval.runtime.mcp_proxy import _SHIM_SOURCE, McpRecordingProxy, McpSseClient
+    from ageval.runtime.mcp_runtime import McpRuntimeManager, McpServerHandle
+
+    stop_sse = threading.Event()
+
+    class _SilentSseHandler(BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            del format, args
+
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b"event: endpoint\ndata: /msg\n\n")
+            self.wfile.flush()
+            stop_sse.wait(timeout=5.0)
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 0:
+                self.rfile.read(length)
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), _SilentSseHandler)
+    port = httpd.server_address[1]
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    client = McpSseClient(f"http://127.0.0.1:{port}/sse", name="silent")
+    try:
+        with pytest.raises(TimeoutError, match="timed out on tools/list"):
+            client.request("tools/list", {}, timeout=0.5)
+        assert client._pending == {}
+    finally:
+        stop_sse.set()
+        client.close()
+        httpd.shutdown()
+        httpd.server_close()
+
+    # Corrupt req_*.json files in isolated rpc_dir are unlinked instead of spinning forever.
+    mgr = McpRuntimeManager()
+    mgr.servers["dummy"] = McpServerHandle(name="dummy", transport="stdio", resettable=True)
+    iso_state = tmp_path / "iso-corrupt"
+    iso_host = SimpleNamespace(
+        python_command=("python3",),
+        visible_path=lambda p: p,
+        state_root=iso_state,
+    )
+    proxy = McpRecordingProxy(mgr)
+    try:
+        proxy.start_frontend(iso_host)
+        rpc_dir = iso_state / "mcp-rpc"
+        bad_json = rpc_dir / "req_corrupt1.json"
+        bad_utf8 = rpc_dir / "req_corrupt2.json"
+        bad_json.write_text("{not-json", encoding="utf-8")
+        bad_utf8.write_bytes(b"\xff\xfe\xfd")
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and (bad_json.exists() or bad_utf8.exists()):
+            time.sleep(0.02)
+        assert not bad_json.exists()
+        assert not bad_utf8.exists()
+    finally:
+        proxy.stop_frontend()
+    assert not (iso_state / "mcp-rpc").exists()
+    assert not (iso_state / "ageval_mcp_stdio_shim.py").exists()
+    assert _SHIM_SOURCE.is_file()

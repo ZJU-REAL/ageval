@@ -127,6 +127,8 @@ def pair_tool_calls(
             finished[call_id] = payload
             if call_id in open_ids:
                 open_ids.remove(call_id)
+        elif status == "aborted" and call_id in open_ids:
+            open_ids.remove(call_id)
     pairs: list[dict[str, object]] = []
     for call_id in order:
         start = started[call_id]

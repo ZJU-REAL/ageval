@@ -158,15 +158,17 @@ async def _start_mcp_servers(ctx: AttemptCtx) -> None:
 
     mgr = McpRuntimeManager()
     ctx.mcp_runtime = mgr
-    await mgr.start(ctx.host, server_specs=thaw(raw_servers))
-    if mgr.sentinels:
-        evidence = getattr(ctx, "evidence", None)
-        if evidence is not None and isinstance(getattr(evidence, "sentinels", None), list):
-            for secret in mgr.sentinels:
-                if secret not in evidence.sentinels:
-                    evidence.sentinels.append(secret)
-        if ctx.activity is not None and callable(getattr(ctx.activity, "add_sentinels", None)):
-            ctx.activity.add_sentinels(mgr.sentinels)
+    try:
+        await mgr.start(ctx.host, server_specs=thaw(raw_servers))
+    finally:
+        if mgr.sentinels:
+            evidence = getattr(ctx, "evidence", None)
+            if evidence is not None and isinstance(getattr(evidence, "sentinels", None), list):
+                for secret in mgr.sentinels:
+                    if secret not in evidence.sentinels:
+                        evidence.sentinels.append(secret)
+            if ctx.activity is not None and callable(getattr(ctx.activity, "add_sentinels", None)):
+                ctx.activity.add_sentinels(mgr.sentinels)
     proxy = McpRecordingProxy(
         mgr,
         activity=ctx.activity,
