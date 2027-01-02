@@ -144,6 +144,7 @@ def register_source(
     packages: PackageStoreProtocol,
     orgs: OrgStoreProtocol,
     blobs: BlobStoreProtocol,
+    access: AccessPolicy,
     *,
     body: Mapping[str, object],
     auth: TokenInfo,
@@ -164,6 +165,18 @@ def register_source(
         )
     existing = packages.get_source(req.dataset_id, req.version)
     if existing is not None:
+        if not access.can_manage_source(existing, auth):
+            raise RegistryAppError(
+                "forbidden",
+                "must be org member to update this source",
+                http_status=403,
+            )
+        if existing.org_id and req.org_id != existing.org_id:
+            raise RegistryAppError(
+                "forbidden",
+                "org_id does not match existing source org",
+                http_status=403,
+            )
         if existing.eval_digest != req.eval_digest:
             raise RegistryAppError(
                 "eval_digest_mismatch",
@@ -179,7 +192,7 @@ def register_source(
             commit=req.commit,
             eval_digest=req.eval_digest,
             subdir=req.subdir,
-            org_id=req.org_id,
+            org_id=existing.org_id or req.org_id,
             visibility=req.visibility,
             uploaded_by=existing.uploaded_by or user_id,
             tasks_json=json.dumps(req.task_ids),
@@ -192,6 +205,20 @@ def register_source(
         return source_to_dict(refreshed)
     release = packages.get_by_version(req.dataset_id, req.version)
     if release is not None:
+        if not AccessPolicy.is_admin(auth.scopes) and (
+            not release.org_id or not user_id or orgs.membership(release.org_id, user_id) is None
+        ):
+            raise RegistryAppError(
+                "forbidden",
+                "must be org member to register a source for this release",
+                http_status=403,
+            )
+        if release.org_id and req.org_id != release.org_id:
+            raise RegistryAppError(
+                "forbidden",
+                "org_id does not match existing release org",
+                http_status=403,
+            )
         uploaded = eval_digest_of_release(blobs, release)
         if uploaded is None:
             raise RegistryAppError(
@@ -212,7 +239,7 @@ def register_source(
         commit=req.commit,
         eval_digest=req.eval_digest,
         subdir=req.subdir,
-        org_id=req.org_id,
+        org_id=(release.org_id if release is not None and release.org_id else req.org_id),
         visibility=req.visibility,
         uploaded_by=user_id,
         tasks_json=json.dumps(req.task_ids),
@@ -229,12 +256,21 @@ def register_source(
 
 
 def check_source_health(
-    packages: PackageStoreProtocol, *, dataset_id: str, version: str
+    packages: PackageStoreProtocol,
+    access: AccessPolicy,
+    *,
+    dataset_id: str,
+    version: str,
+    auth: TokenInfo,
 ) -> dict[str, Any]:
     """Mark a source version unavailable when its commit is unreachable."""
     row = packages.get_source(dataset_id, version)
-    if row is None:
+    if row is None or not access.visible_source(row, auth):
         raise RegistryAppError("not_found", "source not found", http_status=404)
+    if not access.can_manage_source(row, auth):
+        raise RegistryAppError(
+            "forbidden", "must be org member to check source health", http_status=403
+        )
     _require_registry_git_url(row.git_url)
     proc = subprocess.run(
         ["git", "ls-remote", "--", row.git_url, row.commit],

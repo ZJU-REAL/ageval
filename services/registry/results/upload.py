@@ -244,12 +244,11 @@ def bound_task_ids(
     if blob is None:
         if kind == BOUND_UNKNOWN:
             source = packages.get_source(dataset_id, dataset_version)
-            visible_source = source is not None and (
-                source.visibility == "public"
-                or AccessPolicy.is_admin(auth.scopes)
-                or bool(auth.user_id and source.uploaded_by == auth.user_id)
-            )
-            if visible_source and source is not None and eval_digest == source.eval_digest:
+            if (
+                source is not None
+                and access.visible_source(source, auth)
+                and eval_digest == source.eval_digest
+            ):
                 try:
                     ids = json.loads(source.tasks_json)
                 except (TypeError, json.JSONDecodeError):

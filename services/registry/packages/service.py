@@ -64,11 +64,15 @@ class PackageService:
 
     def register_source(self, *, body: Mapping[str, object], auth: TokenInfo) -> dict[str, Any]:
         return git_source.register_source(
-            self.packages, self.orgs, self.blobs, body=body, auth=auth
+            self.packages, self.orgs, self.blobs, self.access, body=body, auth=auth
         )
 
-    def check_source_health(self, *, dataset_id: str, version: str) -> dict[str, Any]:
-        return git_source.check_source_health(self.packages, dataset_id=dataset_id, version=version)
+    def check_source_health(
+        self, *, dataset_id: str, version: str, auth: TokenInfo
+    ) -> dict[str, Any]:
+        return git_source.check_source_health(
+            self.packages, self.access, dataset_id=dataset_id, version=version, auth=auth
+        )
 
     def publish(
         self, *, meta: Mapping[str, object], archive: Path, auth: TokenInfo
@@ -214,10 +218,7 @@ class PackageService:
         except RegistryAppError:
             if version:
                 source = self.packages.get_source(dataset_id, version)
-                if source is not None and (
-                    source.visibility == "public"
-                    or (auth.user_id and source.uploaded_by == auth.user_id)
-                ):
+                if source is not None and self.access.visible_source(source, auth):
                     payload = catalog.with_download_count(
                         self.packages, source_to_dict(source), auth
                     )
@@ -233,7 +234,7 @@ class PackageService:
             raise
         payload = catalog.with_download_count(self.packages, release_to_dict(row), auth)
         source = self.packages.get_source(dataset_id, row.version)
-        if source is not None:
+        if source is not None and self.access.visible_source(source, auth):
             payload.update(
                 {
                     "git_url": source.git_url,
@@ -328,17 +329,7 @@ class PackageService:
         except RegistryAppError:
             if version and not package_digest:
                 source = self.packages.get_source(dataset_id, version)
-                if source is not None and (
-                    source.visibility == "public"
-                    or AccessPolicy.is_admin(auth.scopes)
-                    or bool(auth.user_id and source.uploaded_by == auth.user_id)
-                    or (
-                        auth.user_id is not None
-                        and source.org_id is not None
-                        and bool(source.org_id)
-                        and self.orgs.membership(source.org_id, auth.user_id) is not None
-                    )
-                ):
+                if source is not None and self.access.visible_source(source, auth):
                     return self._finish_list_tasks(
                         dataset_id=source.dataset_id,
                         digest="",
