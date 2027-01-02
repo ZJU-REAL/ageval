@@ -129,7 +129,7 @@ export function ShareSnapshotPage() {
     ? JSON.stringify(share.job_overlay, null, 2)
     : "";
   const pass =
-    share?.pass_rate == null ? "—" : `${(Number(share.pass_rate) * 100).toFixed(1)}%`;
+    share?.pass_rate == null ? "-" : `${(Number(share.pass_rate) * 100).toFixed(1)}%`;
 
   return (
     <>
@@ -157,7 +157,7 @@ export function ShareSnapshotPage() {
                 <HarnessLabel
                   value={share.agent_label || ""}
                   to={harnessHref(share.agent_label)}
-                  empty="—"
+                  empty="-"
                 />
                 <span className="text-mute" aria-hidden>
                   ·
@@ -254,7 +254,7 @@ export function ShareSnapshotPage() {
                           muted: !href,
                           cells: [
                             <span key="task">{row.taskId}</span>,
-                            row.status || "—",
+                            row.status || "-",
                             <ScoreRing key="score" value={row.score}>
                               {formatScore(row.score)}
                             </ScoreRing>,
@@ -268,7 +268,7 @@ export function ShareSnapshotPage() {
                                 ) : null}
                               </span>
                             ) : (
-                              "—"
+                              "-"
                             ),
                           ],
                         };

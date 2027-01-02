@@ -117,9 +117,6 @@ export function TaskDetailPage() {
           </div>
           <div className="flex flex-wrap items-center justify-end gap-3">
             <ReasonSelect value={reason} reasons={reasons} onChange={setReason} />
-            <p className="text-xs text-mute hidden md:block">
-              j k navigate · Enter open · Esc go back
-            </p>
           </div>
         </div>
 

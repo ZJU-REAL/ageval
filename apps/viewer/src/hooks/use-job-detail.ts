@@ -170,8 +170,15 @@ export function useJobDetail(datasetKey: string, jobId: string) {
     fetchJobOverlayFile(jobId, overlayPath)
       .then((data) => {
         if (cancelled) return;
-        setOverlayContent(data.content);
-        setOverlayNote(null);
+        setOverlayContent(data.content ?? null);
+        setOverlayNote(
+          data.note ||
+            (data.encoding === "redacted"
+              ? "Content hidden."
+              : data.truncated
+                ? "truncated preview"
+                : null),
+        );
       })
       .catch((err: Error) => {
         if (!cancelled) {

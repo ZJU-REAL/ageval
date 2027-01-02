@@ -286,7 +286,7 @@ export function LeaderboardTable({
                         <HarnessLabel
                           value={agentText}
                           to={harnessHref(agentText)}
-                          empty="—"
+                          empty="-"
                         />
                       </TableCell>
                     )}
@@ -307,13 +307,13 @@ export function LeaderboardTable({
                             size={16}
                           />
                         ) : null}
-                        {environment || "—"}
+                        {environment || "-"}
                       </span>
                     </TableCell>
                     <TableCell className={`tabular-nums ${COL_SCORE}`}>
                       <ScoreRing value={s.pass_rate}>
                         {s.pass_rate == null
-                          ? "—"
+                          ? "-"
                           : `${(Number(s.pass_rate) * 100).toFixed(1)}%`}
                       </ScoreRing>
                     </TableCell>
@@ -325,7 +325,7 @@ export function LeaderboardTable({
                     {show.has("pass_at_k") ? (
                       <TableCell className={`tabular-nums ${COL_SCORE}`}>
                         {atK.value == null ? (
-                          "—"
+                          "-"
                         ) : (
                           <HoverTip content={`pass@${atK.k}`}>
                             <ScoreRing value={atK.value}>
@@ -339,7 +339,7 @@ export function LeaderboardTable({
                     {show.has("pass_power_k") ? (
                       <TableCell className={`tabular-nums ${COL_SCORE}`}>
                         {powK.value == null ? (
-                          "—"
+                          "-"
                         ) : (
                           <HoverTip content={`pass^${powK.k}`}>
                             <ScoreRing value={powK.value}>

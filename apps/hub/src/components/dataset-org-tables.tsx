@@ -237,19 +237,19 @@ export function DatasetOrgTables({
                 {row.description ? (
                   <span className="line-clamp-2 text-body">{row.description}</span>
                 ) : (
-                  <span className="text-mute">—</span>
+                  <span className="text-mute">-</span>
                 )}
               </TableCell>
               <TableCell className={CELL_INK}>
                 {typeof row.task_count === "number"
                   ? row.task_count.toLocaleString()
-                  : "—"}
+                  : "-"}
               </TableCell>
               {showUpdated ? (
                 <TableCell className={CELL_MUTE}>
                   {typeof row.created_at === "number"
                     ? formatDay(row.created_at * 1000)
-                    : "—"}
+                    : "-"}
                 </TableCell>
               ) : null}
             </TableRow>

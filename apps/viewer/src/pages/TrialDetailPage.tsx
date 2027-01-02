@@ -155,7 +155,7 @@ export function TrialDetailPage() {
 
             <p className="text-xs text-mute">
               {job?.source_kind === "single" ? (
-                <Link to="/" className={INTERNAL_LINK_CLASS}>
+                <Link to={jobsHome(datasetKey)} className={INTERNAL_LINK_CLASS}>
                   ← Back to jobs
                 </Link>
               ) : siblingRunIds.length > 1 ? (

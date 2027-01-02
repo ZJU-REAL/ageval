@@ -65,7 +65,7 @@ function OverlayChips({
   paths: string[];
   onOpen?: (path: string) => void;
 }) {
-  if (!paths.length) return <span className="text-mute">—</span>;
+  if (!paths.length) return <span className="text-mute">-</span>;
   return (
     <ul className="m-0 flex min-w-0 flex-wrap gap-x-3 gap-y-1 p-0 list-none">
       {paths.map((path) => {
@@ -92,7 +92,7 @@ function OverlayChips({
 }
 
 function ChipList({ items }: { items: string[] }) {
-  if (!items.length) return <span className="text-mute">—</span>;
+  if (!items.length) return <span className="text-mute">-</span>;
   return (
     <ul className="m-0 flex flex-wrap gap-1 p-0 list-none">
       {items.map((item) => (
@@ -158,7 +158,7 @@ export function BindingPreview({
             {model ? (
               <span className="text-[13px]">{model}</span>
             ) : (
-              <span className="text-mute">—</span>
+              <span className="text-mute">-</span>
             )}
             {modelOverride ? (
               <p className="mt-0.5 text-xs text-mute">

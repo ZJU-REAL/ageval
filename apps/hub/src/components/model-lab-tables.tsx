@@ -184,7 +184,7 @@ export function ModelLabTables({ rows }: { rows: ModelLabRow[] }) {
                   </span>
                 </TableCell>
                 <TableCell className={CELL_MUTE}>
-                  {info?.release_date || "—"}
+                  {info?.release_date || "-"}
                 </TableCell>
                 <TableCell
                   className={CELL_INK}
@@ -194,7 +194,7 @@ export function ModelLabTables({ rows }: { rows: ModelLabRow[] }) {
                       : undefined
                   }
                 >
-                  {info?.context != null ? compactTokens(info.context) : "—"}
+                  {info?.context != null ? compactTokens(info.context) : "-"}
                 </TableCell>
                 <TableCell
                   className={CELL_MUTE}
@@ -204,7 +204,7 @@ export function ModelLabTables({ rows }: { rows: ModelLabRow[] }) {
                       : undefined
                   }
                 >
-                  {info?.output != null ? compactTokens(info.output) : "—"}
+                  {info?.output != null ? compactTokens(info.output) : "-"}
                 </TableCell>
                 <TableCell
                   className={CELL_MUTE}
@@ -212,7 +212,7 @@ export function ModelLabTables({ rows }: { rows: ModelLabRow[] }) {
                 >
                   {price
                     ? `$${fmtPrice(price.input)} / $${fmtPrice(price.output)}`
-                    : "—"}
+                    : "-"}
                 </TableCell>
               </TableRow>
             );

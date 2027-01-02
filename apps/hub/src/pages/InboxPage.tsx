@@ -452,10 +452,10 @@ export function InboxPage() {
                       <PeekCell label={row.applicant} onPeek={() => peekApplicant(row)} />
                     </TableCell>
                     <TableCell>
-                      {row.agent_ref || "—"}
+                      {row.agent_ref || "-"}
                     </TableCell>
                     <TableCell className="text-body">
-                      {row.canonical_model || "—"}
+                      {row.canonical_model || "-"}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -514,7 +514,7 @@ export function InboxPage() {
                         <PeekCell label={row.applicant} onPeek={() => peekApplicant(row)} />
                       </TableCell>
                       <TableCell>
-                        {row.agent_ref || "—"}
+                        {row.agent_ref || "-"}
                       </TableCell>
                       <TableCell className="text-mute">
                         {formatDate(row.decided_at ?? row.created_at)}

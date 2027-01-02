@@ -198,7 +198,7 @@ export function StepItem({
       <div className="sticky top-[var(--traj-invoke-h,0px)] z-10 rounded-t-[6px] border-b border-dashed border-hairline bg-thead px-3 pt-2.5 pb-2 text-xs">
         <div className="flex items-center gap-3">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wide text-ink">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
               <Icon
                 className={cn("h-3.5 w-3.5 shrink-0", STEP_TONE[major])}
                 aria-hidden
@@ -206,17 +206,17 @@ export function StepItem({
               {label}
             </span>
             {!hideTurnIndex && s.turn_index != null ? (
-              <span className="text-mute font-normal normal-case tracking-normal">
+              <span className="text-mute font-normal">
                 turn {s.turn_index}
               </span>
             ) : null}
             {s.kind && isToolCall && s.kind !== label ? (
-              <span className="rounded-[4px] bg-canvas-soft border border-hairline px-1.5 py-0 font-mono text-[11px] text-mute font-normal normal-case tracking-normal">
+              <span className="rounded-[4px] bg-canvas-soft border border-hairline px-1.5 py-0 font-mono text-[11px] text-mute font-normal">
                 {s.kind}
               </span>
             ) : null}
           </div>
-          <div className="ml-auto flex flex-col items-end gap-0.5 min-w-0 max-w-[min(100%,36rem)] text-right text-mute font-normal normal-case tracking-normal">
+          <div className="ml-auto flex flex-col items-end gap-0.5 min-w-0 max-w-[min(100%,36rem)] text-right text-mute font-normal">
             {showStatus ? (
               <span
                 className={cn(

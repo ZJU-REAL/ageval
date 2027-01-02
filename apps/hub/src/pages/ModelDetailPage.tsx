@@ -196,8 +196,8 @@ export function ModelDetailPage() {
                 </TableHeader>
                 <TableBody>
                   <FactRow label="Canonical">{canonical}</FactRow>
-                  <FactRow label="Family">{info.family || "—"}</FactRow>
-                  <FactRow label="Released">{info.release_date || "—"}</FactRow>
+                  <FactRow label="Family">{info.family || "-"}</FactRow>
+                  <FactRow label="Released">{info.release_date || "-"}</FactRow>
                   {info.last_updated && info.last_updated !== info.release_date ? (
                     <FactRow label="Updated">{info.last_updated}</FactRow>
                   ) : null}
@@ -223,7 +223,7 @@ export function ModelDetailPage() {
                         <span className="text-mute"> per MTok</span>
                       </span>
                     ) : (
-                      <span className="text-mute">—</span>
+                      <span className="text-mute">-</span>
                     )}
                   </FactRow>
                   <FactRow label="Weights">
@@ -283,7 +283,7 @@ export function ModelDetailPage() {
           <section className="space-y-2">
             <p className="text-xs text-mute">
               Consented Agent Performance on this canonical. Observational
-              metrics only — PASS stays on the independent evaluator.
+              metrics only - PASS stays on the independent evaluator.
             </p>
             {appearances === null ? (
               <p className="text-sm text-mute">Loading performance…</p>
@@ -336,7 +336,7 @@ export function ModelDetailPage() {
                               {formatScore(row.passRate)}
                             </ScoreRing>
                           ) : (
-                            <span className="text-mute">—</span>
+                            <span className="text-mute">-</span>
                           )}
                         </TableCell>
                       </TableRow>
@@ -390,7 +390,7 @@ function yn(value: boolean): ReactNode {
 }
 
 function tokenFact(n: number | null | undefined): ReactNode {
-  if (n == null) return "—";
+  if (n == null) return "-";
   return (
     <span>
       <span className="tabular-nums">{compactTokens(n)}</span>

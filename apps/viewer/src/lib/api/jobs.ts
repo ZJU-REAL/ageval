@@ -238,9 +238,13 @@ export function fetchJobOverlayFile(jobId: string, filePath: string) {
   return getJson<{
     ok: boolean;
     path: string;
+    name?: string;
     size: number;
+    media_type?: string;
     encoding: string;
-    content: string;
+    truncated?: boolean;
+    content: string | null;
+    note?: string;
   }>(`/api/jobs/${encodeURIComponent(jobId)}/overlays/file?${q.toString()}`);
 }
 

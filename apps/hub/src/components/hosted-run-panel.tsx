@@ -449,7 +449,7 @@ export function HostedRunPanel({
                         {job.suite_run_id}
                       </Link>
                     ) : (
-                      "—"
+                      "-"
                     )}
                   </TableCell>
                 </TableRow>
