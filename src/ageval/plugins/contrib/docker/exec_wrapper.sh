@@ -67,6 +67,15 @@ out_f = (state / "inflight.stdout").open("ab")
 err_f = (state / "inflight.stderr").open("ab")
 both = (state / "inflight.output").open("ab")
 lock = threading.Lock()
+closed = False
+reaped = False
+signaled = False
+
+def _kill_group(sig: int) -> None:
+    try:
+        os.killpg(proc.pid, sig)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 def pump(src, own, shared, mirror) -> None:
     fd = src.fileno()
@@ -75,27 +84,38 @@ def pump(src, own, shared, mirror) -> None:
             chunk = os.read(fd, 4096)
             if not chunk:
                 return
-            own.write(chunk)
-            own.flush()
-            mirror.write(chunk)
-            mirror.flush()
             with lock:
+                if closed:
+                    return
+                own.write(chunk)
+                own.flush()
                 shared.write(chunk)
                 shared.flush()
+            try:
+                mirror.write(chunk)
+                mirror.flush()
+            except OSError:
+                pass
     finally:
         src.close()
 
 def _stop(signum, _frame):
-    if proc.poll() is None:
-        os.killpg(proc.pid, signal.SIGTERM)
+    global signaled
+    if not reaped and not signaled:
+        signaled = True
+        _kill_group(signal.SIGTERM)
     raise SystemExit(128 + signum)
 
 signal.signal(signal.SIGTERM, _stop)
 signal.signal(signal.SIGINT, _stop)
 assert proc.stdout is not None and proc.stderr is not None
 threads = (
-    threading.Thread(target=pump, args=(proc.stdout, out_f, both, sys.stdout.buffer)),
-    threading.Thread(target=pump, args=(proc.stderr, err_f, both, sys.stderr.buffer)),
+    threading.Thread(
+        target=pump, args=(proc.stdout, out_f, both, sys.stdout.buffer), daemon=True
+    ),
+    threading.Thread(
+        target=pump, args=(proc.stderr, err_f, both, sys.stderr.buffer), daemon=True
+    ),
 )
 for thread in threads:
     thread.start()
@@ -103,16 +123,28 @@ try:
     for thread in threads:
         thread.join()
     code = proc.wait()
+    reaped = True
 except SystemExit as exc:
     code = exc.code if isinstance(exc.code, int) else 1
     raise
 finally:
-    out_f.close()
-    err_f.close()
-    both.close()
-    if proc.poll() is None:
-        os.killpg(proc.pid, signal.SIGTERM)
-        proc.wait()
+    if not reaped:
+        if not signaled and proc.poll() is None:
+            signaled = True
+            _kill_group(signal.SIGTERM)
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            _kill_group(signal.SIGKILL)
+            proc.wait()
+        reaped = True
+    for thread in threads:
+        thread.join(timeout=2)
+    with lock:
+        closed = True
+        out_f.close()
+        err_f.close()
+        both.close()
 sys.exit(code if code >= 0 else 1)
 PY
 child=$!

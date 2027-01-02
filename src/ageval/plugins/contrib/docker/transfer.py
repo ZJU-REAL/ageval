@@ -69,10 +69,15 @@ class ExecFn(Protocol):
     ) -> ExecResult: ...
 
 
+def _is_box_path(raw: str | None) -> bool:
+    text = str(raw or "").strip()
+    return text == BOX_ROOT or text.startswith(f"{BOX_ROOT}/")
+
+
 def host_path(root: Path, box_path: str) -> Path:
     """Resolve an in-box ``/attempt/...`` path onto the host bind-mount root."""
     text = str(box_path or "").strip()
-    if not text.startswith(BOX_ROOT):
+    if not _is_box_path(text):
         raise EnvironmentFailure(
             "environment_path_invalid",
             f"box paths must start with {BOX_ROOT}/: {box_path!r}",
@@ -246,7 +251,7 @@ class DockerTransfer:
         service: str | None = None,
     ) -> None:
         """Copy into the box. ``/attempt`` stays on the bind mount unless permission fails."""
-        if service is None and str(dest or "").strip().startswith(BOX_ROOT):
+        if service is None and _is_box_path(dest):
             src = Path(source).expanduser()
             if not src.exists():
                 raise EnvironmentFailure(
@@ -277,7 +282,7 @@ class DockerTransfer:
         service: str | None = None,
     ) -> None:
         """Copy out of the box via bind mount (with tar fallback) or ``docker cp``."""
-        if service is None and str(source or "").strip().startswith(BOX_ROOT):
+        if service is None and _is_box_path(source):
             await self.download_bind(source, Path(dest), container=container)
             return
         await self.cp_out(source, Path(dest), container=container, service=service)

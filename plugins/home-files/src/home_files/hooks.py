@@ -185,7 +185,12 @@ async def build_home_overlay(ctx: Any, value: Any, nxt: Any) -> Any:
                     f"dest_root_invalid:{dest_root!r}",
                     kind="home_files_dest_invalid",
                 )
+            _reject_evaluation(dest_rel)
             src = (package_root / src_rel).resolve()
+            try:
+                src.relative_to(package_root.resolve())
+            except ValueError as exc:
+                raise HomeFilesError("src_escapes_package", kind="home_files_path_invalid") from exc
             if not src.exists():
                 raise HomeFilesError(f"src_missing:{src_rel}", kind="home_files_src_missing")
             box_base = "/attempt/home" if dest_root == "home" else "/attempt/workspace"

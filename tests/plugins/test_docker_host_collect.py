@@ -135,3 +135,42 @@ async def test_bind_mount_download_does_not_use_docker_cp(
     dest = tmp_path / "note.txt"
     await host.download(f"{WORKSPACE_PATH}/note.txt", dest)
     assert dest.read_text(encoding="utf-8") == "ok"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "lookalike",
+    ["/attempt-logs/out.json", "/attempts/report.txt", "/attempt-evil/foo"],
+)
+async def test_attempt_prefix_lookalikes_do_not_route_to_bind_mount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lookalike: str
+) -> None:
+    host = _started_host(tmp_path)
+    with pytest.raises(EnvironmentFailure) as invalid:
+        host.host_path(lookalike)
+    assert invalid.value.kind == "environment_path_invalid"
+
+    calls: list[list[str]] = []
+
+    async def fake(args: list[str], *, timeout_sec: float | None) -> ExecResult:
+        del timeout_sec
+        calls.append(list(args))
+        if args[0] == "cp" and args[1].startswith("ageval-test:"):
+            Path(args[-1]).write_text("via-cp", encoding="utf-8")
+        return ExecResult(0)
+
+    monkeypatch.setattr(host, "_run_docker", fake)
+
+    dest = tmp_path / "downloaded.txt"
+    await host.download(lookalike, dest)
+    assert calls[-1] == ["cp", f"ageval-test:{lookalike}", str(dest)]
+    assert dest.read_text(encoding="utf-8") == "via-cp"
+
+    calls.clear()
+    src = tmp_path / "upload.txt"
+    src.write_text("payload", encoding="utf-8")
+    await host.upload(src, lookalike)
+    assert calls[-1] == ["cp", str(src), f"ageval-test:{lookalike}"]
+    assert not (host.root / "-logs").exists()
+    assert not (host.root / "s").exists()
+    assert not (host.root / "-evil").exists()

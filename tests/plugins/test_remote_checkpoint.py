@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -13,17 +14,23 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from ageval.attempt.recover import capture_box, publish_environment_handle
-from ageval.environments.protocol import BoxSpec, ExecResult
+from ageval.environments import remote_state
+from ageval.environments.protocol import BoxSpec, EnvironmentFailure, ExecResult
 from ageval.environments.remote_state import (
+    CHECKPOINT_SYNC_NAME,
     CHECKPOINT_SYNC_SCRIPT,
     apply_checkpoint_tar,
     parse_state_document,
     push_restored_tree,
+    wrapper_line,
 )
 from ageval.evidence.activity_log import ActivityLog
 from ageval.plugins.contrib.daytona.host import DaytonaHost
 from ageval.plugins.contrib.e2b.host import E2BHost, attempt_tree_command
+from ageval.plugins.contrib.local.host import LocalHost
 from ageval.plugins.contrib.ssh.host import SSHHost
 from ageval.runtime.activity_bridge import activity_usage as _activity_usage
 
@@ -417,3 +424,71 @@ def test_wrap_tees_stdout_into_last_exit(tmp_path: Path) -> None:
     assert last["exit_code"] == 0
     assert "hi" in last["stdout"]
     assert not (state / "inflight.pid").is_file()
+
+
+def test_wrapper_line_preserves_multiline_and_metachars_under_dash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dash = shutil.which("dash")
+    if dash is None:
+        pytest.fail("install dash (brew install dash); macOS sh is bash and does not match CI")
+    state = tmp_path / "state dir"
+    state.mkdir()
+    (state / CHECKPOINT_SYNC_NAME).write_text(CHECKPOINT_SYNC_SCRIPT, encoding="utf-8")
+    monkeypatch.setattr(remote_state, "_STATE", str(state))
+    env = os.environ.copy()
+    env["AGEVAL_STATE_DIR"] = str(state)
+    env["OUTER_SECRET"] = "LEAKED"
+
+    multiline_cmd = "python3 -c 'print(1)\nprint(2)'"
+    multiline = subprocess.run(
+        [dash, "-c", wrapper_line("req_multi", multiline_cmd)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert multiline.returncode == 0, multiline.stderr
+    assert multiline.stdout == "1\n2\n"
+    last_multi = json.loads((state / "last_exit.json").read_text(encoding="utf-8"))
+    assert last_multi["request_id"] == "req_multi"
+    assert last_multi["stdout"] == "1\n2\n"
+
+    req_id = "req 'q' $(echo BAD) $OUTER_SECRET"
+    metachar_cmd = (
+        "printf '%s|%s|%s|%s\\n' '$OUTER_SECRET' '$(echo INJECTED)' '`echo BACKTICK`' 'a\"b'"
+    )
+    quoted = subprocess.run(
+        [dash, "-c", wrapper_line(req_id, metachar_cmd)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert quoted.returncode == 0, quoted.stderr
+    expected = '$OUTER_SECRET|$(echo INJECTED)|`echo BACKTICK`|a"b\n'
+    assert quoted.stdout == expected
+    last_quoted = json.loads((state / "last_exit.json").read_text(encoding="utf-8"))
+    assert last_quoted["request_id"] == req_id
+    assert last_quoted["stdout"] == expected
+
+
+@pytest.mark.parametrize(
+    "lookalike",
+    ["/attempt-logs/out.json", "/attempts/report.txt", "/attempt-evil/foo"],
+)
+def test_local_and_ssh_reject_attempt_prefix_lookalikes(tmp_path: Path, lookalike: str) -> None:
+    local = LocalHost(spec=_spec(tmp_path / "local"))
+    ssh = SSHHost(spec=_spec(tmp_path / "ssh"), options={"host": "example.invalid"})
+    assert local.host_path("/attempt") == local.root
+    assert local.host_path("/attempt/workspace/a.txt") == local.root / "workspace" / "a.txt"
+    assert ssh._remote_path("/attempt") == ssh._remote_root
+    assert ssh._remote_path("/attempt/workspace/a.txt") == f"{ssh._remote_root}/workspace/a.txt"
+
+    with pytest.raises(EnvironmentFailure) as local_err:
+        local.host_path(lookalike)
+    assert local_err.value.kind == "environment_path_invalid"
+
+    with pytest.raises(EnvironmentFailure) as ssh_err:
+        ssh._remote_path(lookalike)
+    assert ssh_err.value.kind == "environment_path_invalid"
