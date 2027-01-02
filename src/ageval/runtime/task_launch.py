@@ -17,6 +17,7 @@ import contextlib
 import json
 import os
 import shutil
+import signal
 import struct
 import sys
 import time
@@ -36,6 +37,8 @@ EVALUATE_TIMEOUT = "evaluate_timeout"
 UNKNOWN_EVALUATE_ENVIRONMENT = "unknown_evaluate_environment"
 # stderr is diagnostics; keep the tail that fits in one evidence fact.
 _STDERR_TAIL_BYTES = 4000
+# Do not let an escaped grandchild inheriting stderr hang worker teardown.
+_STDERR_DRAIN_TIMEOUT_SECONDS = 1.0
 # Re-read the phase clock often enough that a stall freeze extends this wait.
 _PHASE_CLOCK_POLL_SECONDS = 0.25
 
@@ -425,14 +428,49 @@ def _attach_stderr(envelope: dict[str, Any], stderr: bytes) -> None:
     envelope["stderr"] = (existing + tail)[-_STDERR_TAIL_BYTES:] if existing else tail
 
 
-async def _drain_stderr_tail(stream: asyncio.StreamReader) -> bytes:
+def _kill_process_group(process: asyncio.subprocess.Process) -> None:
+    """Terminate the worker and any child processes in its process group."""
+    pid = process.pid
+    if isinstance(pid, int) and pid > 0 and pid != os.getpid():
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+        else:
+            return
+    if process.returncode is None:
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+
+
+async def _drain_stderr_tail(stream: asyncio.StreamReader, tail: bytearray) -> bytes:
     """Keep the last diagnostic bytes so a chatty evaluator cannot fill the pipe."""
-    buf = b""
     while True:
         piece = await stream.read(65536)
         if not piece:
-            return buf
-        buf = (buf + piece)[-_STDERR_TAIL_BYTES:]
+            return bytes(tail)
+        tail.extend(piece)
+        if len(tail) > _STDERR_TAIL_BYTES:
+            del tail[: len(tail) - _STDERR_TAIL_BYTES]
+
+
+async def _finish_drain(
+    drain: asyncio.Task[bytes] | None,
+    tail: bytearray,
+    *,
+    timeout: float | None = None,
+) -> bytes:
+    if drain is None:
+        return b""
+    limit = _STDERR_DRAIN_TIMEOUT_SECONDS if timeout is None else timeout
+    try:
+        return await asyncio.wait_for(drain, timeout=limit)
+    except TimeoutError:
+        if not drain.done():
+            drain.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await drain
+        return bytes(tail)
 
 
 async def _serve_eval_worker(
@@ -444,12 +482,14 @@ async def _serve_eval_worker(
     """Launch stays open: worker may exec, then send the verdict envelope."""
     assert process.stdin is not None
     assert process.stdout is not None
+    stderr_tail = bytearray()
     drain = (
-        asyncio.create_task(_drain_stderr_tail(process.stderr))
+        asyncio.create_task(_drain_stderr_tail(process.stderr, stderr_tail))
         if process.stderr is not None
         else None
     )
     started = time.monotonic()
+    read_task: asyncio.Future[Any] | None = None
     try:
         while True:
             read_task = asyncio.ensure_future(_read_frame(process.stdout))
@@ -462,36 +502,34 @@ async def _serve_eval_worker(
                     read_task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):
                         await read_task
-                process.kill()
+                _kill_process_group(process)
                 await process.wait()
                 envelope: dict[str, Any] = {
                     "ok": False,
                     "error": EVALUATE_TIMEOUT,
                     "exit_code": process.returncode,
                 }
-                if drain is not None:
-                    _attach_stderr(envelope, await drain)
+                _attach_stderr(envelope, await _finish_drain(drain, stderr_tail))
                 return envelope
             except asyncio.IncompleteReadError:
+                _kill_process_group(process)
                 await process.wait()
                 envelope = {
                     "ok": False,
                     "error": "task_worker_no_result",
                     "exit_code": process.returncode,
                 }
-                if drain is not None:
-                    _attach_stderr(envelope, await drain)
+                _attach_stderr(envelope, await _finish_drain(drain, stderr_tail))
                 return envelope
             except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
-                process.kill()
+                _kill_process_group(process)
                 await process.wait()
                 envelope = {
                     "ok": False,
                     "error": "task_worker_unreadable_result",
                     "exit_code": process.returncode,
                 }
-                if drain is not None:
-                    _attach_stderr(envelope, await drain)
+                _attach_stderr(envelope, await _finish_drain(drain, stderr_tail))
                 return envelope
             if frame.get("op") == "exec":
                 reply = await _handle_eval_exec(ctx, frame)
@@ -501,16 +539,19 @@ async def _serve_eval_worker(
             process.stdin.close()
             await process.wait()
             frame["exit_code"] = process.returncode
-            if drain is not None:
-                _attach_stderr(frame, await drain)
+            _attach_stderr(frame, await _finish_drain(drain, stderr_tail))
             return frame
-    except Exception:
-        with contextlib.suppress(ProcessLookupError):
-            process.kill()
-        await process.wait()
+    except BaseException:
+        if read_task is not None and not read_task.done():
+            read_task.cancel()
+            with contextlib.suppress(BaseException):
+                await read_task
+        _kill_process_group(process)
+        with contextlib.suppress(BaseException):
+            await process.wait()
         if drain is not None and not drain.done():
             drain.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
+            with contextlib.suppress(BaseException):
                 await drain
         raise
 
@@ -571,8 +612,7 @@ async def _collect(
             task, ctx=ctx, timeout=timeout, started=started
         )
     except TimeoutError:
-        if process.returncode is None:
-            process.kill()
+        _kill_process_group(process)
         with contextlib.suppress(ProcessLookupError):
             await process.wait()
         if not task.done():
@@ -580,6 +620,15 @@ async def _collect(
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         return {"ok": False, "error": "task_run_timeout", "exit_code": process.returncode}
+    except BaseException:
+        _kill_process_group(process)
+        with contextlib.suppress(BaseException):
+            await process.wait()
+        if not task.done():
+            task.cancel()
+            with contextlib.suppress(BaseException):
+                await task
+        raise
 
     envelope = _parse(stdout)
     envelope["exit_code"] = process.returncode
