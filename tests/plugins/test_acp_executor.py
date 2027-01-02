@@ -626,3 +626,207 @@ def test_acp_executor_passes_mcp_servers_and_enforces_direct_capabilities() -> N
     with pytest.raises(RuntimeError, match="mcp_transport_unsupported"):
         validate_acp_mcp_capabilities(direct_http, McpCapabilities(http=False, sse=False))
     validate_acp_mcp_capabilities(direct_http, McpCapabilities(http=True, sse=False))
+
+
+def test_failed_bind_tears_down_session_and_prevents_second_invoke_reuse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import acp.client.connection as acp_conn
+
+    from ageval.plugins.contrib.acp.hooks import store_entry_argv0
+
+    monkeypatch.delenv("AGEVAL_OFFLINE_AGENT", raising=False)
+    terminated: list[int] = []
+    closed_sessions: list[str] = []
+    closed_conns: list[int] = []
+    prompt_calls: list[str] = []
+
+    class _Pipe:
+        def __init__(self, idx: int) -> None:
+            self.idx = idx
+            self.stdin = object()
+            self.stdout = object()
+            self.stderr = None
+
+        def terminate(self) -> None:
+            terminated.append(self.idx)
+
+        def wait(self, timeout: float | None = None) -> int | None:
+            del timeout
+            return 0
+
+    class _Host:
+        def __init__(self) -> None:
+            self.attaches = 0
+
+        def visible_path(self, path: str) -> str:
+            return path
+
+        async def attach_stdio(self, argv: object, **_kwargs: object) -> _Pipe:
+            del argv
+            self.attaches += 1
+            return _Pipe(self.attaches)
+
+    class _Conn:
+        count = 0
+
+        def __init__(self, client: object, writer: object, reader: object) -> None:
+            del client, writer, reader
+            _Conn.count += 1
+            self.idx = _Conn.count
+
+        async def initialize(self, **_kwargs: object) -> SimpleNamespace:
+            return SimpleNamespace(
+                protocol_version=1,
+                agent_info=SimpleNamespace(name="fake", version="0"),
+                agent_capabilities=SimpleNamespace(mcp_capabilities=None),
+            )
+
+        async def new_session(self, **_kwargs: object) -> SimpleNamespace:
+            return SimpleNamespace(session_id=f"sess-{self.idx}", config_options=None)
+
+        async def prompt(self, **_kwargs: object) -> SimpleNamespace:
+            prompt_calls.append(f"sess-{self.idx}")
+            return SimpleNamespace(stop_reason="end_turn")
+
+        async def close_session(self, *, session_id: str) -> None:
+            closed_sessions.append(session_id)
+
+        async def close(self) -> None:
+            closed_conns.append(self.idx)
+
+    async def _fake_open_streams(_pipe: object) -> tuple[object, object]:
+        return object(), object()
+
+    monkeypatch.setattr("ageval.environments.streams.open_streams", _fake_open_streams)
+    monkeypatch.setattr(acp_conn, "ClientSideConnection", _Conn)
+
+    host = _Host()
+    store_entry_argv0(host, "pi", "/usr/bin/pi-acp")
+    ex = AcpExecutor(
+        entry_id="pi",
+        host=host,
+        placement=Placement(target_id="box", home=BOX_HOME),
+        model="missing-model",
+    )
+    try:
+        first = ex.invoke("turn 1", timeout=5)
+        assert first.ok is False
+        assert first.error == "acp_model_unavailable"
+        assert ex._pipe is None
+        assert ex._conn is None
+        assert ex._acp_session_id is None
+        assert ex._client is None
+        assert terminated == [1]
+        assert closed_sessions == ["sess-1"]
+        assert closed_conns == [1]
+
+        # A second invoke must NOT reuse a leaked unbound session; it re-attaches and fails closed.
+        second = ex.invoke("turn 2", timeout=5)
+        assert second.ok is False
+        assert second.error == "acp_model_unavailable"
+        assert prompt_calls == []
+        assert host.attaches == 2
+        assert terminated == [1, 2]
+        assert closed_sessions == ["sess-1", "sess-2"]
+        assert closed_conns == [1, 2]
+        assert ex._pipe is None
+        assert ex._conn is None
+        assert ex._acp_session_id is None
+        assert ex._client is None
+    finally:
+        ex.close()
+
+
+def test_failed_mcp_capability_check_and_shutdown_clean_up_pipe_and_conn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import acp.client.connection as acp_conn
+    from acp.schema import McpCapabilities
+
+    from ageval.plugins.contrib.acp.hooks import store_entry_argv0
+
+    monkeypatch.delenv("AGEVAL_OFFLINE_AGENT", raising=False)
+    events: list[str] = []
+
+    class _Pipe:
+        stdin: object = object()
+        stdout: object = object()
+        stderr: object = None
+
+        def terminate(self) -> None:
+            events.append("pipe.terminate")
+
+        def wait(self, timeout: float | None = None) -> int | None:
+            del timeout
+            return 0
+
+    class _Host:
+        def visible_path(self, path: str) -> str:
+            return path
+
+        async def attach_stdio(self, argv: object, **_kwargs: object) -> _Pipe:
+            del argv
+            return _Pipe()
+
+    class _Conn:
+        def __init__(self, client: object, writer: object, reader: object) -> None:
+            del client, writer, reader
+
+        async def initialize(self, **_kwargs: object) -> SimpleNamespace:
+            return SimpleNamespace(
+                protocol_version=1,
+                agent_info=SimpleNamespace(name="fake", version="0"),
+                agent_capabilities=SimpleNamespace(
+                    mcp_capabilities=McpCapabilities(http=False, sse=False)
+                ),
+            )
+
+        async def close(self) -> None:
+            events.append("conn.close")
+
+    async def _fake_open_streams(_pipe: object) -> tuple[object, object]:
+        return object(), object()
+
+    monkeypatch.setattr("ageval.environments.streams.open_streams", _fake_open_streams)
+    monkeypatch.setattr(acp_conn, "ClientSideConnection", _Conn)
+
+    host = _Host()
+    store_entry_argv0(host, "pi", "/usr/bin/pi-acp")
+    ex = AcpExecutor(
+        entry_id="pi",
+        host=host,
+        placement=Placement(target_id="box", home=BOX_HOME),
+        model="entry-default",
+        mcp_servers=[
+            {
+                "name": "ext",
+                "transport": "http",
+                "url": "http://127.0.0.1:8000/mcp",
+                "direct": True,
+            }
+        ],
+    )
+    try:
+        res = ex.invoke("hi", timeout=5)
+        assert res.ok is False
+        assert res.error == "mcp_transport_unsupported"
+        assert events == ["conn.close", "pipe.terminate"]
+        assert ex._pipe is None
+        assert ex._conn is None
+        assert ex._acp_session_id is None
+        assert ex._client is None
+
+        # Verify _shutdown closes conn, terminates pipe, and clears attrs with no session_id.
+        events.clear()
+        ex._conn = _Conn(None, None, None)
+        ex._pipe = _Pipe()
+        ex._client = SimpleNamespace()  # type: ignore[assignment]
+        asyncio.run(ex._shutdown())
+        assert events == ["conn.close", "pipe.terminate"]
+        assert ex._conn is None
+        assert ex._pipe is None
+        assert ex._acp_session_id is None
+        assert ex._client is None
+    finally:
+        ex.close()

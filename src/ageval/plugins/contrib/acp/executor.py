@@ -335,6 +335,13 @@ class AcpExecutor(BaseExecutor):
 
     async def _attach_and_init(self) -> None:
         """Attach the entry inside the box and bring the ACP session up."""
+        try:
+            await self._attach_and_init_inner()
+        except BaseException:
+            await self._cleanup_session()
+            raise
+
+    async def _attach_and_init_inner(self) -> None:
         import acp
         from acp.client.connection import ClientSideConnection
         from acp.schema import Implementation
@@ -804,19 +811,52 @@ class AcpExecutor(BaseExecutor):
                 return "session_closed"
             if self._conn is not None and self._acp_session_id is not None:
                 return None
+        attach_timeout = min(timeout, clock_default("acp_home_cap"))
         try:
             self._run(
-                self._attach_and_init(),
-                timeout=min(timeout, clock_default("acp_home_cap")),
+                asyncio.wait_for(self._attach_and_init(), timeout=attach_timeout),
+                timeout=attach_timeout + 5.0,
             )
         except RuntimeError as exc:
+            self._drop_leaked_attach()
             # Bare kind raised by _attach_and_init; no extra detail to carry.
             self._last_error_detail = None
             return str(exc) or "acp_protocol_error"
         except Exception as exc:  # noqa: BLE001
+            self._drop_leaked_attach()
             self._last_error_detail = self._exc_detail(exc)
             return _acp_error_kind(exc)
         return None
+
+    def _drop_leaked_attach(self) -> None:
+        """Fallback cleanup if _attach_and_init failed without clearing session state."""
+        if (
+            self._conn is None
+            and self._pipe is None
+            and self._acp_session_id is None
+            and self._client is None
+        ):
+            return
+        if self._loop is not None:
+            with contextlib_suppress(
+                OSError, RuntimeError, TimeoutError, concurrent.futures.CancelledError
+            ):
+                self._run(self._cleanup_session(), timeout=5.0)
+        if self._pipe is not None:
+            with contextlib_suppress(OSError, RuntimeError, ValueError, TypeError):
+                self._pipe.terminate()
+        self._reset_session_attrs()
+
+    def _reset_session_attrs(self) -> None:
+        self._conn = None
+        self._pipe = None
+        self._acp_session_id = None
+        self._client = None
+        self._resumed_native = False
+        self._agent_info = None
+        self._protocol_version = None
+        self._actual_model = None
+        self._actual_reasoning_effort = None
 
     def _mapped_events(self) -> tuple[dict[str, Any], ...]:
         if self._client is None:
@@ -1005,19 +1045,32 @@ class AcpExecutor(BaseExecutor):
             if self._pipe is not None:
                 with contextlib_suppress(OSError, RuntimeError, ValueError, TypeError):
                     self._pipe.terminate()
-            self._conn = None
-            self._pipe = None
-            self._acp_session_id = None
+            self._reset_session_attrs()
+
+    async def _cleanup_session(self) -> None:
+        """Close the active ACP connection/pipe and reset session state."""
+        from acp.exceptions import RequestError
+
+        conn = self._conn
+        session_id = self._acp_session_id
+        pipe = self._pipe
+        self._reset_session_attrs()
+
+        if conn is not None:
+            if session_id is not None:
+                with contextlib_suppress(
+                    RequestError, OSError, RuntimeError, ValueError, TypeError
+                ):
+                    await conn.close_session(session_id=session_id)
+            with contextlib_suppress(RequestError, OSError, RuntimeError, ValueError, TypeError):
+                await conn.close()
+        if pipe is not None:
+            with contextlib_suppress(OSError, RuntimeError, ValueError, TypeError):
+                pipe.terminate()
 
     async def _shutdown(self) -> None:
         """End the ACP session and leave no task behind on the private loop."""
-        from acp.exceptions import RequestError
-
-        if self._conn is not None and self._acp_session_id is not None:
-            with contextlib_suppress(RequestError, OSError, RuntimeError, ValueError, TypeError):
-                await self._conn.close_session(session_id=self._acp_session_id)
-            with contextlib_suppress(RequestError, OSError, RuntimeError, ValueError, TypeError):
-                await self._conn.close()
+        await self._cleanup_session()
         pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
         for task in pending:
             task.cancel()

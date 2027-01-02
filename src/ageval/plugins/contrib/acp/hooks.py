@@ -42,6 +42,7 @@ def _box_host(ctx: Any) -> Any:
 # An 8s handshake falsely reports acp_runtime_missing on loaded machines.
 _HANDSHAKE_TIMEOUT_SEC = 60
 _PROBE_EXEC_TIMEOUT_SEC = 180
+_PROBE_RETRY_BACKOFF_SEC = 5.0
 _PROTOCOL_VERSION = 1
 
 # Each attempt's environment phase cold-starts the entry binary to answer
@@ -686,11 +687,17 @@ def _clock_token(ctx: Any) -> str:
     return "environment_timeout"
 
 
-async def _run_probe(ctx: Any, descriptor: AcpEntryDescriptor) -> dict[str, Any]:
-    host = _box_host(ctx)
+def _probe_timeout(ctx: Any) -> float:
     remaining = ctx.remaining_seconds()
     cap = float(_PROBE_EXEC_TIMEOUT_SEC)
-    timeout = cap if not isinstance(remaining, int | float) else min(float(remaining), cap)
+    if isinstance(remaining, int | float) and not isinstance(remaining, bool):
+        return min(float(remaining), cap)
+    return cap
+
+
+async def _run_probe(ctx: Any, descriptor: AcpEntryDescriptor) -> dict[str, Any]:
+    host = _box_host(ctx)
+    timeout = _probe_timeout(ctx)
     async with _probe_gate():
         try:
             result = await host.exec(
@@ -707,18 +714,25 @@ async def _run_probe(ctx: Any, descriptor: AcpEntryDescriptor) -> dict[str, Any]
     parsed = _parse_probe_stdout(result.stdout)
     if parsed.get("reason") == "unparseable_probe" and result.exit_code != 0:
         parsed["exit_code"] = result.exit_code
-    if parsed.get("reason") == "no_jsonrpc_result":
+    init_raw = parsed.get("initialize")
+    init_reason = init_raw.get("reason") if isinstance(init_raw, dict) else None
+    if init_reason == "no_jsonrpc_result" and not _phase_clock_out(ctx):
         # Transient cold-start contention: back off (releasing the gate) and
         # retry once before declaring the entry missing.
-        await asyncio.sleep(5)
-        async with _probe_gate():
-            try:
-                retry = await host.exec(
-                    _probe_argv(host, descriptor),
-                    timeout_sec=timeout,
-                    env=_probe_env(host, descriptor),
-                )
-                parsed = _parse_probe_stdout(retry.stdout)
-            except Exception:  # noqa: BLE001, S110 — keep original fail-closed result
-                pass
+        if _PROBE_RETRY_BACKOFF_SEC > 0:
+            await asyncio.sleep(_PROBE_RETRY_BACKOFF_SEC)
+        if not _phase_clock_out(ctx):
+            retry_timeout = _probe_timeout(ctx)
+            async with _probe_gate():
+                try:
+                    retry = await host.exec(
+                        _probe_argv(host, descriptor),
+                        timeout_sec=retry_timeout,
+                        env=_probe_env(host, descriptor),
+                    )
+                    parsed = _parse_probe_stdout(retry.stdout)
+                    if parsed.get("reason") == "unparseable_probe" and retry.exit_code != 0:
+                        parsed["exit_code"] = retry.exit_code
+                except Exception:  # noqa: BLE001, S110 — keep original fail-closed result
+                    pass
     return parsed

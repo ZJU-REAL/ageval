@@ -189,14 +189,80 @@ async def test_missing_binary_runs_entry_install_command_then_reprobes() -> None
 
 
 @pytest.mark.asyncio
-async def test_present_binary_does_not_npm_install_on_failed_probe() -> None:
+async def test_present_binary_does_not_npm_install_on_failed_probe(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("ageval.plugins.contrib.acp.hooks._PROBE_RETRY_BACKOFF_SEC", 0)
     desc = get_entry("opencode")
     assert desc is not None
-    host = _ScriptedHost([_present_but_handshake_failed()])
+    host = _ScriptedHost([_present_but_handshake_failed(), _present_but_handshake_failed()])
     ctx = _Ctx(host, [])
     with pytest.raises(EnvironmentFailure, match="not installing"):
         await _ensure_entry_present(ctx, desc)
+    assert len(host.commands) == 2
     assert all(cmd[:2] != ["bash", "-lc"] for cmd in host.commands)
+
+
+@pytest.mark.asyncio
+async def test_probe_retries_once_on_no_jsonrpc_result_and_refreshes_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ageval.plugins.contrib.acp import hooks
+
+    sleeps: list[float] = []
+    remaining = {"sec": 120.0}
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        remaining["sec"] = 45.0
+
+    monkeypatch.setattr(hooks.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(hooks, "_PROBE_RETRY_BACKOFF_SEC", 5.0)
+    desc = get_entry("opencode")
+    assert desc is not None
+    host = _ScriptedHost([_present_but_handshake_failed(), _ok_probe()])
+
+    class _ShrinkingCtx(_Ctx):
+        def remaining_seconds(self) -> float:
+            return remaining["sec"]
+
+    ctx = _ShrinkingCtx(host, [])
+    await _ensure_entry_present(ctx, desc)
+    assert sleeps == [5.0]
+    assert len(host.commands) == 2
+    assert host.kwargs[0]["timeout_sec"] == 120.0
+    assert host.kwargs[1]["timeout_sec"] == 45.0
+    assert all(cmd[:2] != ["bash", "-lc"] for cmd in host.commands)
+
+
+@pytest.mark.asyncio
+async def test_probe_skips_retry_when_phase_clock_expired(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from ageval.plugins.contrib.acp import hooks
+
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(hooks.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(hooks, "_PROBE_RETRY_BACKOFF_SEC", 5.0)
+    desc = get_entry("opencode")
+    assert desc is not None
+    host = _ScriptedHost([_present_but_handshake_failed(), _ok_probe()])
+    budgets = iter([10.0, 0.0])
+
+    class _ExpiredCtx(_Ctx):
+        def remaining_seconds(self) -> float:
+            return next(budgets)
+
+    ctx = _ExpiredCtx(host, [])
+    parsed = await hooks._run_probe(ctx, desc)
+    assert parsed["ok"] is False
+    assert parsed["initialize"]["reason"] == "no_jsonrpc_result"
+    assert sleeps == []
+    assert len(host.commands) == 1
 
 
 @pytest.mark.asyncio
