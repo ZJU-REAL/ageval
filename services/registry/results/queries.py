@@ -113,16 +113,26 @@ def list_suites_query(
     *,
     dataset_id: str | None = None,
     include_private: bool = False,
+    shared_org: str | None = None,
 ) -> tuple[str, list[Any]]:
     clauses: list[str] = []
     params: list[Any] = []
     if not include_private:
-        clauses.append("visibility = 'public'")
+        clauses.append("s.visibility = 'public'")
     if dataset_id:
-        clauses.append("dataset_id = ?")
+        clauses.append("s.dataset_id = ?")
         params.append(dataset_id)
+    if shared_org:
+        clauses.append(
+            "EXISTS (SELECT 1 FROM result_shares rs"
+            " WHERE rs.result_kind = 'suite'"
+            " AND rs.result_id = s.suite_run_id"
+            " AND rs.target_type = 'org'"
+            " AND rs.target_id = ?)"
+        )
+        params.append(shared_org)
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-    return f"SELECT * FROM suite_results {where} ORDER BY created_at DESC", params
+    return f"SELECT s.* FROM suite_results s {where} ORDER BY s.created_at DESC", params
 
 
 def select_attempts_in_query(n: int) -> str:

@@ -6,7 +6,6 @@ import {
   listOrgInviteKeys,
   listOrgMembers,
   listPackages,
-  listResultShares,
   listSuites,
   RegistryHttpError,
   type OrgInviteKey,
@@ -43,14 +42,23 @@ export function useOrganizationDetail(orgId: string, token: string | null) {
 
     (async () => {
       try {
-        const [orgRow, memberRows, datasetRows, pluginRows, agentRows] =
-          await Promise.all([
-            getOrg(orgId, token),
-            listOrgMembers(orgId, token),
-            listPackages(token, { packageKind: "dataset" }),
-            listPackages(token, { packageKind: "plugin" }),
-            listPackages(token, { packageKind: "agent" }),
-          ]);
+        const [
+          orgRow,
+          memberRows,
+          datasetRows,
+          pluginRows,
+          agentRows,
+          sharedSuiteRows,
+        ] = await Promise.all([
+          getOrg(orgId, token),
+          listOrgMembers(orgId, token),
+          listPackages(token, { packageKind: "dataset" }),
+          listPackages(token, { packageKind: "plugin" }),
+          listPackages(token, { packageKind: "agent" }),
+          listSuites(null, token, { sharedOrg: orgId }).catch(
+            () => [] as SuiteRow[],
+          ),
+        ]);
         if (cancelled) return;
         setOrg(orgRow);
         setMembers(memberRows);
@@ -59,6 +67,7 @@ export function useOrganizationDetail(orgId: string, token: string | null) {
         setDatasets(inOrg(datasetRows));
         setPlugins(inOrg(pluginRows));
         setAgents(inOrg(agentRows));
+        setSharedSuites(sharedSuiteRows);
         setError(null);
 
         // Invite keys: owner-only; ignore 403 for non-owners.
@@ -79,40 +88,6 @@ export function useOrganizationDetail(orgId: string, token: string | null) {
           }
         } else if (!cancelled) {
           setInviteKeys([]);
-        }
-
-        // Shared suite results: visible suites that list this org as a share target.
-        try {
-          const suites = await listSuites(null, token);
-          const candidates = suites.slice(0, 80);
-          const hits: SuiteRow[] = [];
-          await Promise.all(
-            candidates.map(async (s) => {
-              if (!s.suite_run_id) return;
-              try {
-                const shares = await listResultShares(
-                  "suite",
-                  s.suite_run_id,
-                  token,
-                );
-                const orgKey = orgId.toLowerCase();
-                if (
-                  shares.some(
-                    (sh) =>
-                      sh.target_type === "org" &&
-                      sh.target_id.toLowerCase() === orgKey,
-                  )
-                ) {
-                  hits.push(s);
-                }
-              } catch {
-                // ignore unreadable share lists
-              }
-            }),
-          );
-          if (!cancelled) setSharedSuites(hits);
-        } catch {
-          if (!cancelled) setSharedSuites([]);
         }
       } catch (err: unknown) {
         if (cancelled) return;

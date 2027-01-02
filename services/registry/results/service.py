@@ -144,12 +144,14 @@ class ResultService:
         board: bool = False,
         uploaded_by: str | None = None,
         task_id: str | None = None,
+        shared_org: str | None = None,
         limit: int | None = None,
         offset: int = 0,
     ) -> dict[str, Any]:
         return query.list_suites(
             self.results,
             self.packages,
+            self.orgs,
             self.inbox,
             self.access,
             auth=auth,
@@ -157,6 +159,7 @@ class ResultService:
             board=board,
             uploaded_by=uploaded_by,
             task_id=task_id,
+            shared_org=shared_org,
             limit=limit,
             offset=offset,
         )

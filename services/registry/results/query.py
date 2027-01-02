@@ -23,6 +23,7 @@ from services.registry.dataset import RANKED_BOUND_KINDS, parse_task_refs
 from services.registry.errors import RegistryAppError
 from services.registry.inbox.protocol import InboxStoreProtocol
 from services.registry.orgs.official import official_dataset_ids
+from services.registry.orgs.protocol import OrgStoreProtocol
 from services.registry.packages.protocol import PackageStoreProtocol
 from services.registry.paging import page_slice
 from services.registry.results.dto import (
@@ -253,6 +254,7 @@ def read_attempt_file(
 def list_suites(
     results: ResultStoreProtocol,
     packages: PackageStoreProtocol,
+    orgs: OrgStoreProtocol,
     inbox: InboxStoreProtocol,
     access: AccessPolicy,
     *,
@@ -261,10 +263,23 @@ def list_suites(
     board: bool = False,
     uploaded_by: str | None = None,
     task_id: str | None = None,
+    shared_org: str | None = None,
     limit: int | None = None,
     offset: int = 0,
 ) -> dict[str, Any]:
-    rows = results.list_suites(dataset_id=dataset_id or None, include_private=True)
+    want_shared_org = (shared_org or "").strip().casefold() or None
+    if want_shared_org:
+        if orgs.get_org(want_shared_org) is None:
+            raise RegistryAppError("not_found", "org not found", http_status=404)
+        if not AccessPolicy.is_admin(auth.scopes) and (
+            not auth.user_id or orgs.membership(want_shared_org, auth.user_id) is None
+        ):
+            raise RegistryAppError("not_found", "org not found", http_status=404)
+    rows = results.list_suites(
+        dataset_id=dataset_id or None,
+        include_private=True,
+        shared_org=want_shared_org,
+    )
     visible = [r for r in rows if visible_suite(access, r, auth)]
     if uploaded_by:
         want = (

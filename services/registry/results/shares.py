@@ -24,7 +24,7 @@ def list_shares(
     result_id: str,
     auth: TokenInfo,
 ) -> ShareListPayload:
-    if not access.can_manage_result(result_kind, result_id, auth, for_read=True):
+    if not access.can_manage_result(result_kind, result_id, auth, for_read=False):
         raise RegistryAppError("not_found", "result not found", http_status=404)
     shares = results.list_result_shares(result_kind=result_kind, result_id=result_id)
     return {

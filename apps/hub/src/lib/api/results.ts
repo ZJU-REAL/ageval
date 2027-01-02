@@ -173,6 +173,7 @@ export async function listSuites(
     board?: boolean;
     uploadedBy?: string;
     taskId?: string;
+    sharedOrg?: string;
     limit?: number;
     offset?: number;
   },
@@ -182,6 +183,7 @@ export async function listSuites(
   if (opts?.board) q.set("board", "1");
   if (opts?.uploadedBy) q.set("uploaded_by", opts.uploadedBy);
   if (opts?.taskId) q.set("task_id", opts.taskId);
+  if (opts?.sharedOrg) q.set("shared_org", opts.sharedOrg);
   if (opts?.limit != null) q.set("limit", String(opts.limit));
   if (opts?.offset != null) q.set("offset", String(opts.offset));
   const path = q.toString()

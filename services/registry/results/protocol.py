@@ -40,6 +40,7 @@ class ResultStoreProtocol(Protocol):
         *,
         dataset_id: str | None = None,
         include_private: bool = False,
+        shared_org: str | None = None,
     ) -> list[SuiteResultRow]: ...
 
     def delete_attempt(self, run_id: str) -> AttemptResultRow: ...

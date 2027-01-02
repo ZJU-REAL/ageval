@@ -445,3 +445,152 @@ def test_org_set_role_and_transfer_commands(registry_server) -> None:
     assert handed["from"]["role"] == "member"
     assert handed["to"]["user_id"] == "dana"
     assert handed["to"]["role"] == "owner"
+
+
+def test_list_suites_shared_org_filter_and_owner_only_shares(
+    registry_server, tmp_path: Path
+) -> None:
+    import hashlib
+
+    from services.registry.auth.tokens import TokenInfo
+    from services.registry.errors import RegistryAppError
+
+    state = registry_server["state"]
+    url = registry_server["url"]
+    boot = RegistryClient(url, token=registry_server["token"])
+    boot.create_org(name="sharelab", display_name="Share Lab")
+    boot.add_org_member(org_id="sharelab", user_id="bob", role="member")
+
+    alice_tok = _user_token(state, user="alice")
+    bob_tok = _user_token(state, user="bob")
+    carol_tok = _user_token(state, user="carol")
+    alice_auth = TokenInfo(scopes=DEFAULT_LOGIN_SCOPES, user_id="alice")
+    bob_auth = TokenInfo(scopes=DEFAULT_LOGIN_SCOPES, user_id="bob")
+
+    def _upload(suite_run_id: str, visibility: str) -> None:
+        raw = f"suite-{suite_run_id}".encode()
+        blob_path = tmp_path / f"{suite_run_id}.bin"
+        blob_path.write_bytes(raw)
+        state.results.upload_suite(
+            meta={
+                "suite_run_id": suite_run_id,
+                "dataset_id": "test/publish-min",
+                "dataset_version": "0.1.0",
+                "visibility": visibility,
+                "blob_digest": f"sha256:{hashlib.sha256(raw).hexdigest()}",
+                "size": len(raw),
+                "pass_rate": 1.0,
+                "mean_score": 1.0,
+                "metrics": {"n_tasks": 1},
+                "task_refs": [{"task_id": "hello", "status": "PASS", "score": 1.0}],
+            },
+            archive=blob_path,
+            auth=alice_auth,
+        )
+
+    _upload("suite-org-private", "private")
+    _upload("suite-org-public", "public")
+    _upload("suite-user-only", "private")
+    _upload("suite-unshared", "private")
+
+    alice = RegistryClient(url, token=alice_tok)
+    bob = RegistryClient(url, token=bob_tok)
+    carol = RegistryClient(url, token=carol_tok)
+    anon = RegistryClient(url, token=None)
+
+    alice.share_result(
+        result_kind="suite",
+        result_id="suite-org-private",
+        target_type="org",
+        target_id="sharelab",
+    )
+    alice.share_result(
+        result_kind="suite",
+        result_id="suite-org-private",
+        target_type="user",
+        target_id="secret-friend",
+    )
+    alice.share_result(
+        result_kind="suite",
+        result_id="suite-org-public",
+        target_type="org",
+        target_id="sharelab",
+    )
+    alice.share_result(
+        result_kind="suite",
+        result_id="suite-user-only",
+        target_type="user",
+        target_id="bob",
+    )
+
+    # Org member (non-uploader) gets all suites shared with sharelab in 1 request.
+    st, raw, _ = bob._request(
+        "GET",
+        "/v1/results/suites?shared_org=SHARELAB",
+        headers=bob._headers(auth=True),
+    )
+    assert st == 200, raw
+    got_ids = {item["suite_run_id"] for item in json.loads(raw.decode())["items"]}
+    assert got_ids == {"suite-org-private", "suite-org-public"}
+
+    # GET .../shares remains owner-only (HTTP 403) so private user shares never leak.
+    with pytest.raises(RegistryError) as share_err:
+        bob._request(
+            "GET",
+            "/v1/results/suites/suite-org-private/shares",
+            headers=bob._headers(auth=True),
+        )
+    assert share_err.value.status == 403
+
+    # Service-level list_shares also enforces for_read=False (owner/admin only).
+    with pytest.raises(RegistryAppError) as svc_err:
+        state.results.list_shares(
+            result_kind="suite",
+            result_id="suite-org-private",
+            auth=bob_auth,
+        )
+    assert svc_err.value.http_status == 404
+
+    # Non-member and anonymous callers get 404.
+    for client in (carol, anon):
+        with pytest.raises(RegistryError) as denied:
+            client._request(
+                "GET",
+                "/v1/results/suites?shared_org=sharelab",
+                headers=client._headers(auth=client.token is not None),
+            )
+        assert denied.value.status == 404
+
+    # Admin can inspect an existing org's shares and gets 404 for unknown org.
+    st_adm, raw_adm, _ = boot._request(
+        "GET",
+        "/v1/results/suites?shared_org=sharelab",
+        headers=boot._headers(auth=True),
+    )
+    assert st_adm == 200
+    assert {i["suite_run_id"] for i in json.loads(raw_adm.decode())["items"]} == {
+        "suite-org-private",
+        "suite-org-public",
+    }
+    with pytest.raises(RegistryError) as missing_org:
+        boot._request(
+            "GET",
+            "/v1/results/suites?shared_org=no-such-org",
+            headers=boot._headers(auth=True),
+        )
+    assert missing_org.value.status == 404
+
+    # Unsharing removes the suite from ?shared_org= results.
+    alice.unshare_result(
+        result_kind="suite",
+        result_id="suite-org-private",
+        target_type="org",
+        target_id="sharelab",
+    )
+    st2, raw2, _ = bob._request(
+        "GET",
+        "/v1/results/suites?shared_org=sharelab",
+        headers=bob._headers(auth=True),
+    )
+    assert st2 == 200
+    assert {i["suite_run_id"] for i in json.loads(raw2.decode())["items"]} == {"suite-org-public"}

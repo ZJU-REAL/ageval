@@ -120,6 +120,7 @@ class ResultHandlers:
                 board=str(board_raw).strip().lower() in {"1", "true", "yes"},
                 uploaded_by=(qs.get("uploaded_by") or [None])[0],
                 task_id=(qs.get("task_id") or [None])[0],
+                shared_org=(qs.get("shared_org") or [None])[0],
                 limit=parse_limit((qs.get("limit") or [None])[0], default=None),
                 offset=parse_offset((qs.get("offset") or [None])[0]),
             )

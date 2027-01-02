@@ -144,8 +144,13 @@ class ResultStore(ResultStoreProtocol):
         *,
         dataset_id: str | None = None,
         include_private: bool = False,
+        shared_org: str | None = None,
     ) -> list[SuiteResultRow]:
-        sql, params = Q.list_suites_query(dataset_id=dataset_id, include_private=include_private)
+        sql, params = Q.list_suites_query(
+            dataset_id=dataset_id,
+            include_private=include_private,
+            shared_org=shared_org,
+        )
         with self._connect() as conn:
             cur = self._exec(conn, sql, params)
             return [self._suite_row(r) for r in cur.fetchall()]
