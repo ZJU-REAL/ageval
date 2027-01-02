@@ -55,7 +55,7 @@ def campaign_command(
         typer.Option(
             "--keep-vendor-raw",
             help=(
-                "Keep invocation vendor raw / layer B after trajectory seal. "
+                "Keep raw invocation files after trajectory seal. "
                 "Default: drop. Independent of --keep-workspace."
             ),
         ),

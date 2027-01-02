@@ -70,7 +70,6 @@ mcp_servers:
 
 | Field | Meaning |
 | --- | --- |
-| `evaluation.tmpfs_mb` | `/tmp` size inside the scoring container (positive integer MiB, default 32); not under `limits.*` |
 | `evaluation.environments` | Named multi-stage scoring containers (`dockerfile` and/or `docker_image`); requires `evaluate_host.isolated: true` + `environment: docker`, ignores `evaluate.Dockerfile` |
 | `evaluation.collect` | Copies declared absolute paths from the Attempt container or compose services into the scoring container before grading (supports `command`, `service`, `timeout_sec`); failures record `ERROR` |
 

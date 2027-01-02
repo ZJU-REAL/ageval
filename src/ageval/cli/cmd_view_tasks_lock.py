@@ -105,7 +105,7 @@ def tasks_command(
         ),
     ] = "ageval",
 ) -> None:
-    """List member task ids under a Dataset (fail closed on empty or id mismatch)."""
+    """List member task ids under a Dataset (errors on empty set or id mismatch)."""
     from ageval.config.dataset import list_tasks, load_dataset_manifest
     from ageval.harbor.layout import LAYOUT_HARBOR, open_harbor_root, require_layout
 
@@ -159,8 +159,9 @@ def lock_command(
         str,
         typer.Argument(
             help=(
-                "Dataset root path or registry ref "
-                "(<dataset_id>@<version> | <dataset_id>@sha256:<digest>)."
+                "Dataset root path, registry ref "
+                "(<dataset_id>@<version> | <dataset_id>@sha256:<digest>), "
+                "or pinned Git source ref (github:org/repo@<tag|sha>)."
             ),
         ),
     ],
@@ -187,7 +188,7 @@ def lock_command(
         typer.Option(
             "--profiles",
             help=(
-                "Alternate job document (ageval.profiles/1) replacing the dataset-root "
+                "Alternate profiles file (ageval.profiles/1) replacing the dataset-root "
                 "profiles.yaml for this lock."
             ),
         ),

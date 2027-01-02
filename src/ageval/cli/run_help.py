@@ -4,7 +4,9 @@ from __future__ import annotations
 
 RUN_HELP: dict[str, str] = {
     "package": (
-        "Dataset root path or registry ref (<dataset_id>@<version> | <dataset_id>@sha256:<digest>)."
+        "Dataset root path, registry ref "
+        "(<dataset_id>@<version> | <dataset_id>@sha256:<digest>), "
+        "or pinned Git source ref (github:org/repo@<tag|sha>)."
     ),
     "task": (
         "Member task id (optional, repeatable with --layout harbor). "
@@ -70,6 +72,12 @@ RUN_HELP: dict[str, str] = {
         '`/agent_profiles/solver/options/entry="pi"`. Allowlisted only.'
     ),
     "profiles": "Alternate profiles.yaml replacing Dataset-root job bindings.",
+    "model": (
+        "Override model.id for this run. Requires --agent on normal runs "
+        "(omit to keep the package default); with --fork and --checkpoint, "
+        "sets the continuation model without --agent. "
+        "Not the observational --model on ageval results upload / upload-suite."
+    ),
     "allow_prepare": "Allow running the dataset's declared prepare script before the run.",
     "layout": ("Package layout. ageval (default) or harbor (unmodified Harbor task or task-set)."),
     "oracle": "With --layout harbor, run solution/solve.sh instead of the agent. Default off.",
@@ -91,7 +99,7 @@ RUN_HELP: dict[str, str] = {
         "Independent of --keep-workspace."
     ),
     "keep_vendor_raw": (
-        "Keep invocation vendor raw / layer B after trajectory seal "
+        "Keep raw invocation files after trajectory seal "
         "(backend_raw, request/events, evaluator_raw). Default: drop. "
         "Independent of --keep-workspace."
     ),

@@ -32,7 +32,6 @@ evaluation:
   runtime: python
   entrypoint: evaluator:evaluate
   network: none
-  # tmpfs_mb: 256   # Optional /tmp size (MiB) inside scoring container (default 32); not under limits.*
   inputs:
     - artifact: session-output
       target: artifacts/session-output.json

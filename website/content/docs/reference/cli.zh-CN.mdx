@@ -11,7 +11,7 @@ description: ageval 常用命令速查、ageval run 选项说明、任务控制�
 # 检查任务、准备资产、锁定与运行
 ageval tasks   <dataset>
 ageval prepare <dataset> [--allow-prepare]
-ageval lock    <dataset> --task <id> [--probe]
+ageval lock    <dataset> --task <id>
 ageval run     <dataset> --task <id> [--probe]
 ageval run     <dataset>                         # 运行整份数据集
 ageval run     official/demo@0.1.0 --dir tmp --task <id>
@@ -25,27 +25,32 @@ ageval replay      <dataset> --run <attempt_id> [--profiles <path>] [--mcp-overr
 ageval run         <dataset> --resume-suite <suite_run_id> [--max-tasks 5] [--retry-errors]
 ageval results regrade <dataset> --run <attempt_id>
 
-# 参数矩阵、进度控制与查看
+# 参数矩阵、进度控制、本地作业与缓存
 ageval campaign <dataset> --task <id> ...
 ageval status   <suite_run_id> --dataset <dataset>
 ageval cancel   <suite_run_id> --dataset <dataset>
 ageval preempt  <suite_run_id> --dataset <dataset> [--task <id>]
 ageval view     <dataset|directory|id@version> [--dev] [--open /jobs/<id>]
+ageval jobs list <dataset>
+ageval jobs compose-suite <dataset> [--run <id>...] [--task <id>...] [--status PASS|FAIL|ERROR] [--dry-run]
 ageval jobs delete --local <dataset> --job <id> --yes
+ageval cache list | path <ref> | purge [ref|all] --yes
 ageval evidence --help
 
 # 执行器、插件与 Agent 包管理
 ageval executors -v
-ageval plugin install <path|ref> | list | uninstall <plugin_id>
-ageval agent  install <path|ref> | list | uninstall <agent_id>
+ageval plugin install <path|ref> | publish <dir> --org <org> | list | uninstall <plugin_id> | materialize-docs <plugin_id> --target <dir>
+ageval agent  install <path|ref> | publish <dir> --org <org> | list | show <id|id@ver> | uninstall <agent_id>
 
 # Registry、结果上传、离线分析与快照分享（需先 ageval login）
+ageval login
 ageval publish <dataset> --org <org> [--draft] [--public] [--replace]
 ageval publish --repo github:org/repo@v1.0.0 [--public]
 ageval release <dataset_id> [--public] [--replace]
-ageval registry list|show|set-visibility|delete|org-create|org-list|org-add-member|org-set-role|org-transfer|org-remove-member ...
+ageval registry list|show|set-visibility|set-description|delete|org-create|org-list|org-add-member|org-set-role|org-transfer|org-remove-member ...
 ageval results upload-suite <dataset|id@version> --suite-run <8-hex> [--public] [--with-attempts]
 ageval results analyze <dataset> (--run <id> | --suite-run <id>) [--analyzer stats|hack|review]
+ageval results list|get|list-suites|get-suite|export-profiles ...
 ageval results upload|attach-agent|request|inbox|decide|share|unshare|set-visibility|delete ...
 ageval results share-snapshot <dataset> --suite-run <id> [--run <run_id>] [--live]
 ageval results sync-snapshot  <dataset> --suite-run <id> [--heartbeat]
@@ -91,6 +96,7 @@ ageval results revoke-snapshot <token-or-url>
 | `--keep-vendor-raw` | 完成后保留原始调用响应与中间事件文件（默认清理；`task-artifacts/` 始终保留） |
 | `--dir <path>` | 仅配合 Hub 引用，指定本地检出目录 `<path>/<dataset_id>/` |
 | `--json` | 强制在 stdout 输出完整 JSON 文档 |
+| `--result-file <path>` | 同时将 JSON 结果文档写入 `<path>`，不改变 stdout 输出格式 |
 
 ## `ageval replay` 选项
 

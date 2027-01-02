@@ -26,9 +26,8 @@ def executors_command(
 ) -> None:
     """List supported executor kinds and host-ready / bake-declared status.
 
-    Thin CLI: inventory logic lives in ``ageval.plugins.executor_inventory``.
-    Plugin ``host_ready`` is constructability (declared host_requires /
-    describe()), not install Recognition or a missing PATH binary.
+    Plugin `host_ready` reports whether the plugin can be constructed from its
+    declared `host_requires` / `describe()`, not whether every binary is on PATH.
     """
     from ageval.plugins.contrib.acp.registry import AcpRegistryError
     from ageval.plugins.executor_inventory import build_executor_inventory
@@ -170,7 +169,7 @@ def login_command(
         ),
     ] = None,
 ) -> None:
-    """GitHub Device Flow login; write ``~/.ageval/credentials`` (mode 0600)."""
+    """GitHub Device Flow login; write `~/.ageval/credentials` (mode 0600)."""
     with cli_error_boundary():
         summary = build_login_command().login_registry(registry_url=registry_url)
     emit(summary)

@@ -70,7 +70,6 @@ mcp_servers:
 
 | 字段 | 说明 |
 | --- | --- |
-| `evaluation.tmpfs_mb` | 评估容器内 `/tmp` 容量（正整数 MiB，默认 32）；不属于 `limits.*` |
 | `evaluation.environments` | 命名多阶段评分镜像表（`dockerfile` 和/或 `docker_image`）；需配合 `evaluate_host.isolated: true` + `environment: docker`，并忽略 `evaluate.Dockerfile` |
 | `evaluation.collect` | 评分前从 Attempt 容器或 compose 服务复制指定绝对路径至评分容器（支持 `command`、`service`、`timeout_sec`）；复制或命令失败会记为 `ERROR` |
 

@@ -19,7 +19,7 @@ from ageval.application.composition import (
     build_run_attempt,
 )
 from ageval.cli.app import app
-from ageval.cli.cmd_agent import AGENT_OPTION_HELP, MODEL_OPTION_HELP
+from ageval.cli.cmd_agent import AGENT_OPTION_HELP
 from ageval.cli.errors import cli_error_boundary
 from ageval.cli.present import emit
 from ageval.cli.run_help import RUN_HELP
@@ -133,7 +133,7 @@ def run_command(
     ] = None,
     profiles: Annotated[Path | None, typer.Option("--profiles", help=RUN_HELP["profiles"])] = None,
     agent: Annotated[list[str] | None, typer.Option("--agent", help=AGENT_OPTION_HELP)] = None,
-    model: Annotated[str | None, typer.Option("--model", help=MODEL_OPTION_HELP)] = None,
+    model: Annotated[str | None, typer.Option("--model", help=RUN_HELP["model"])] = None,
     allow_prepare: Annotated[
         bool, typer.Option("--allow-prepare", help=RUN_HELP["allow_prepare"])
     ] = False,

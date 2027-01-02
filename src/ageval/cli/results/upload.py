@@ -187,7 +187,7 @@ def results_export_profiles_command(
         typer.Option("--registry-url", help="Override registry / results URL."),
     ] = None,
 ) -> None:
-    """Export suite job_overlay as profiles.yaml for re-run (#59).
+    """Export suite job_overlay as profiles.yaml for re-run.
 
     Secrets are never included — only env locator names. Fill Dataset .env
     locally, then: ageval run <db> --profiles <out>.

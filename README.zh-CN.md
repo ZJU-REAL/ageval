@@ -179,7 +179,7 @@ ageval replay <dataset> --run <attempt_id> --evaluate
 
 ## 文档
 
-完整文档见 [ageval 文档站](https://zju-real.github.io/ageval/zh-CN/docs/)）。
+完整文档见 [ageval 文档站](https://zju-real.github.io/ageval/zh-CN/docs/)。
 
 | 主题 | 文档 |
 | --- | --- |
