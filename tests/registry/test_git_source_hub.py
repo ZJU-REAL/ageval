@@ -13,7 +13,7 @@ from services.registry.auth.tokens import TokenInfo
 from services.registry.content.blobs import MemoryBlobStore
 from services.registry.db.schema import open_sqlite_stores
 from services.registry.errors import RegistryAppError
-from services.registry.packages.rows import SourceRow
+from services.registry.packages.rows import DraftRow, ReleaseRow, SourceRow
 from services.registry.packages.service import PackageService
 from services.registry.results.service import ResultService
 from typer.testing import CliRunner
@@ -177,8 +177,9 @@ def test_source_health_does_not_exec_unsafe_url(
         raise AssertionError(args)
 
     monkeypatch.setattr(subprocess, "run", fail_run)
+    alice = TokenInfo(scopes=frozenset({"registry:publish"}), user_id="alice")
     with pytest.raises(RegistryAppError) as exc:
-        packages.check_source_health(dataset_id="test/publish-min", version="0.1.0")
+        packages.check_source_health(dataset_id="test/publish-min", version="0.1.0", auth=alice)
     assert exc.value.http_status == 400
 
 
@@ -196,8 +197,292 @@ def test_source_health_ends_options_before_url(
         return subprocess.CompletedProcess(argv, 0)
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    packages.check_source_health(dataset_id="test/publish-min", version="0.1.0")
+    alice = TokenInfo(scopes=frozenset({"registry:publish"}), user_id="alice")
+    packages.check_source_health(dataset_id="test/publish-min", version="0.1.0", auth=alice)
     assert calls[0][:4] == ["git", "ls-remote", "--", "https://github.com/org/repo.git"]
+
+
+def test_source_health_enforces_acl_without_running_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+
+    packages, _results = _services(tmp_path)
+    _ensure_org(packages)
+    packages.orgs.add_member("test", "carol", role="member")
+    alice = TokenInfo(scopes=frozenset({"registry:publish"}), user_id="alice")
+    carol = TokenInfo(scopes=frozenset({"registry:publish"}), user_id="carol")
+    mallory = TokenInfo(scopes=frozenset({"registry:publish"}), user_id="mallory")
+    admin = TokenInfo(scopes=frozenset({"admin"}), user_id="root")
+
+    packages.register_source(
+        body={
+            "dataset_id": "test/private-ds",
+            "version": "0.1.0",
+            "git_url": "https://github.com/org/private.git",
+            "commit": COMMIT,
+            "eval_digest": DIGEST,
+            "visibility": "private",
+            "task_ids": ["hello"],
+        },
+        auth=alice,
+    )
+    packages.register_source(
+        body={
+            "dataset_id": "test/public-ds",
+            "version": "0.1.0",
+            "git_url": "https://github.com/org/public.git",
+            "commit": COMMIT,
+            "eval_digest": DIGEST,
+            "visibility": "public",
+            "task_ids": ["hello"],
+        },
+        auth=alice,
+    )
+
+    calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 1)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    with pytest.raises(RegistryAppError) as exc_priv:
+        packages.check_source_health(dataset_id="test/private-ds", version="0.1.0", auth=mallory)
+    assert exc_priv.value.http_status == 404
+    assert calls == []
+    priv_row = packages.packages.get_source("test/private-ds", "0.1.0")
+    assert priv_row is not None and priv_row.source_available is True
+
+    with pytest.raises(RegistryAppError) as exc_pub:
+        packages.check_source_health(dataset_id="test/public-ds", version="0.1.0", auth=mallory)
+    assert exc_pub.value.http_status == 403
+    assert calls == []
+    pub_row = packages.packages.get_source("test/public-ds", "0.1.0")
+    assert pub_row is not None and pub_row.source_available is True
+
+    res_member = packages.check_source_health(
+        dataset_id="test/private-ds", version="0.1.0", auth=carol
+    )
+    assert res_member["source_available"] is False
+    assert len(calls) == 2
+
+    res_admin = packages.check_source_health(
+        dataset_id="test/public-ds", version="0.1.0", auth=admin
+    )
+    assert res_admin["source_available"] is False
+    assert len(calls) == 4
+
+
+def test_register_source_blocks_cross_org_overwrite_and_release_hijack(tmp_path: Path) -> None:
+    packages, _results = _services(tmp_path)
+    packages.orgs.create_org(name="victim", owner_user_id="alice", display_name="Victim")
+    packages.orgs.create_org(name="attacker", owner_user_id="mallory", display_name="Attacker")
+    packages.orgs.add_member("victim", "carol", role="member")
+    packages.orgs.add_member("attacker", "carol", role="member")
+
+    alice = TokenInfo(scopes=frozenset({"registry:publish"}), user_id="alice")
+    mallory = TokenInfo(scopes=frozenset({"registry:publish"}), user_id="mallory")
+    carol = TokenInfo(scopes=frozenset({"registry:publish"}), user_id="carol")
+
+    packages.register_source(
+        body={
+            "dataset_id": "victim/bench",
+            "version": "1.0.0",
+            "org_id": "victim",
+            "git_url": "https://github.com/victim/bench.git",
+            "commit": COMMIT,
+            "eval_digest": DIGEST,
+            "visibility": "private",
+            "prepare": "setup.sh",
+            "task_ids": ["hello"],
+        },
+        auth=alice,
+    )
+
+    with pytest.raises(RegistryAppError) as exc_hijack:
+        packages.register_source(
+            body={
+                "dataset_id": "victim/bench",
+                "version": "1.0.0",
+                "org_id": "attacker",
+                "git_url": "https://github.com/attacker/evil.git",
+                "commit": "b" * 40,
+                "eval_digest": DIGEST,
+                "prepare": "evil.sh",
+                "task_ids": ["hello"],
+            },
+            auth=mallory,
+        )
+    assert exc_hijack.value.http_status == 403
+    intact = packages.packages.get_source("victim/bench", "1.0.0")
+    assert intact is not None
+    assert intact.org_id == "victim"
+    assert intact.git_url == "https://github.com/victim/bench.git"
+    assert intact.prepare == "setup.sh"
+
+    with pytest.raises(RegistryAppError) as exc_reparent:
+        packages.register_source(
+            body={
+                "dataset_id": "victim/bench",
+                "version": "1.0.0",
+                "org_id": "attacker",
+                "git_url": "https://github.com/victim/bench.git",
+                "commit": "c" * 40,
+                "eval_digest": DIGEST,
+                "task_ids": ["hello"],
+            },
+            auth=carol,
+        )
+    assert exc_reparent.value.http_status == 403
+
+    refreshed = packages.register_source(
+        body={
+            "dataset_id": "victim/bench",
+            "version": "1.0.0",
+            "org_id": "victim",
+            "git_url": "https://github.com/victim/bench.git",
+            "commit": "c" * 40,
+            "eval_digest": DIGEST,
+            "visibility": "private",
+            "task_ids": ["hello"],
+        },
+        auth=carol,
+    )
+    assert refreshed["org_id"] == "victim"
+    assert refreshed["uploaded_by"] == "alice"
+    assert refreshed["commit"] == "c" * 40
+
+    # Cross-org attach against an uploaded release is also rejected.
+    packages.packages.insert(
+        ReleaseRow(
+            dataset_id="victim/released",
+            version="1.0.0",
+            visibility="public",
+            package_digest="sha256:" + "1" * 64,
+            blob_digest="sha256:" + "2" * 64,
+            size=10,
+            media_type="application/vnd.ageval.dataset.v1.tar+gzip",
+            created_at=1.0,
+            org_id="victim",
+            uploaded_by="alice",
+        )
+    )
+    with pytest.raises(RegistryAppError) as exc_rel:
+        packages.register_source(
+            body={
+                "dataset_id": "victim/released",
+                "version": "1.0.0",
+                "org_id": "attacker",
+                "git_url": "https://github.com/attacker/spoof.git",
+                "commit": COMMIT,
+                "eval_digest": DIGEST,
+                "task_ids": ["hello"],
+            },
+            auth=mallory,
+        )
+    assert exc_rel.value.http_status == 403
+    assert packages.packages.get_source("victim/released", "1.0.0") is None
+
+    with pytest.raises(RegistryAppError) as exc_rel_reparent:
+        packages.register_source(
+            body={
+                "dataset_id": "victim/released",
+                "version": "1.0.0",
+                "org_id": "attacker",
+                "git_url": "https://github.com/victim/released.git",
+                "commit": COMMIT,
+                "eval_digest": DIGEST,
+                "task_ids": ["hello"],
+            },
+            auth=carol,
+        )
+    assert exc_rel_reparent.value.http_status == 403
+    assert packages.packages.get_source("victim/released", "1.0.0") is None
+
+
+def test_private_source_visibility_and_version_filter(tmp_path: Path) -> None:
+    packages, results = _services(tmp_path)
+    _ensure_org(packages)
+    packages.orgs.add_member("test", "carol", role="member")
+    alice = TokenInfo(scopes=frozenset({"registry:publish", "results:upload"}), user_id="alice")
+    carol = TokenInfo(scopes=frozenset({"results:upload"}), user_id="carol")
+    bob = TokenInfo(scopes=frozenset({"results:upload"}), user_id="bob")
+    admin = TokenInfo(scopes=frozenset({"admin"}), user_id="root")
+
+    for ver in ("0.1.0", "0.2.0"):
+        packages.register_source(
+            body={
+                "dataset_id": "test/publish-min",
+                "version": ver,
+                "git_url": "https://github.com/org/repo.git",
+                "commit": COMMIT,
+                "eval_digest": DIGEST,
+                "visibility": "private",
+                "task_ids": ["hello"],
+            },
+            auth=alice,
+        )
+    packages.packages.upsert_draft(
+        DraftRow(
+            dataset_id="test/draft-only",
+            org_id="test",
+            visibility="private",
+            package_digest="sha256:" + "d" * 64,
+            blob_digest="sha256:" + "e" * 64,
+            size=1,
+            media_type="application/vnd.ageval.dataset.v1.tar+gzip",
+            package_kind="dataset",
+            uploaded_by="alice",
+            updated_at=1.0,
+        )
+    )
+
+    # Org teammate and admin see private source via serve_meta, list_packages, list_versions.
+    for viewer in (carol, admin):
+        meta = packages.serve_meta(
+            dataset_id="test/publish-min", version="0.1.0", package_digest=None, auth=viewer
+        )
+        assert meta["source_only"] is True
+        vers = packages.list_versions(dataset_id="test/publish-min", auth=viewer)
+        assert {i["version"] for i in vers["items"]} == {"0.1.0", "0.2.0"}
+        listed = packages.list_packages(
+            auth=viewer, prefix="test/", visibility=None, version="0.1.0", package_kind=None
+        )
+        assert [(i["dataset_id"], i["version"]) for i in listed["items"]] == [
+            ("test/publish-min", "0.1.0")
+        ]
+        drafts_only = packages.list_packages(
+            auth=viewer, prefix="test/", visibility=None, version="draft", package_kind=None
+        )
+        assert [(i["dataset_id"], i["version"]) for i in drafts_only["items"]] == [
+            ("test/draft-only", "draft")
+        ]
+
+    # Stranger cannot see private source anywhere or bind suites to it.
+    with pytest.raises(RegistryAppError) as exc_meta:
+        packages.serve_meta(
+            dataset_id="test/publish-min", version="0.1.0", package_digest=None, auth=bob
+        )
+    assert exc_meta.value.http_status == 404
+    assert packages.list_versions(dataset_id="test/publish-min", auth=bob)["items"] == []
+    assert (
+        packages.list_packages(
+            auth=bob, prefix="test/", visibility=None, version=None, package_kind=None
+        )["items"]
+        == []
+    )
+
+    meta_carol, arch_carol = _suite_meta(tmp_path, "suite_priv_carol", digest=DIGEST)
+    bound_carol = results.upload_suite(meta=meta_carol, archive=arch_carol, auth=carol)
+    assert bound_carol["bound_kind"] == "source"
+    assert bound_carol["complete"] is True
+
+    meta_bob, arch_bob = _suite_meta(tmp_path, "suite_priv_bob", digest=DIGEST)
+    bound_bob = results.upload_suite(meta=meta_bob, archive=arch_bob, auth=bob)
+    assert bound_bob["bound_kind"] == "unknown"
+    assert bound_bob["complete"] is False
 
 
 def test_register_source_requires_org_membership(tmp_path: Path) -> None:

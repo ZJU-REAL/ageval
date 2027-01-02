@@ -13,6 +13,7 @@ from services.registry.auth.tokens import TokenInfo
 from services.registry.packages.rows import (
     DraftRow,
     ReleaseRow,
+    SourceRow,
 )
 
 OrgOwnerStatus = Literal["ok", "not_found", "unauthorized", "forbidden"]
@@ -33,6 +34,22 @@ class AccessPolicy:
     def visible_package(self, row: ReleaseRow, auth: TokenInfo) -> bool:
         if row.visibility == "public":
             return True
+        if self.is_admin(auth.scopes):
+            return True
+        if not auth.user_id or not row.org_id:
+            return False
+        return self.orgs.membership(row.org_id, auth.user_id) is not None
+
+    def visible_source(self, row: SourceRow, auth: TokenInfo) -> bool:
+        if row.visibility == "public":
+            return True
+        if self.is_admin(auth.scopes):
+            return True
+        if not auth.user_id or not row.org_id:
+            return False
+        return self.orgs.membership(row.org_id, auth.user_id) is not None
+
+    def can_manage_source(self, row: SourceRow, auth: TokenInfo) -> bool:
         if self.is_admin(auth.scopes):
             return True
         if not auth.user_id or not row.org_id:

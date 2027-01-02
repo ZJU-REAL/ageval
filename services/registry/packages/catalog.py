@@ -385,17 +385,19 @@ def list_packages(
                 continue
             if prefix and not source.dataset_id.startswith(prefix):
                 continue
+            if version and source.version != version:
+                continue
             if visibility in {"public", "private"} and source.visibility != visibility:
                 continue
-            if source.visibility != "public" and not (
-                auth.user_id and source.uploaded_by == auth.user_id
-            ):
+            if not access.visible_source(source, auth):
                 continue
             items.append(source_to_dict(source))
         for draft in packages.list_drafts():
             if not access.entitled_to_draft(draft, auth):
                 continue
             if prefix and not draft.dataset_id.startswith(prefix):
+                continue
+            if version and not is_draft_version(version):
                 continue
             if visibility in {"public", "private"} and draft.visibility != visibility:
                 continue
@@ -443,9 +445,7 @@ def list_versions(
     for source in packages.list_sources():
         if source.dataset_id != dataset_id or source.version in have_versions:
             continue
-        if source.visibility != "public" and not (
-            auth.user_id and source.uploaded_by == auth.user_id
-        ):
+        if not access.visible_source(source, auth):
             continue
         items.append(source_to_dict(source))
     draft = packages.get_draft(dataset_id)

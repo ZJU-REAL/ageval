@@ -43,10 +43,9 @@ class PackageHandlers:
     def _check_package_source(
         self, *, dataset_id: str, version: str, auth: TokenInfo
     ) -> HttpResult:
-        del auth
         try:
             payload = self.state.packages.check_source_health(
-                dataset_id=dataset_id, version=version
+                dataset_id=dataset_id, version=version, auth=auth
             )
         except RegistryAppError as exc:
             return _caught(exc)
