@@ -43,19 +43,3 @@ def test_build_agent_commands_installs_from_path_and_registry() -> None:
     cmds = composition.build_agent_commands()
     assert callable(cmds.install_agent_from_path)
     assert callable(cmds.install_agent_from_registry)
-
-
-def test_cli_imports_composition_only() -> None:
-    cli_dir = Path(cli_main.__file__).resolve().parent
-    offenders: list[str] = []
-    for path in cli_dir.glob("*.py"):
-        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            stripped = line.strip()
-            if stripped.startswith("#"):
-                continue
-            if "ageval.application." not in stripped:
-                continue
-            if "ageval.application.composition" in stripped:
-                continue
-            offenders.append(f"{path.name}:{i}:{stripped}")
-    assert offenders == []

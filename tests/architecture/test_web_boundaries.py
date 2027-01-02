@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 _FORBIDDEN = re.compile(r"(?:\.test\.|\.spec\.|__tests__|__snapshots__)")
+_PRUNE_DIRS = frozenset({"node_modules", ".next", "dist", ".venv", ".turbo"})
 
 
 def test_no_web_component_or_snapshot_test_files() -> None:
@@ -15,12 +17,10 @@ def test_no_web_component_or_snapshot_test_files() -> None:
         base = REPO / root
         if not base.is_dir():
             continue
-        for path in base.rglob("*"):
-            if not path.is_file():
-                continue
-            if "node_modules" in path.parts or ".next" in path.parts or "dist" in path.parts:
-                continue
-            rel = path.relative_to(REPO).as_posix()
-            if _FORBIDDEN.search(rel):
-                offenders.append(rel)
+        for dirpath, dirnames, filenames in os.walk(base):
+            dirnames[:] = [d for d in dirnames if d not in _PRUNE_DIRS]
+            for name in filenames:
+                rel = (Path(dirpath) / name).relative_to(REPO).as_posix()
+                if _FORBIDDEN.search(rel):
+                    offenders.append(rel)
     assert offenders == []

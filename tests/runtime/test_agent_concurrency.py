@@ -406,15 +406,17 @@ def test_socket_dispatch_overlaps_two_clients(
         shutil.rmtree(socket_dir, ignore_errors=True)
 
 
-def test_sdk_invoke_does_not_block_the_task_loop(tmp_path: Path) -> None:
+def test_sdk_invoke_does_not_block_the_task_loop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     backend = HoldExecutor()
     service = _service(tmp_path, backend, concurrency=2)
     socket_dir = Path("/tmp") / f"ageval-sdk-{os.getpid()}"
     socket_dir.mkdir(parents=True, exist_ok=True)
     server = AgentServiceServer(service, socket_dir / "agent.sock")
     server.start()
-    os.environ["AGEVAL_AGENT_SERVICE_SOCK"] = str(server.socket_path)
-    os.environ.pop("AGEVAL_OFFLINE_AGENT", None)
+    monkeypatch.setenv("AGEVAL_AGENT_SERVICE_SOCK", str(server.socket_path))
+    monkeypatch.delenv("AGEVAL_OFFLINE_AGENT", raising=False)
     try:
 
         async def _run() -> int:
@@ -458,6 +460,5 @@ def test_sdk_invoke_does_not_block_the_task_loop(tmp_path: Path) -> None:
             intervals.append((meta["started_at"], meta["finished_at"], meta["invocation_id"]))
         assert intervals[0][2] != intervals[1][2]
     finally:
-        os.environ.pop("AGEVAL_AGENT_SERVICE_SOCK", None)
         server.stop()
         shutil.rmtree(socket_dir, ignore_errors=True)

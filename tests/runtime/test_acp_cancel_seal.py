@@ -124,7 +124,6 @@ def test_acp_future_cancel_seals_and_exports(tmp_path: Path, monkeypatch) -> Non
         backend.close()
         server.stop()
         shutil.rmtree(socket_dir, ignore_errors=True)
-        os.environ.pop("AGEVAL_AGENT_SERVICE_SOCK", None)
 
 
 def _direct_service(

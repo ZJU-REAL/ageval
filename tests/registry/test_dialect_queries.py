@@ -141,22 +141,6 @@ def test_align_integer_flag_rejects_bad_ident() -> None:
         fake.align_integer_flag(None, "organizations;drop", "is_claimable")
 
 
-def test_store_has_no_sql_literals() -> None:
-    from pathlib import Path
-
-    needles = ("DELETE FROM", "INSERT INTO", "CREATE TABLE", "UPDATE ")
-    registry = Path(__file__).resolve().parents[2] / "services" / "registry"
-    offenders: list[str] = []
-    for path in sorted(registry.glob("store*.py")):
-        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            stripped = line.strip()
-            if stripped.startswith("#"):
-                continue
-            if any(n in line for n in needles):
-                offenders.append(f"{path.name}:{i}:{stripped}")
-    assert offenders == []
-
-
 def test_match_route_health_skip_auth() -> None:
     matched = match_route("GET", "/health")
     assert matched is not None

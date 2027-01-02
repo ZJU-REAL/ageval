@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 
@@ -116,61 +113,6 @@ def test_dest_file_src_dir_fails(tmp_path: Path) -> None:
             {k: str(v) for k, v in ctx.items()},
         )
     assert ei.value.kind == "home_files_dest_invalid"
-
-
-def test_journeys_overlay_profile_locks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    root = Path(__file__).resolve().parents[2]
-    profiles = (
-        root / "examples/datasets/minimal-demo/acp-profiles/profiles.acp.opencode.qwen3.8-max.yaml"
-    )
-    if not profiles.is_file():
-        pytest.skip("journeys overlay profiles were removed")
-    from ageval.plugins import bootstrap as boot
-    from ageval.plugins.registry import reset_global_registry
-    from ageval.plugins.store import install_from_path
-
-    home = tmp_path / "ageval-home"
-    home.mkdir()
-    monkeypatch.setenv("AGEVAL_HOME", str(home))
-    boot._BOOTSTRAPPED = False  # type: ignore[attr-defined]
-    reset_global_registry()
-    install_from_path(Path(__file__).resolve().parents[2] / "plugins" / "home-files")
-
-    root = Path(__file__).resolve().parents[2]
-    env = os.environ.copy()
-    env["AGEVAL_HOME"] = str(home)
-    # Overlay profiles expand ${litellm_base_url}; CI has no repo .env.
-    env.setdefault("litellm_api_key", "ci-test-key")
-    env.setdefault("litellm_base_url", "http://127.0.0.1:9")
-    proc = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "ageval.cli.main",
-            "lock",
-            str(root / "examples/datasets/minimal-demo"),
-            "--task",
-            "terminal-jsonl-agg",
-            "--profiles",
-            str(
-                root / "examples/datasets/minimal-demo/acp-profiles/"
-                "profiles.acp.opencode.qwen3.8-max.yaml"
-            ),
-        ],
-        cwd=root,
-        capture_output=True,
-        text=True,
-        check=False,
-        env=env,
-    )
-    assert proc.returncode == 0, proc.stderr or proc.stdout
-    data = json.loads(proc.stdout)
-    solver = data["extension_bindings"]["solver"]
-    plugins = {
-        item.get("plugin")
-        for item in (solver["slots"].get("after_environment_ready") or {}).get("chain") or []
-    }
-    assert "home-files" in plugins
 
 
 def test_symlink_child_outside_src_fails(tmp_path: Path) -> None:

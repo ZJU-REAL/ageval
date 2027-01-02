@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 from types import SimpleNamespace
 
 import pytest
@@ -46,21 +45,18 @@ def test_validated_text_structured_policy() -> None:
     assert parse_validated_text_structured("") is None
 
 
-def test_offline_forced() -> None:
-    os.environ["AGEVAL_OFFLINE_AGENT"] = "1"
-    try:
-        ex = _executor(entry_id="opencode", model="entry-default")
-        r = ex.invoke(
-            "hi",
-            timeout=5,
-            tools=[{"type": "function", "function": {"name": "unused"}}],
-        )
-        assert r.ok is False
-        assert r.error == "offline_forced"
-        assert r.metadata is not None
-        assert r.metadata.get("executor_kind") == "acp"
-    finally:
-        os.environ.pop("AGEVAL_OFFLINE_AGENT", None)
+def test_offline_forced(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGEVAL_OFFLINE_AGENT", "1")
+    ex = _executor(entry_id="opencode", model="entry-default")
+    r = ex.invoke(
+        "hi",
+        timeout=5,
+        tools=[{"type": "function", "function": {"name": "unused"}}],
+    )
+    assert r.ok is False
+    assert r.error == "offline_forced"
+    assert r.metadata is not None
+    assert r.metadata.get("executor_kind") == "acp"
 
 
 def test_child_env_takes_credentials_from_the_host_and_paths_from_the_box(
