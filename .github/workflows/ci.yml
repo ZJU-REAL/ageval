@@ -50,13 +50,14 @@ jobs:
               - 'plugins/**'
               - 'examples/**'
               - 'services/**'
-              - 'docker/**'
+              - 'skills/**'
               - 'scripts/**'
               - 'pyproject.toml'
               - 'uv.lock'
               - 'VERSION'
               - '.python-version'
               - 'apps/shared/lib/evidence.gen.ts'
+              - 'apps/shared/lib/model-pin/**'
             viewer_app:
               - 'apps/viewer/**'
               - 'apps/shared/**'
@@ -68,6 +69,9 @@ jobs:
             design_tokens:
               - 'website/**'
               - 'apps/**'
+              - '*.md'
+              - '**/*.md'
+              - '**/*.mdx'
               - 'scripts/check_design_tokens.py'
               - 'scripts/check_public_terms.py'
             workflow:
@@ -189,7 +193,11 @@ jobs:
           AGEVAL_SKIP_REAL_OPENCODE: "1"
           AGEVAL_SKIP_REAL_ACP: "1"
           AGEVAL_REQUIRE_PLUGIN_DEPS: "1"
-        run: uv run pytest tests/plugins -q
+        run: |
+          uv run pytest tests/plugins \
+            -n auto \
+            --dist loadscope \
+            -q
 
   python-registry:
     needs: changes

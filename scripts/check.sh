@@ -34,7 +34,7 @@ export AGEVAL_SKIP_REAL_ACP=1
 uv run pytest --ignore=tests/registry -n auto --dist loadscope -q
 
 uv sync --frozen --extra miniswe --extra nooa --extra dsh
-AGEVAL_REQUIRE_PLUGIN_DEPS=1 uv run pytest tests/plugins -q
+AGEVAL_REQUIRE_PLUGIN_DEPS=1 uv run pytest tests/plugins -n auto --dist loadscope -q
 
 uv sync --frozen --extra registry
 uv run pytest tests/registry -q
